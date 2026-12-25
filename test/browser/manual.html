@@ -188,6 +188,72 @@ async function contains(file, text) {
   return false;
 }
 
+/** True if the bytes contain the text as UTF-8. */
+function hasText(bytes, text) {
+  const needle = new TextEncoder().encode(text);
+  outer: for (let i = 0; i <= bytes.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/** Everything in a file except its metadata blocks, as one array. */
+function imageBytes(file) {
+  const parts = [];
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const type = (at) => String.fromCharCode(...file.subarray(at, at + 4));
+  if (file[0] === 0xff) {
+    let at = 2;
+    while (file[at] === 0xff && file[at + 1] !== 0xda) {
+      const end = at + 2 + view.getUint16(at + 2);
+      if (file[at + 1] !== 0xe1 && file[at + 1] !== 0xed) parts.push(file.subarray(at, end));
+      at = end;
+    }
+    parts.push(file.subarray(at));
+  } else if (file[0] === 0x89) {
+    for (let at = 8; at < file.length; ) {
+      const end = at + 12 + view.getUint32(at);
+      if (type(at + 4) !== 'eXIf' && type(at + 4) !== 'iTXt') parts.push(file.subarray(at, end));
+      at = end;
+    }
+  } else {
+    for (let at = 12; at < file.length; ) {
+      const size = view.getUint32(at + 4, true);
+      if (!['EXIF', 'XMP ', 'VP8X'].includes(type(at))) parts.push(file.subarray(at, at + 8 + size));
+      at += 8 + size + (size & 1);
+    }
+  }
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+/** The tags of an EXIF block with their values, main and Exif directories, as sorted strings. */
+async function exifTags(exif) {
+  if (!exif) return [];
+  const { Tiff } = await import('/dist/metadata/tiff.js');
+  const tiff = new Tiff(exif);
+  const root = tiff.read(tiff.root);
+  const list = [];
+  const add = (prefix, entries) => {
+    for (const entry of entries) {
+      if (entry.tag === 0x8769 || entry.tag === 0x8825) continue; // pointers move, what they point to is listed
+      const hex = [...(tiff.value(entry) ?? [])].map((b) => b.toString(16).padStart(2, '0')).join('');
+      list.push(`${prefix}${entry.tag.toString(16)}:${entry.type}:${hex}`);
+    }
+  };
+  add('', root.entries);
+  for (const [name, tag] of [['exif.', 0x8769], ['gps.', 0x8825]]) {
+    if (root.entries.some((e) => e.tag === tag)) add(name, tiff.child(root.entries, tag).entries);
+  }
+  return list.sort();
+}
+
 /** Let the browser itself decode a file (honouring EXIF orientation). */
 async function browserDecodes(file) {
   const bitmap = await createImageBitmap(file);
@@ -382,13 +448,32 @@ async function runAll() {
       const pixelsSame = before.width === after.width && before.data.every((v, i) => v === after.data[i]);
       const cleared = await editMetadata(file, { author: null, description: null, copyright: null, takenAt: null, location: null });
       const back = new Uint8Array(await cleared.file.arrayBuffer());
+      const edited = new Uint8Array(await file.arrayBuffer());
       const original = new Uint8Array(await plain.arrayBuffer());
-      // WebP gains an extended header on the way, so only JPEG and PNG return to the very same bytes.
-      const restored = to === 'webp' ? same(await readMetadata(cleared.file), {}) : back.length === original.length && back.every((v, i) => v === original[i]);
+      // Some browsers (Safari) put a small EXIF block of their own into the files they encode,
+      // so the original is not always free of metadata. What must hold in every browser:
+      const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      const imageSame = equal(imageBytes(original), imageBytes(edited)) && equal(imageBytes(original), imageBytes(back));
+      const noFields = same(await readMetadata(cleared.file), empty);
+      const written = [EDIT.author, EDIT.description, EDIT.copyright, '2021:12:31 23:59:58', '+03:00'];
+      const wiped = written.every((text) => hasText(edited, text) && !hasText(back, text));
+      const { readBlocks } = await import('/dist/metadata/container.js');
+      const had = readBlocks(original)?.exif;
+      const has = readBlocks(back)?.exif;
+      const tagsWere = await exifTags(had);
+      const tagsAre = await exifTags(has);
+      const foreign = same(tagsWere, tagsAre) && (had ? Boolean(has) : !has);
+      // Without EXIF of its own, a JPEG or PNG comes back to the very same bytes (WebP keeps its extended header).
+      const identical = had || to === 'webp' ? true : equal(back, original);
       check(name,
-        same(empty, {}) && same(values, EDIT) && pixelsSame && detectFormat(await head(file)) === to && file.name === plain.name && restored,
+        same(values, EDIT) && pixelsSame && detectFormat(await head(file)) === to && file.name === plain.name &&
+          imageSame && noFields && wiped && foreign && identical && back.length < edited.length,
         `read back equals what was written: ${same(values, EDIT)}; decoded pixels identical: ${pixelsSame}; ` +
-        `${plain.size} → ${file.size} bytes; after removing every field the file is ${to === 'webp' ? 'without metadata' : 'byte-identical to the original'}: ${restored}`);
+        `${plain.size} → ${file.size} → ${back.length} bytes (original, edited, every field removed); ` +
+        `this browser's own file ${had ? `already has EXIF (${had.length} bytes, tags ${tagsWere.join(' ')}), fields in it: ${JSON.stringify(empty)}` : 'has no EXIF'}; ` +
+        `after removing every field: nothing outside the metadata blocks changed: ${imageSame}, no fields read: ${noFields}, ` +
+        `written values gone from the bytes: ${wiped}, the browser's own tags unchanged: ${foreign}` +
+        (had || to === 'webp' ? '' : `, byte-identical to the original: ${identical}`));
     } catch (error) {
       check(name, false, failure(error));
     }
@@ -568,7 +653,7 @@ async function showEditing(file, note) {
   $('fOrientationRow').hidden = isWebp;
   $('editForm').hidden = false;
   $('editStatus').textContent = `${note} ${file.name}, ${file.size} bytes. Fields in the file: ${JSON.stringify(values)}` +
-    (isWebp ? ' (orientation is not offered for WebP: browsers ignore it there)' : '');
+    (isWebp ? ' (orientation is not offered for WebP: browsers disagree about it there)' : '');
   $('editStatus').className = '';
   const url = URL.createObjectURL(file);
   $('editPreview').src = url;
