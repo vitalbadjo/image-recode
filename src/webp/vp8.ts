@@ -2,19 +2,21 @@
 //
 // What it does, in order:
 //   1. RGB -> YUV 4:2:0, padded to whole 16x16 macroblocks.
-//   2. For every macroblock: pick an intra prediction mode, transform the
+//   2. For every macroblock: pick intra prediction modes, transform the
 //      residual (DCT, plus a Walsh-Hadamard pass over the 16 luma DCs),
 //      quantize, and rebuild the pixels exactly as a decoder will, because the
 //      next macroblock predicts from them.
 //   3. Count how often each branch of the token tree is taken, send better
 //      token probabilities where that pays off, then write the tokens.
 //
-// Deliberately left out: 4x4 luma prediction (B_PRED), segments, several
-// token partitions and rate-distortion optimisation. Files stay valid; they
-// are just somewhat larger than what a tuned encoder produces.
+// Luma is predicted either as one 16x16 block or as sixteen 4x4 blocks with
+// ten modes each, whichever costs less for the macroblock.
+//
+// Deliberately left out: segments, several token partitions and a full
+// rate-distortion search over coefficients.
 
 import { BoolEncoder } from './boolenc.ts';
-import { AC_Q, COEFF_UPDATE_PROBS, DC_Q, DEFAULT_COEFF_PROBS } from './tables.ts';
+import { AC_Q, COEFF_UPDATE_PROBS, DC_Q, DEFAULT_COEFF_PROBS, KF_BMODE_PROBS } from './tables.ts';
 
 /** Section 13: position in zigzag scan order -> raster index in a 4x4 block. */
 const ZIGZAG = [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15];
@@ -41,6 +43,7 @@ const H_PRED = 2;
 const TYPE_Y_AFTER_Y2 = 0;
 const TYPE_Y2 = 1;
 const TYPE_CHROMA = 2;
+const TYPE_Y_WITH_DC = 3;
 
 /** 25 blocks per macroblock: Y2, 16 luma, 4 U, 4 V; 16 coefficients each. */
 const MB_COEFFS = 25 * 16;
@@ -53,6 +56,8 @@ export interface Vp8Tuning {
   qIndex?: number;
   /** Loop filter level 0..63; overrides the default. */
   filterLevel?: number;
+  /** Benchmarks only: code every macroblock with 16x16 prediction, as the first version did. */
+  only16x16?: boolean;
   /**
    * Receives the encoder's own reconstruction, before the loop filter. Tests
    * compare it with what a reference decoder produces from the same file.
@@ -64,6 +69,8 @@ export interface Vp8Tuning {
     v: Uint8Array;
     yStride: number;
     uvStride: number;
+    /** How many 4x4 blocks were coded with each of the ten subblock modes. */
+    modes4x4: Uint32Array;
   }) => void;
 }
 
@@ -337,6 +344,145 @@ function borderedPlane(w: number, h: number): { data: Uint8Array; stride: number
 }
 
 // ---------------------------------------------------------------------------
+// 4x4 luma prediction (section 12.3)
+
+/**
+ * The path of each subblock mode through the mode tree of section 11.2, as
+ * pairs (probability index, bit). Modes: 0 DC, 1 TM, 2 VE, 3 HE, 4 LD, 5 RD,
+ * 6 VR, 7 VL, 8 HD, 9 HU.
+ */
+const BMODE_PATHS = [
+  [0, 0],
+  [0, 1, 1, 0],
+  [0, 1, 1, 1, 2, 0],
+  [0, 1, 1, 1, 2, 1, 3, 0, 4, 0],
+  [0, 1, 1, 1, 2, 1, 3, 1, 6, 0],
+  [0, 1, 1, 1, 2, 1, 3, 0, 4, 1, 5, 0],
+  [0, 1, 1, 1, 2, 1, 3, 0, 4, 1, 5, 1],
+  [0, 1, 1, 1, 2, 1, 3, 1, 6, 1, 7, 0],
+  [0, 1, 1, 1, 2, 1, 3, 1, 6, 1, 7, 1, 8, 0],
+  [0, 1, 1, 1, 2, 1, 3, 1, 6, 1, 7, 1, 8, 1],
+];
+
+/** Bits each subblock mode costs, by the modes above and to the left: [above][left][mode]. */
+let bmodeBits: Float32Array | undefined;
+function bmodeCosts(): Float32Array {
+  if (bmodeBits) return bmodeBits;
+  bmodeBits = new Float32Array(1000);
+  for (let ctx = 0; ctx < 100; ctx++) {
+    for (let m = 0; m < 10; m++) {
+      const path = BMODE_PATHS[m];
+      let bits = 0;
+      for (let k = 0; k < path.length; k += 2) {
+        const p = KF_BMODE_PROBS[ctx * 9 + path[k]] / 256;
+        bits -= Math.log2(path[k + 1] ? 1 - p : p);
+      }
+      bmodeBits[ctx * 10 + m] = bits;
+    }
+  }
+  return bmodeBits;
+}
+
+/**
+ * All ten predictions of one 4x4 block, 16 bytes each, into `out`.
+ * `e` holds the 13 edge pixels: e[0..3] the left column from the bottom up,
+ * e[4] the corner, e[5..12] the row above and above-right.
+ */
+function predict4(e: Uint8Array, out: Uint8Array): void {
+  const l3 = e[0];
+  const l2 = e[1];
+  const l1 = e[2];
+  const l0 = e[3];
+  const p = e[4];
+  const a0 = e[5];
+  const a1 = e[6];
+  const a2 = e[7];
+  const a3 = e[8];
+  const a4 = e[9];
+  const a5 = e[10];
+  const a6 = e[11];
+  const a7 = e[12];
+  // Three-pixel averages along the edge, from the bottom of the left column
+  // to the end of the row above, and two-pixel averages between neighbours.
+  const s1 = (l3 + 2 * l2 + l1 + 2) >> 2;
+  const s2 = (l2 + 2 * l1 + l0 + 2) >> 2;
+  const s3 = (l1 + 2 * l0 + p + 2) >> 2;
+  const s4 = (l0 + 2 * p + a0 + 2) >> 2;
+  const s5 = (p + 2 * a0 + a1 + 2) >> 2;
+  const s6 = (a0 + 2 * a1 + a2 + 2) >> 2;
+  const s7 = (a1 + 2 * a2 + a3 + 2) >> 2;
+  const s8 = (a2 + 2 * a3 + a4 + 2) >> 2;
+  const s9 = (a3 + 2 * a4 + a5 + 2) >> 2;
+  const s10 = (a4 + 2 * a5 + a6 + 2) >> 2;
+  const s11 = (a5 + 2 * a6 + a7 + 2) >> 2;
+  const s12 = (a6 + 3 * a7 + 2) >> 2;
+  const h0 = (l3 + l2 + 1) >> 1;
+  const h1 = (l2 + l1 + 1) >> 1;
+  const h2 = (l1 + l0 + 1) >> 1;
+  const h3 = (l0 + p + 1) >> 1;
+  const h4 = (p + a0 + 1) >> 1;
+  const h5 = (a0 + a1 + 1) >> 1;
+  const h6 = (a1 + a2 + 1) >> 1;
+  const h7 = (a2 + a3 + 1) >> 1;
+  const h8 = (a3 + a4 + 1) >> 1;
+  const bottom = (l2 + 3 * l3 + 2) >> 2;
+
+  // 0 DC
+  out.fill((l0 + l1 + l2 + l3 + a0 + a1 + a2 + a3 + 4) >> 3, 0, 16);
+  // 1 TM: left + above - corner
+  for (let r = 0; r < 4; r++) {
+    const d = e[3 - r] - p;
+    const o = 16 + r * 4;
+    out[o] = clamp255(d + a0);
+    out[o + 1] = clamp255(d + a1);
+    out[o + 2] = clamp255(d + a2);
+    out[o + 3] = clamp255(d + a3);
+  }
+  // 2 VE: the smoothed row above, repeated; 3 HE: the smoothed left column.
+  for (let r = 0; r < 4; r++) {
+    const o = 32 + r * 4;
+    out[o] = s5;
+    out[o + 1] = s6;
+    out[o + 2] = s7;
+    out[o + 3] = s8;
+  }
+  out.fill(s3, 48, 52);
+  out.fill(s2, 52, 56);
+  out.fill(s1, 56, 60);
+  out.fill(bottom, 60, 64);
+  // Modes 4..9, sixteen values each, written row by row.
+  // prettier-ignore
+  {
+    // 4 LD: 45 degrees down-left, from the row above
+    out[64] = s6; out[65] = s7; out[66] = s8; out[67] = s9; out[68] = s7; out[69] = s8; out[70] = s9; out[71] = s10;
+    out[72] = s8; out[73] = s9; out[74] = s10; out[75] = s11; out[76] = s9; out[77] = s10; out[78] = s11; out[79] = s12;
+    // 5 RD: 45 degrees down-right, along the whole edge
+    out[80] = s4; out[81] = s5; out[82] = s6; out[83] = s7; out[84] = s3; out[85] = s4; out[86] = s5; out[87] = s6;
+    out[88] = s2; out[89] = s3; out[90] = s4; out[91] = s5; out[92] = s1; out[93] = s2; out[94] = s3; out[95] = s4;
+    // 6 VR: steep, down-right
+    out[96] = h4; out[97] = h5; out[98] = h6; out[99] = h7; out[100] = s4; out[101] = s5; out[102] = s6; out[103] = s7;
+    out[104] = s3; out[105] = h4; out[106] = h5; out[107] = h6; out[108] = s2; out[109] = s4; out[110] = s5; out[111] = s6;
+    // 7 VL: steep, down-left
+    out[112] = h5; out[113] = h6; out[114] = h7; out[115] = h8; out[116] = s6; out[117] = s7; out[118] = s8; out[119] = s9;
+    out[120] = h6; out[121] = h7; out[122] = h8; out[123] = s10; out[124] = s7; out[125] = s8; out[126] = s9; out[127] = s11;
+    // 8 HD: shallow, down-right
+    out[128] = h3; out[129] = s4; out[130] = s5; out[131] = s6; out[132] = h2; out[133] = s3; out[134] = h3; out[135] = s4;
+    out[136] = h1; out[137] = s2; out[138] = h2; out[139] = s3; out[140] = h0; out[141] = s1; out[142] = h1; out[143] = s2;
+    // 9 HU: shallow, up-right, from the left column
+    out[144] = h2; out[145] = s2; out[146] = h1; out[147] = s1; out[148] = h1; out[149] = s1; out[150] = h0; out[151] = bottom;
+    out[152] = h0; out[153] = bottom; out[154] = l3; out[155] = l3; out[156] = l3; out[157] = l3; out[158] = l3; out[159] = l3;
+  }
+}
+
+function countModes(isI4: Uint8Array, bModes: Uint8Array): Uint32Array {
+  const counts = new Uint32Array(10);
+  for (let mb = 0; mb < isI4.length; mb++) {
+    if (isI4[mb]) for (let b = 0; b < 16; b++) counts[bModes[mb * 16 + b]]++;
+  }
+  return counts;
+}
+
+// ---------------------------------------------------------------------------
 // Encoder
 
 export function encodeVp8(
@@ -357,11 +503,21 @@ export function encodeVp8(
   const cw = mbw * 8;
 
   // Quantizer steps (sections 9.6, 14.1); no per-plane deltas are used.
+  // The second-order (Y2) block of a 16x16 macroblock gets a somewhat coarser
+  // step than the format's default: measured against luma and RGB error it
+  // saves more bits than it costs. Kept small at fine quantizers, where
+  // smooth gradients would start to show it.
+  const y2Delta = Math.min(6, Math.round(qi / 5));
+  const y2Index = Math.min(127, qi + y2Delta);
   const yAc = AC_Q[qi];
-  const y2Dc = DC_Q[qi] * 2;
-  const y2Ac = Math.max(8, ((AC_Q[qi] * 155) / 100) | 0);
+  const yDc = DC_Q[qi];
+  const y2Dc = DC_Q[y2Index] * 2;
+  const y2Ac = Math.max(8, ((AC_Q[y2Index] * 155) / 100) | 0);
   const uvDc = Math.min(132, DC_Q[qi]);
   const uvAc = AC_Q[qi];
+  const BIAS_AC = 0.36;
+  const BIAS_Y2 = 0.42;
+  const BIAS_UV = 0.36;
 
   const recY = borderedPlane(W, mbh * 16);
   const recU = borderedPlane(cw, mbh * 8);
@@ -373,6 +529,40 @@ export function encodeVp8(
   const yModes = new Uint8Array(mbCount);
   const uvModes = new Uint8Array(mbCount);
   const skip = new Uint8Array(mbCount);
+  /** 1 for macroblocks whose luma is predicted in 4x4 blocks, and those blocks' modes. */
+  const isI4 = new Uint8Array(mbCount);
+  const bModes = new Uint8Array(mbCount * 16);
+  /** Modes of the subblocks above and to the left, for the cost of coding a mode. */
+  const aboveModes = new Uint8Array(mbw * 4);
+  const leftModes = new Uint8Array(4);
+  const IMPLIED = [0, 2, 3, 1]; // 16x16 DC, V, H, TM seen as subblock modes
+  const modeBits = bmodeCosts();
+  const edge = new Uint8Array(13);
+  const preds4 = new Uint8Array(160);
+  const saved16 = new Uint8Array(256);
+  const levels4 = new Int16Array(256);
+  const modes4 = new Uint8Array(16);
+  const src4 = new Int16Array(16);
+  /** Weight of one bit against squared error when the two luma codings are compared. */
+  const LAMBDA = 0.1 * yAc * yAc;
+  /** The 16x16 coding is tried only if its prediction error is below this multiple of the 4x4 one. */
+  const K16 = 1.5;
+  /** Below this prediction error a macroblock is flat enough for 16x16 without trying 4x4. */
+  const FLAT = 4 * yAc * yAc;
+
+  /** A rough count of the bits a block of quantized coefficients costs. */
+  const blockBits = (arr: Int16Array, base: number, first: number): number => {
+    let last = 16;
+    while (last > first && arr[base + last - 1] === 0) last--;
+    if (last === first) return 0.4;
+    let bits = 1.5;
+    for (let i = first; i < last; i++) {
+      const v = arr[base + i];
+      const a = v < 0 ? -v : v;
+      bits += a === 0 ? 0.8 : a === 1 ? 3 : a === 2 ? 5 : a <= 4 ? 6.5 : 7 + 2 * Math.log2(a);
+    }
+    return bits;
+  };
 
   const preds = new Uint8Array(4 * 256);
   const predsU = new Uint8Array(4 * 64);
@@ -435,7 +625,7 @@ export function encodeVp8(
       const base = lv + b * 16;
       for (let n = 0; n < 16; n++) {
         const step = n === 0 ? uvDc : uvAc;
-        const l = quant(coef[ZIGZAG[n]], step, n === 0 ? 0.5 : 0.36);
+        const l = quant(coef[ZIGZAG[n]], step, n === 0 ? 0.5 : BIAS_UV);
         levels[base + n] = l;
         deq[ZIGZAG[n]] = l * step;
       }
@@ -444,7 +634,58 @@ export function encodeVp8(
     }
   };
 
+  /** Code the luma of a macroblock as one 16x16 prediction; returns distortion plus weighted bits if asked. */
+  const code16 = (lv: number, yPos: number, ySrc: number, pOff: number, wantCost: boolean): number => {
+    // Transform the 16 blocks; their DCs go through a second transform.
+    for (let b = 0; b < 16; b++) {
+      const bx = (b & 3) * 4;
+      const by = (b >> 2) * 4;
+      for (let r = 0; r < 4; r++) {
+        const sp = ySrc + (by + r) * W + bx;
+        const pp = pOff + (by + r) * 16 + bx;
+        for (let c = 0; c < 4; c++) res[r * 4 + c] = srcY[sp + c] - preds[pp + c];
+      }
+      fdct(res, 0, yCoefs, b * 16);
+      dcs[b] = yCoefs[b * 16];
+    }
+    fwht(dcs, y2);
+    for (let n = 0; n < 16; n++) {
+      const step = n === 0 ? y2Dc : y2Ac;
+      const l = quant(y2[ZIGZAG[n]], step, n === 0 ? 0.5 : BIAS_Y2);
+      levels[lv + n] = l;
+      deq[ZIGZAG[n]] = l * step;
+    }
+    iwht(deq, dcs);
+
+    for (let b = 0; b < 16; b++) {
+      const bx = (b & 3) * 4;
+      const by = (b >> 2) * 4;
+      const base = lv + (1 + b) * 16;
+      deq[0] = dcs[b];
+      for (let n = 1; n < 16; n++) {
+        const l = quant(yCoefs[b * 16 + ZIGZAG[n]], yAc, BIAS_AC);
+        levels[base + n] = l;
+        deq[ZIGZAG[n]] = l * yAc;
+      }
+      idctAdd(deq, preds, pOff + by * 16 + bx, 16, recY.data, yPos + by * recY.stride + bx, recY.stride);
+    }
+    if (!wantCost) return 0;
+    let bits = 2 + blockBits(levels, lv, 0);
+    for (let b = 0; b < 16; b++) bits += blockBits(levels, lv + (1 + b) * 16, 1);
+    let dist = 0;
+    for (let r = 0; r < 16; r++) {
+      const rp = yPos + r * recY.stride;
+      const sp = ySrc + r * W;
+      for (let c = 0; c < 16; c++) {
+        const d = srcY[sp + c] - recY.data[rp + c];
+        dist += d * d;
+      }
+    }
+    return dist + LAMBDA * bits;
+  };
+
   for (let mby = 0; mby < mbh; mby++) {
+    leftModes.fill(0);
     for (let mbx = 0; mbx < mbw; mbx++) {
       const mb = mby * mbw + mbx;
       const lv = mb * MB_COEFFS;
@@ -467,38 +708,103 @@ export function encodeVp8(
       yModes[mb] = best;
       const pOff = best * 256;
 
-      // Transform the 16 blocks; their DCs go through a second transform.
-      for (let b = 0; b < 16; b++) {
-        const bx = (b & 3) * 4;
-        const by = (b >> 2) * 4;
-        for (let r = 0; r < 4; r++) {
-          const sp = ySrc + (by + r) * W + bx;
-          const pp = pOff + (by + r) * 16 + bx;
-          for (let c = 0; c < 4; c++) res[r * 4 + c] = srcY[sp + c] - preds[pp + c];
+      // --- Sixteen separately predicted 4x4 blocks, or one 16x16 prediction?
+      // The 4x4 version is coded first, in place, because each block predicts
+      // from the ones before it. The 16x16 version is tried only where its
+      // prediction is not clearly worse, and in flat areas it is the only one.
+      let use4 = false;
+      if (tuning.only16x16 || bestErr < FLAT) {
+        code16(lv, yPos, ySrc, pOff, false);
+      } else {
+        let total4 = LAMBDA * 0.5;
+        let predErr4 = 0;
+        // The four pixels above and to the right of the macroblock, shared by
+        // the whole right column of blocks.
+        const top = yPos - recY.stride;
+        const tr0 = mby === 0 ? 127 : mbx === mbw - 1 ? recY.data[top + 15] : -1;
+        for (let b = 0; b < 16; b++) {
+          const bx = b & 3;
+          const by = b >> 2;
+          const pos = yPos + by * 4 * recY.stride + bx * 4;
+          const src = ySrc + by * 4 * W + bx * 4;
+          for (let i = 0; i < 4; i++) edge[i] = recY.data[pos + (3 - i) * recY.stride - 1];
+          const up = pos - recY.stride;
+          for (let i = 0; i < 5; i++) edge[4 + i] = recY.data[up - 1 + i];
+          for (let i = 0; i < 4; i++) {
+            edge[9 + i] = bx < 3 ? recY.data[up + 4 + i] : tr0 >= 0 ? tr0 : recY.data[top + 16 + i];
+          }
+          predict4(edge, preds4);
+          for (let r = 0; r < 4; r++) {
+            const sp = src + r * W;
+            src4[r * 4] = srcY[sp];
+            src4[r * 4 + 1] = srcY[sp + 1];
+            src4[r * 4 + 2] = srcY[sp + 2];
+            src4[r * 4 + 3] = srcY[sp + 3];
+          }
+          const ctx = (by ? modes4[b - 4] : aboveModes[mbx * 4 + bx]) * 10 + (bx ? modes4[b - 1] : leftModes[by]);
+          let bestMode = 0;
+          let bestCost = Infinity;
+          for (let m = 0; m < 10; m++) {
+            let err = 0;
+            const po = m * 16;
+            for (let i = 0; i < 16; i++) {
+              const d = src4[i] - preds4[po + i];
+              err += d * d;
+            }
+            const cost = err + LAMBDA * modeBits[ctx * 10 + m];
+            if (cost < bestCost) {
+              bestCost = cost;
+              bestMode = m;
+            }
+          }
+          modes4[b] = bestMode;
+          predErr4 += bestCost;
+          const po = bestMode * 16;
+          for (let i = 0; i < 16; i++) res[i] = src4[i] - preds4[po + i];
+          fdct(res, 0, coef, 0);
+          for (let n = 0; n < 16; n++) {
+            const step = n === 0 ? yDc : yAc;
+            const l = quant(coef[ZIGZAG[n]], step, n === 0 ? 0.5 : BIAS_AC);
+            levels4[b * 16 + n] = l;
+            deq[ZIGZAG[n]] = l * step;
+          }
+          idctAdd(deq, preds4, po, 4, recY.data, pos, recY.stride);
+          let dist = 0;
+          for (let r = 0; r < 4; r++) {
+            const rp = pos + r * recY.stride;
+            for (let c = 0; c < 4; c++) {
+              const d = src4[r * 4 + c] - recY.data[rp + c];
+              dist += d * d;
+            }
+          }
+          total4 += dist + LAMBDA * (modeBits[ctx * 10 + bestMode] + blockBits(levels4, b * 16, 0));
         }
-        fdct(res, 0, yCoefs, b * 16);
-        dcs[b] = yCoefs[b * 16];
-      }
-      fwht(dcs, y2);
-      for (let n = 0; n < 16; n++) {
-        const step = n === 0 ? y2Dc : y2Ac;
-        const l = quant(y2[ZIGZAG[n]], step, n === 0 ? 0.5 : 0.42);
-        levels[lv + n] = l;
-        deq[ZIGZAG[n]] = l * step;
-      }
-      iwht(deq, dcs);
-
-      for (let b = 0; b < 16; b++) {
-        const bx = (b & 3) * 4;
-        const by = (b >> 2) * 4;
-        const base = lv + (1 + b) * 16;
-        deq[0] = dcs[b];
-        for (let n = 1; n < 16; n++) {
-          const l = quant(yCoefs[b * 16 + ZIGZAG[n]], yAc, 0.36);
-          levels[base + n] = l;
-          deq[ZIGZAG[n]] = l * yAc;
+        use4 = true;
+        if (bestErr < K16 * predErr4) {
+          for (let r = 0; r < 16; r++) {
+            const rp = yPos + r * recY.stride;
+            saved16.set(recY.data.subarray(rp, rp + 16), r * 16);
+          }
+          if (code16(lv, yPos, ySrc, pOff, true) <= total4) {
+            use4 = false;
+          } else {
+            for (let r = 0; r < 16; r++) recY.data.set(saved16.subarray(r * 16, r * 16 + 16), yPos + r * recY.stride);
+          }
         }
-        idctAdd(deq, preds, pOff + by * 16 + bx, 16, recY.data, yPos + by * recY.stride + bx, recY.stride);
+      }
+      if (use4) {
+        isI4[mb] = 1;
+        bModes.set(modes4, mb * 16);
+        levels.fill(0, lv, lv + 16);
+        levels.set(levels4, lv + 16);
+        for (let i = 0; i < 4; i++) {
+          aboveModes[mbx * 4 + i] = modes4[12 + i];
+          leftModes[i] = modes4[i * 4 + 3];
+        }
+      } else {
+        const implied = IMPLIED[yModes[mb]];
+        aboveModes.fill(implied, mbx * 4, mbx * 4 + 4);
+        leftModes.fill(implied);
       }
 
       // --- Chroma: one mode for both planes.
@@ -531,6 +837,7 @@ export function encodeVp8(
     v: recV.data,
     yStride: recY.stride,
     uvStride: recU.stride,
+    modes4x4: countModes(isI4, bModes),
   });
 
   // --- Entropy coding -----------------------------------------------------
@@ -644,21 +951,23 @@ export function encodeVp8(
       for (let mbx = 0; mbx < mbw; mbx++) {
         const mb = mby * mbw + mbx;
         const a = mbx * 9;
+        // A macroblock without a Y2 block leaves the Y2 context as it was.
+        const i4 = isI4[mb];
         if (useSkip && skip[mb]) {
-          above.fill(0, a, a + 9);
-          left.fill(0);
+          above.fill(0, a, a + (i4 ? 8 : 9));
+          left.fill(0, 0, i4 ? 8 : 9);
           continue;
         }
         const lv = mb * MB_COEFFS;
-        above[a + 8] = left[8] = codeBlock(bw, lv, TYPE_Y2, 0, above[a + 8] + left[8]);
+        if (!i4) above[a + 8] = left[8] = codeBlock(bw, lv, TYPE_Y2, 0, above[a + 8] + left[8]);
         for (let b = 0; b < 16; b++) {
           const bx = b & 3;
           const by = b >> 2;
           above[a + bx] = left[by] = codeBlock(
             bw,
             lv + (1 + b) * 16,
-            TYPE_Y_AFTER_Y2,
-            1,
+            i4 ? TYPE_Y_WITH_DC : TYPE_Y_AFTER_Y2,
+            i4 ? 0 : 1,
             above[a + bx] + left[by],
           );
         }
@@ -701,7 +1010,7 @@ export function encodeVp8(
   }
 
   // First partition: frame header (section 19.2) and per-macroblock modes.
-  const head = new BoolEncoder(1024 + mbCount);
+  const head = new BoolEncoder(2048 + mbCount * 20);
   head.literal(0, 1); // color_space
   head.literal(0, 1); // clamping_type: pixel values need clamping
   head.literal(0, 1); // segmentation_enabled
@@ -712,7 +1021,16 @@ export function encodeVp8(
   head.literal(0, 1); // loop_filter_adj_enable
   head.literal(0, 2); // log2_nbr_of_dct_partitions: one token partition
   head.literal(qi, 7); // y_ac_qi
-  head.literal(0, 5); // no quantizer deltas
+  // Quantizer deltas (section 9.6), each a flag, then 4 bits of magnitude and a sign:
+  // y_dc, y2_dc, y2_ac, uv_dc, uv_ac. Only the two Y2 ones are used.
+  for (let k = 0; k < 5; k++) {
+    const d = k === 1 || k === 2 ? y2Delta : 0;
+    head.literal(d ? 1 : 0, 1);
+    if (d) {
+      head.literal(d, 4);
+      head.literal(0, 1); // positive
+    }
+  }
   head.literal(0, 1); // refresh_entropy_probs
   for (let t = 0; t < probs.length; t++) {
     head.put(COEFF_UPDATE_PROBS[t], updated[t]);
@@ -721,13 +1039,30 @@ export function encodeVp8(
   const probSkipFalse = Math.min(255, Math.max(1, Math.round((256 * (mbCount - skipped)) / mbCount)));
   head.literal(useSkip ? 1 : 0, 1); // mb_no_skip_coeff
   if (useSkip) head.literal(probSkipFalse, 8);
+  aboveModes.fill(0);
   for (let mb = 0; mb < mbCount; mb++) {
+    const mbx = mb % mbw;
+    if (mbx === 0) leftModes.fill(0);
     if (useSkip) head.put(probSkipFalse, skip[mb]);
-    // Key-frame luma mode tree (section 11.2); the first branch is "not B_PRED".
+    // Key-frame luma mode tree (section 11.2); the first branch is "4x4 blocks or not".
     const ym = yModes[mb];
-    head.put(145, 1);
-    head.put(156, ym >> 1);
-    head.put(ym >> 1 ? 128 : 163, ym & 1);
+    if (isI4[mb]) {
+      head.put(145, 0);
+      // Sixteen subblock modes, each coded by the modes above and to its left (section 11.3).
+      for (let b = 0; b < 16; b++) {
+        const m = bModes[mb * 16 + b];
+        const ctx = aboveModes[mbx * 4 + (b & 3)] * 10 + leftModes[b >> 2];
+        const path = BMODE_PATHS[m];
+        for (let k = 0; k < path.length; k += 2) head.put(KF_BMODE_PROBS[ctx * 9 + path[k]], path[k + 1]);
+        aboveModes[mbx * 4 + (b & 3)] = leftModes[b >> 2] = m;
+      }
+    } else {
+      head.put(145, 1);
+      head.put(156, ym >> 1);
+      head.put(ym >> 1 ? 128 : 163, ym & 1);
+      aboveModes.fill(IMPLIED[ym], mbx * 4, mbx * 4 + 4);
+      leftModes.fill(IMPLIED[ym]);
+    }
     // Chroma mode tree (section 11.2): DC, V, H, TM.
     const um = uvModes[mb];
     head.put(142, um === DC_PRED ? 0 : 1);

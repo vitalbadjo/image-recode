@@ -15,14 +15,19 @@ interface Reconstruction {
   v: Uint8Array;
   yStride: number;
   uvStride: number;
+  modes4x4: Uint32Array;
 }
 
+/** 4x4 blocks coded with each subblock mode, summed over every round trip of this file. */
+const modesSeen = new Uint32Array(10);
+
 /** Encode, decode with dwebp and count samples that differ from the encoder's reconstruction. */
-function roundTrip(image: TestImage, quality: number) {
+function roundTrip(image: TestImage, quality: number, only16x16 = false) {
   let rec: Reconstruction | undefined;
-  const file = encodeWebp(image, { quality, tuning: { inspect: (r) => (rec = r) } });
+  const file = encodeWebp(image, { quality, tuning: { only16x16, inspect: (r) => (rec = r) } });
   const decoded = decodeWithLibwebp(file);
   assert.ok(rec, 'inspect hook was not called');
+  rec.modes4x4.forEach((count, mode) => (modesSeen[mode] += count));
   const { width, height } = image;
   const cw = (width + 1) >> 1;
   const ch = (height + 1) >> 1;
@@ -142,6 +147,39 @@ test('stays within reach of libwebp on a photo-like image', { skip }, () => {
       `quality ${quality}: ${ours.file.length} bytes vs libwebp ${ref.length}`,
     );
   }
+});
+
+test('4x4 prediction: every one of the ten modes is used and decodes exactly', { skip }, () => {
+  // Edges at many angles, so that each directional mode wins somewhere.
+  const width = 320;
+  const height = 240;
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const angle = (Math.floor(x / 40) + 8 * Math.floor(y / 40)) * 0.131;
+      const along = x * Math.cos(angle) + y * Math.sin(angle);
+      const v = 128 + 100 * Math.sin(along / 2.3) + 20 * Math.sin(x * 0.7) * Math.cos(y * 0.9);
+      const p = (y * width + x) * 4;
+      data[p] = Math.max(0, Math.min(255, v));
+      data[p + 1] = Math.max(0, Math.min(255, v + 20 * Math.sin(y / 5)));
+      data[p + 2] = Math.max(0, Math.min(255, 255 - v));
+    }
+  }
+  for (const quality of [30, 75, 95]) {
+    assert.equal(roundTrip({ data, width, height }, quality).mismatches, 0, `quality ${quality}`);
+  }
+  // Counted over this test and the ones above it.
+  modesSeen.forEach((count, mode) => assert.ok(count > 0, `subblock mode ${mode} was never chosen`));
+});
+
+test('4x4 prediction makes a photo-like image smaller at the same accuracy', { skip }, () => {
+  const image = makeImage('scene', 640, 480, 5);
+  const now = roundTrip(image, 75);
+  const before = roundTrip(image, 75, true);
+  assert.equal(now.mismatches, 0);
+  assert.equal(before.mismatches, 0, 'the 16x16-only path still decodes exactly');
+  assert.ok(now.db > before.db - 0.3, `${now.db.toFixed(2)} dB vs ${before.db.toFixed(2)} dB`);
+  assert.ok(now.file.length < before.file.length, `${now.file.length} bytes vs ${before.file.length}`);
 });
 
 test('the container is a well-formed RIFF file', () => {
