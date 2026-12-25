@@ -5,15 +5,18 @@
 //   metadata the EXIF/XMP code, fetched only for metadata: 'keep' modes
 //   editing  what readMetadata / editMetadata fetch (shares code with the above)
 //   strip    what stripMetadata fetches (shares code with both)
+//   resize   the check of how the browser shrinks, and our own filter where it shrinks badly
+//   react    the image-recode/react entry
 // Run `npm run size` (it builds first). Exits with 1 when a budget is exceeded.
 
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 const BUDGET = { core: 3 * 1024, encoder: 15 * 1024 };
 
 const result = await build({
-  entryPoints: ['dist/index.js', 'dist/webp/worker.js'],
+  entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/resize/worker.js'],
   bundle: true,
   splitting: true,
   format: 'esm',
@@ -40,11 +43,11 @@ const visit = (name) => {
 };
 visit('out/index.js');
 
-const total = { core: 0, encoder: 0, metadata: 0 };
+const total = { core: 0, encoder: 0, metadata: 0, resize: 0 };
 for (const [name, output] of Object.entries(outputs)) {
   const bytes = sizeOf(name.replace(/^out\//, ''));
   const inputs = Object.keys(output.inputs);
-  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : 'encoder';
+  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : 'encoder';
   total[part] += bytes;
   console.log(`${part.padEnd(8)} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
 }
@@ -63,7 +66,15 @@ const download = (source) => {
 const kb = (n) => (n / 1024).toFixed(2) + ' KB';
 console.log(`\ncore     ${kb(total.core)} (budget ${kb(BUDGET.core)})`);
 console.log(`encoder  ${kb(total.encoder)} (budget ${kb(BUDGET.encoder)})`);
+console.log(`resize   ${kb(download('dist/resize/probe.js'))} for the check of the browser, on the first strong reduction; ${kb(download('dist/resize/client.js') + download('dist/resize/worker.js'))} more where the browser shrinks badly`);
 console.log(`metadata ${kb(download('dist/metadata/index.js'))} for 'keep' modes, ${kb(download('dist/metadata/edit.js'))} for editing, ${kb(download('dist/metadata/strip.js'))} for stripMetadata, ${kb(total.metadata)} all together`);
+// The React entry on top of the core; React itself belongs to the app.
+let hook = 0;
+for (const file of ['dist/react.js', 'dist/conversion.js']) {
+  const { code } = await transform(readFileSync(file, 'utf8'), { minify: true, target: 'es2022' });
+  hook += gzipSync(code, { level: 9 }).length;
+}
+console.log(`react    ${kb(hook)} for the hook, on top of the core`);
 const coreBytes = total.core;
 const encoderBytes = total.encoder;
 if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder) {

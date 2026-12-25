@@ -19,6 +19,12 @@ for WebP), converts a generated image and prints a report. Expected:
 `"ok": true, "encoder": "own", "riff": "RIFFWEBP", "workers": 2, "metadata": "ok"`
 (two conversions, one worker each).
 
+The Next app also uses `useConvertImage` from `image-recode/react`: it cancels
+one conversion, replaces another, finishes a third and fails on a broken file.
+Expected in `document.body.dataset.hook`:
+`"outcomes":["nothing","nothing","hook.webp image/webp own"]`, `"sameFunctions":true`,
+`"statuses":"idle,converting,done,converting,error"`.
+
 `CSP=1 node scripts/serve.mjs` serves the same files with
 `script-src 'self'; worker-src 'self'`, to check a strict Content-Security-Policy.
 (The Next export uses inline scripts of its own and needs a nonce-based policy.)
