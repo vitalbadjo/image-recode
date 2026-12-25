@@ -36,6 +36,17 @@ test('background is a colour string and only for JPEG', async () => {
   assert.equal(await codeOf({ to: 'jpeg', background: 0xffffff }), 'invalid-options');
 });
 
+test('editMetadata is checked before any work: no orientation, valid fields', async () => {
+  assert.equal(await codeOf({ to: 'webp', editMetadata: { orientation: 6 } }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', editMetadata: 'author' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', editMetadata: null }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'jpeg', editMetadata: { author: '' } }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'png', editMetadata: { takenAt: 'yesterday' } }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'png', metadata: 'keep', editMetadata: { title: 'x' } }), 'invalid-options');
+  // A valid edit gets past the checks and fails only where the browser is needed.
+  assert.notEqual(await codeOf({ to: 'webp', editMetadata: { author: 'A', location: null } }), 'invalid-options');
+});
+
 test('an already aborted signal rejects with aborted', async () => {
   const controller = new AbortController();
   controller.abort(new Error('user left the page'));

@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { ImageRecodeError } from '../../src/errors.ts';
 import { readBlocks } from '../../src/metadata/container.ts';
+import { editMetadata, readMetadata } from '../../src/index.ts';
 import { editFields, readFields } from '../../src/metadata/edit.ts';
 import type { MetadataEdit, MetadataValues } from '../../src/types.ts';
 import { hasLibwebp } from '../codec/reference.ts';
@@ -533,4 +534,38 @@ test('ten thousand damaged EXIF blocks: an error with a code or a valid file', {
   }
   assert.ok(refused > 0 && refused < 10000, `${refused} refused`);
   for (const after of seen(kept)) assert.equal(after.error, undefined);
+});
+
+test('the public functions take a File and give one back with the same name and type', { skip }, async () => {
+  for (const [base, type, name] of [['jpeg-both-II', 'image/jpeg', 'photo.JPG'], ['png-none', 'image/png', 'shot.png'], ['webp-exif-MM', 'image/webp', 'pic.webp']]) {
+    const source = new File([inputs.get(base) as Uint8Array<ArrayBuffer>], name, { type });
+    const { file } = await editMetadata(source, FULL);
+    assert.equal(file.name, name);
+    assert.equal(file.type, type);
+    assert.deepEqual(await readMetadata(file), { ...(await readMetadata(source)), ...FULL });
+  }
+  const blob = new Blob([inputs.get('png-none') as Uint8Array<ArrayBuffer>]);
+  assert.equal((await editMetadata(blob, { author: 'A' })).file.name, 'image.png');
+  await assert.rejects(editMetadata(new Blob([new Uint8Array(40)]), { author: 'A' }), { code: 'unsupported-format' });
+  await assert.rejects(readMetadata(new Blob([])), { code: 'unsupported-format' });
+});
+
+test('webpmux and webpinfo accept edited WebP files and return the same EXIF', { skip }, () => {
+  for (const base of ['webp-none', 'webp-alpha-none', 'webp-lossless-none', 'webp-both-II', 'webp-both-MM']) {
+    const output = editFields(inputs.get(base) ?? new Uint8Array(), FULL);
+    writeFileSync(path('mux.webp'), output);
+    execFileSync('webpinfo', ['-quiet', path('mux.webp')], { stdio: 'pipe' });
+    execFileSync('webpmux', ['-get', 'exif', path('mux.webp'), '-o', path('mux.exif')], { stdio: 'pipe' });
+    assert.deepEqual(new Uint8Array(readFileSync(path('mux.exif'))), readBlocks(output)?.exif, base);
+    // The image chunks decode to the same pixels as before.
+    const decode = (file: string, bytes: Uint8Array): Buffer => {
+      writeFileSync(path(file), bytes);
+      execFileSync('dwebp', ['-quiet', path(file), '-pam', '-o', path(`${file}.pam`)], { stdio: 'pipe' });
+      return readFileSync(path(`${file}.pam`));
+    };
+    assert.deepEqual(decode('after.webp', output), decode('before.webp', inputs.get(base) ?? new Uint8Array()), base);
+    const cleared = editFields(output, { author: null, description: null, copyright: null, takenAt: null, location: null });
+    writeFileSync(path('mux2.webp'), cleared);
+    execFileSync('webpinfo', ['-quiet', path('mux2.webp')], { stdio: 'pipe' });
+  }
 });
