@@ -9,20 +9,23 @@ export interface Blocks {
   exif?: Uint8Array;
   /** The XMP packet. */
   xmp?: Uint8Array;
+  /** The file has XMP in a form that is not read (compressed, in a PNG). */
+  hiddenXmp?: boolean;
 }
 
-const ascii = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0));
-const EXIF_PREFIX = ascii('Exif\0\0');
-const XMP_PREFIX = ascii('http://ns.adobe.com/xap/1.0/\0');
-const PNG_XMP_KEYWORD = ascii('XML:com.adobe.xmp\0');
+export const ascii = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0));
+export const EXIF_PREFIX = ascii('Exif\0\0');
+export const XMP_PREFIX = ascii('http://ns.adobe.com/xap/1.0/\0');
+export const PNG_XMP_KEYWORD = ascii('XML:com.adobe.xmp\0');
+export const PHOTOSHOP_PREFIX = ascii('Photoshop 3.0\0');
 /** Longest payload of a JPEG segment (the length field is 16 bits and counts itself). */
 export const JPEG_SEGMENT_MAX = 65533;
 
-const startsWith = (bytes: Uint8Array, prefix: Uint8Array, at = 0): boolean =>
+export const startsWith = (bytes: Uint8Array, prefix: Uint8Array, at = 0): boolean =>
   bytes.length >= at + prefix.length && prefix.every((b, i) => bytes[at + i] === b);
-const tagAt = (bytes: Uint8Array, at: number): string => String.fromCharCode(...bytes.subarray(at, at + 4));
+export const tagAt = (bytes: Uint8Array, at: number): string => String.fromCharCode(...bytes.subarray(at, at + 4));
 
-function concat(parts: Uint8Array[]): Uint8Array {
+export function concat(parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let at = 0;
   for (const part of parts) {
@@ -74,6 +77,7 @@ function readPng(file: Uint8Array, blocks: Blocks): void {
       const uncompressed = data[PNG_XMP_KEYWORD.length] === 0;
       for (let zeros = 0; zeros < 2 && text < data.length; text++) if (data[text] === 0) zeros++;
       if (uncompressed) blocks.xmp = data.subarray(text);
+      else blocks.hiddenXmp = true;
     } else if (type === 'IEND') return;
     at += 12 + length;
   }
@@ -124,7 +128,7 @@ function writeJpeg(file: Uint8Array, blocks: Blocks): Uint8Array {
 }
 
 let crcTable: Uint32Array | undefined;
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   if (!crcTable) {
     crcTable = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -158,7 +162,7 @@ function writePng(file: Uint8Array, blocks: Blocks): Uint8Array {
   return concat(parts);
 }
 
-function writeWebp(file: Uint8Array, blocks: Blocks): Uint8Array {
+export function writeWebp(file: Uint8Array, blocks: Blocks): Uint8Array {
   let chunks = webpChunks(file).filter(([tag]) => tag !== 'EXIF' && tag !== 'XMP ');
   let header: Uint8Array;
   if (chunks[0]?.[0] === 'VP8X') {
