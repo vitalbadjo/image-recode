@@ -2,17 +2,30 @@ import { ImageRecodeError } from './errors.ts';
 import { drawToCanvas, encodeNative } from './native.ts';
 import { EXTENSION, MIME, SIGNATURE_BYTES, detectFormat, type ImageFormat } from './signature.ts';
 
-import type { ConvertWarning, MetadataMode } from './types.ts';
+import type { ConvertWarning, MetadataEdit, MetadataMode, MetadataValues } from './types.ts';
 
 export { ImageRecodeError, type ImageRecodeErrorCode } from './errors.ts';
 export type { ImageFormat } from './signature.ts';
-export type { ConvertWarning, MetadataMode } from './types.ts';
+export type {
+  ConvertWarning,
+  GeoLocation,
+  MetadataEdit,
+  MetadataMode,
+  MetadataValues,
+  Orientation,
+} from './types.ts';
 
 interface CommonOptions {
   /** Downscale to this width, keeping the aspect ratio. Never upscales. */
   maxWidth?: number;
   /** What to do with EXIF and XMP of the input. Default 'strip'. */
   metadata?: MetadataMode;
+  /**
+   * Fields to set or remove in the result. With 'strip' the result carries
+   * only these fields; with 'keep' they replace the input's values.
+   * Orientation is not offered here: the pixels are already upright.
+   */
+  editMetadata?: Omit<MetadataEdit, 'orientation'>;
   /** Abort the conversion; it then rejects with code 'aborted'. */
   signal?: AbortSignal;
 }
@@ -73,6 +86,13 @@ function checkOptions(options: ConvertOptions): void {
   if (maxWidth !== undefined && !(Number.isInteger(maxWidth) && maxWidth > 0)) {
     throw new ImageRecodeError('invalid-options', '`maxWidth` must be a positive integer.');
   }
+  const edit: unknown = options.editMetadata;
+  if (edit !== undefined && (typeof edit !== 'object' || edit === null || 'orientation' in edit)) {
+    throw new ImageRecodeError(
+      'invalid-options',
+      '`editMetadata` must be an object without `orientation`: the converted pixels are already upright.',
+    );
+  }
   const { metadata } = options;
   if (metadata !== undefined && metadata !== 'strip' && metadata !== 'keep' && metadata !== 'keep-with-gps') {
     throw new ImageRecodeError('invalid-options', "`metadata` must be 'strip', 'keep' or 'keep-with-gps'.");
@@ -99,6 +119,9 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const { to, signal } = options;
   const quality = 'quality' in options && options.quality !== undefined ? options.quality : 80;
   throwIfAborted(signal);
+  // Loaded first, so that a wrong edit fails before any work is done.
+  const editor = options.editMetadata ? await import('./metadata/edit.ts') : undefined;
+  const edit = editor && options.editMetadata ? editor.checkEdit(options.editMetadata) : undefined;
 
   const background = to === 'jpeg' ? (('background' in options && options.background) || '#ffffff') : undefined;
   const surface = await drawToCanvas(source, options.maxWidth, background);
@@ -130,6 +153,10 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
         warnings = ['metadata-failed'];
       }
       throwIfAborted(signal);
+    }
+    if (editor && edit) {
+      const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body;
+      body = editor.editFields(bytes, edit) as Uint8Array<ArrayBuffer>;
     }
     return { file: new File([body], name, { type: MIME[to] }), encoder, warnings };
   };
@@ -168,4 +195,26 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
     throw new ImageRecodeError('encode-failed', 'The WebP encoder produced an invalid file.');
   }
   return finish(new Blob([bytes as Uint8Array<ArrayBuffer>]), 'own');
+}
+
+/**
+ * Read the fields that `editMetadata` can change, to show them in a form.
+ * EXIF wins where EXIF and XMP disagree. Works on JPEG, PNG and WebP.
+ */
+export async function readMetadata(source: Blob): Promise<MetadataValues> {
+  const [{ readFields }, buffer] = await Promise.all([import('./metadata/edit.ts'), source.arrayBuffer()]);
+  return readFields(new Uint8Array(buffer));
+}
+
+/**
+ * Change metadata fields without re-encoding: the format stays and the
+ * compressed image is copied byte for byte. A value sets a field, null
+ * removes it, a missing key leaves it alone. Works on JPEG, PNG and WebP.
+ */
+export async function editMetadata(source: Blob, edit: MetadataEdit): Promise<{ file: File }> {
+  const [{ editFields }, buffer] = await Promise.all([import('./metadata/edit.ts'), source.arrayBuffer()]);
+  const bytes = editFields(new Uint8Array(buffer), edit);
+  const format = detectFormat(bytes);
+  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name : `image.${format ? EXTENSION[format] : 'bin'}`;
+  return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: format ? MIME[format] : source.type }) };
 }
