@@ -3,14 +3,14 @@
 // whole properties, which appear either as attributes or as elements.
 
 /** Properties that tell where the photo was taken. */
-const LOCATION =
+export const LOCATION =
   '(?:[\\w.-]+:(?:GPS|Gps)[\\w.-]*' +
   '|photoshop:(?:City|State|Country)' +
   '|Iptc4xmpCore:(?:Location|CountryCode)' +
   '|Iptc4xmpExt:(?:LocationCreated|LocationShown))';
 
 /** Remove a property in all three forms it can take. `name` is a regex source. */
-function remove(xml: string, name: string): string {
+export function remove(xml: string, name: string): string {
   return xml
     .replace(new RegExp(`<${name}(?:\\s[^>]*)?/>`, 'g'), '')
     .replace(new RegExp(`<(${name})(?:\\s[^>]*)?>[\\s\\S]*?</\\1\\s*>`, 'g'), '')
@@ -18,7 +18,7 @@ function remove(xml: string, name: string): string {
 }
 
 /** Give a simple property a new value wherever it appears. */
-function set(xml: string, name: string, value: string): string {
+export function set(xml: string, name: string, value: string): string {
   return xml
     .replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"[^"]*"|'[^']*')`, 'g'), (_, head: string) => `${head}"${value}"`)
     .replace(new RegExp(`(<${name}(?:\\s[^>]*)?>)[^<]*(</${name}\\s*>)`, 'g'), (_, open: string, close: string) => open + value + close);
