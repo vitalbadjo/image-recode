@@ -8,6 +8,12 @@ export type ImageRecodeErrorCode =
   | 'decode-failed'
   /** The image is larger than the browser or the target format allows. */
   | 'too-large'
+  /** `editMetadata` and `readMetadata` work on JPEG, PNG and WebP files only. */
+  | 'unsupported-format'
+  /** The metadata of the file is damaged or stored in a way that cannot be edited safely. */
+  | 'metadata-invalid'
+  /** The metadata would not fit: a JPEG segment holds at most 64 KB. */
+  | 'metadata-too-large'
   /** No encoder produced a file in the requested format. */
   | 'encode-failed';
 
