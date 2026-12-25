@@ -569,3 +569,51 @@ test('webpmux and webpinfo accept edited WebP files and return the same EXIF', {
     execFileSync('webpinfo', ['-quiet', path('mux2.webp')], { stdio: 'pipe' });
   }
 });
+
+test('a file that already has a small EXIF block, as Safari and macOS write: set, then remove everything', { skip }, () => {
+  // What the macOS image writer puts into every JPEG and PNG: an Exif directory with the colour space and the size.
+  const system = (little: boolean): Uint8Array =>
+    buildTiff({ little, ifd0: [[0x8769, 4, { ifd: [[0xa001, 3, [1]], [0xa002, 4, [48]], [0xa003, 4, [36]]] }]] });
+  const none = { author: null, description: null, copyright: null, takenAt: null, location: null };
+  const files: [string, Uint8Array][] = [];
+  for (const little of [false, true]) {
+    for (const [format, plain] of [['jpg', inputs.get('jpeg-none')], ['png', inputs.get('png-none')]] as const) {
+      const name = `system-${little ? 'II' : 'MM'}.${format}`;
+      const base = plain ?? new Uint8Array();
+      const input = format === 'jpg' ? jpegWith(base, system(little)) : pngWith(base, system(little));
+      assert.deepEqual(readFields(input), {}, name);
+      const full = editFields(input, FULL);
+      const back = editFields(full, none);
+      assert.deepEqual(readFields(full), FULL, name);
+      assert.deepEqual(readFields(back), {}, `${name}: no field is read after removing all`);
+      assert.deepEqual(imageData(full), imageData(input), `${name}: image bytes after the edit`);
+      assert.deepEqual(imageData(back), imageData(input), `${name}: image bytes after the removal`);
+      for (const text of [FULL.author, FULL.description, FULL.copyright, '2021:12:31 23:59:58', '+03:00'] as string[]) {
+        assert.ok(has(full, text) && !has(back, text), `${name}: "${text}" must be written and then gone`);
+      }
+      assert.ok(back.length < full.length, `${name}: the block shrinks again (${full.length} -> ${back.length})`);
+      // Removing what is not there leaves a file with EXIF exactly as it was.
+      assert.deepEqual(editFields(input, none), input, `${name}: nothing to remove`);
+      files.push([`in-${name}`, input], [`full-${name}`, full], [`back-${name}`, back]);
+    }
+  }
+  const seenFiles = seen(files);
+  for (let i = 0; i < seenFiles.length; i += 3) {
+    const [input, full, back] = seenFiles.slice(i, i + 3);
+    const name = files[i][0];
+    for (const file of [input, full, back]) {
+      assert.equal(file.error, undefined, name);
+      assert.deepEqual(
+        { space: file.exif['40961'], width: file.exif['40962'], height: file.exif['40963'] },
+        { space: '1', width: '48', height: '36' },
+        `${name}: the tags that were there stay`,
+      );
+      assert.equal(file.pixels, input.pixels, name);
+      assert.equal(file.byteOrder, input.byteOrder, name);
+    }
+    assert.equal(full.ifd0['315'], FULL.author, name);
+    assert.deepEqual(Object.keys(back.ifd0), ['34665'], `${name}: only the Exif pointer is left in the main directory`);
+    assert.deepEqual(Object.keys(back.exif).sort(), ['40961', '40962', '40963'], name);
+    assert.deepEqual(back.gps, {}, name);
+  }
+});
