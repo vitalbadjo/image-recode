@@ -84,7 +84,7 @@ function readPng(file: Uint8Array, blocks: Blocks): void {
 }
 
 /** Chunks of a RIFF/WEBP file as [tag, payload]. */
-function webpChunks(file: Uint8Array): [string, Uint8Array][] {
+export function webpChunks(file: Uint8Array): [string, Uint8Array][] {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   const chunks: [string, Uint8Array][] = [];
   for (let at = 12; at + 8 <= file.length; ) {

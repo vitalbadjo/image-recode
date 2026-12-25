@@ -10,7 +10,7 @@
 // embedded ICC profile, and XMP/IPTC/Photoshop blocks stored as TIFF tags.
 
 /** Bytes per value for TIFF field types 1..13. */
-export const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
 
 const TAG_IMAGE_WIDTH = 0x0100;
 const TAG_IMAGE_HEIGHT = 0x0101;

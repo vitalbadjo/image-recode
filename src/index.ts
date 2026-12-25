@@ -218,3 +218,17 @@ export async function editMetadata(source: Blob, edit: MetadataEdit): Promise<{ 
   const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name : `image.${format ? EXTENSION[format] : 'bin'}`;
   return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: format ? MIME[format] : source.type }) };
 }
+
+/**
+ * Remove all metadata without re-encoding: EXIF, XMP, IPTC, comments and
+ * text blocks go, the compressed image is copied byte for byte. What the
+ * picture needs to look the same stays: the colour profile and, if the file
+ * is stored turned, its orientation. Works on JPEG, PNG and WebP.
+ */
+export async function stripMetadata(source: Blob): Promise<{ file: File }> {
+  const [{ stripAll }, buffer] = await Promise.all([import('./metadata/strip.ts'), source.arrayBuffer()]);
+  const bytes = stripAll(new Uint8Array(buffer));
+  const format = detectFormat(bytes);
+  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name : `image.${format ? EXTENSION[format] : 'bin'}`;
+  return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: format ? MIME[format] : source.type }) };
+}

@@ -7,7 +7,9 @@
 // they replace are overwritten with zeros.
 
 import { ImageRecodeError } from '../errors.ts';
-import { TYPE_SIZE } from './exif.ts';
+
+/** Bytes per value for each TIFF type (index = type number). */
+const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
 
 export interface Entry {
   tag: number;
