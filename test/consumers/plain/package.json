@@ -1,0 +1,5 @@
+{
+  "name": "consumer-plain",
+  "private": true,
+  "dependencies": { "image-recode": "file:../image-recode.tgz" }
+}

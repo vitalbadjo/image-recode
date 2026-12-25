@@ -1,4 +1,4 @@
-// Build the three consumer apps in test/consumers against a packed copy of
+// Build the consumer apps in test/consumers against a packed copy of
 // this package, the way a real project would install it: `npm run consumers`.
 // Then open them in a browser (see test/consumers/README.md).
 
@@ -16,12 +16,13 @@ const packed = readdirSync(consumers).find((name) => /^image-recode-.*\.tgz$/.te
 if (!packed) throw new Error('npm pack produced no tarball');
 renameSync(consumers + packed, consumers + 'image-recode.tgz');
 
-for (const app of ['vite', 'webpack', 'next']) {
+// 'plain' has no bundler: a page with <script type="module"> loads the installed files as they are.
+for (const app of ['vite', 'webpack', 'next', 'plain']) {
   console.log(`\n=== ${app}`);
   run(consumers + app, 'install', '--no-audit', '--no-fund');
   // The tarball keeps its name and version between runs, and npm then keeps
   // the copy it already unpacked. Naming the file makes it unpack again.
   run(consumers + app, 'install', '--no-audit', '--no-fund', '--no-save', '--force', '../image-recode.tgz');
-  run(consumers + app, 'run', 'build');
+  if (app !== 'plain') run(consumers + app, 'run', 'build');
 }
 console.log('\nBuilt. See test/consumers/README.md for the browser check.');

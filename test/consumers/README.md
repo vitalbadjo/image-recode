@@ -1,13 +1,16 @@
 # Consumer builds
 
-Three minimal apps that install this package from a tarball and bundle it, to
-check that the lazy encoder and its worker survive real bundlers.
+Minimal apps in plain JavaScript that install this package from a tarball, to
+check that the lazy encoder and its worker survive real bundlers, and that the
+package also works with no bundler at all (`plain`: a page with
+`<script type="module">` and an import map).
 
 ```sh
-npm run consumers                        # pack, install, build all three
+npm run consumers                        # pack, install, build
 node scripts/serve.mjs                   # then open:
 #   http://localhost:4173/test/consumers/vite/dist/index.html
 #   http://localhost:4173/test/consumers/webpack/index.html
+#   http://localhost:4173/test/consumers/plain/index.html
 PORT=4174 node scripts/serve.mjs test/consumers/next/out   # http://localhost:4174/
 ```
 
