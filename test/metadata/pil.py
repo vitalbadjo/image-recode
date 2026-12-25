@@ -4,11 +4,13 @@
   pil.py make FILE WIDTH HEIGHT    write an image without metadata
   pil.py make-exif FILE W H        write an image with EXIF (orientation 6, GPS)
   pil.py make-xmp FILE W H XMPFILE write a PNG or WebP with an XMP packet
+  pil.py make-icc FILE W H         write an image with an sRGB colour profile
 """
+import hashlib
 import json
 import sys
 
-from PIL import Image
+from PIL import Image, ImageCms, IptcImagePlugin
 from PIL.PngImagePlugin import PngInfo
 
 
@@ -37,14 +39,29 @@ def inspect(path):
     sub = exif.get_ifd(0x8769)
     gps = exif.get_ifd(0x8825)
     xmp = xmp_of(im)
+    iptc = IptcImagePlugin.getiptcinfo(im) or {}
+    icc = im.info.get('icc_profile')
+
+    def shown(value):
+        # Pillow hands ASCII tags over as Latin-1 text; the bytes are UTF-8.
+        if isinstance(value, str):
+            try:
+                return value.encode('latin1').decode('utf-8')
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                return value
+        return str(value)
+
     return {
+        'pixels': hashlib.md5(im.tobytes()).hexdigest(),
+        'icc': hashlib.md5(icc).hexdigest() if icc else None,
+        'iptc': {'%d:%d' % key: (b'|'.join(v) if isinstance(v, list) else v).decode('utf-8', 'replace') for key, v in iptc.items()},
         'format': im.format,
         'mode': im.mode,
         'size': list(im.size),
         'byteOrder': raw[:2].decode('latin1') if raw else None,
         'exifBytes': len(raw),
-        'ifd0': {str(k): str(v) for k, v in exif.items()},
-        'exif': {str(k): str(v) for k, v in sub.items()},
+        'ifd0': {str(k): shown(v) for k, v in exif.items()},
+        'exif': {str(k): shown(v) for k, v in sub.items()},
         'gps': {str(k): str(v) for k, v in gps.items()},
         'xmp': xmp.decode('utf-8', 'replace') if xmp else None,
     }
@@ -75,6 +92,9 @@ def main():
         exif[0x0112] = 6
         exif[0x8825] = {1: 'S', 2: (33.0, 51.0, 54.5), 3: 'W', 4: (70.0, 40.0, 1.25)}
         im.save(path, exif=exif.tobytes())
+    elif command == 'make-icc':
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+        im.save(path, icc_profile=profile)
     elif command == 'make-xmp':
         xmp = open(sys.argv[5], 'rb').read()
         if path.endswith('.png'):

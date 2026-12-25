@@ -41,6 +41,12 @@ export interface Inspection {
   exif: Record<string, string>;
   gps: Record<string, string>;
   xmp: string | null;
+  /** IPTC data sets as "record:dataset". */
+  iptc: Record<string, string>;
+  /** Checksum of the decoded pixels. */
+  pixels: string;
+  /** Checksum of the colour profile, if the file has one. */
+  icc: string | null;
 }
 
 export function inspect(paths: string[]): Inspection[] {
