@@ -1,6 +1,6 @@
 {
   "name": "image-recode",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Convert images in the browser and always get the format you asked for, Safari included.",
   "keywords": [
     "image",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-12-26)
+
+The same code as 0.1.0. The first version released from GitHub: the workflow stages it on npm and the maintainer approves it.
+
 ## 0.1.0 (2026-12-26)
 
 First release.
