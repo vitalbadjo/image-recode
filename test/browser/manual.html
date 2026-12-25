@@ -81,6 +81,8 @@
     </select>
   </label>
   <button type="submit">Save changes</button>
+  <button type="button" id="stripAll">Remove all metadata</button>
+  <span class="muted">(keeps the colour profile and the orientation)</span>
 </form>
 <p id="editStatus"></p>
 <p><a id="editDownload" hidden>Download the edited file</a></p>
@@ -91,7 +93,7 @@
 <img id="alpha" alt="" class="checker">
 
 <script type="module">
-import { convertImage, editMetadata, readMetadata, ImageRecodeError } from '/dist/index.js';
+import { convertImage, editMetadata, readMetadata, stripMetadata, ImageRecodeError } from '/dist/index.js';
 import { detectFormat } from '/dist/signature.js';
 import { sampleExif, sampleXmp } from '/test/fixtures/tiff.js';
 
@@ -490,6 +492,33 @@ async function runAll() {
   } catch (error) {
     check('editMetadata on a phone photo: new author, place removed', false, failure(error));
   }
+  // Removing everything without re-encoding.
+  for (const to of ['jpeg', 'png', 'webp']) {
+    const name = `stripMetadata on ${to}: everything removed, picture untouched`;
+    try {
+      // The phone photo itself for JPEG; for the others a conversion that keeps its camera data and place.
+      const full = to === 'jpeg' ? phone : (await convertImage(phone, { to, metadata: 'keep-with-gps', editMetadata: { author: 'Ann Author' } })).file;
+      const before = await browserDecodes(full);
+      const { file } = await stripMetadata(full);
+      const after = await browserDecodes(file);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const input = new Uint8Array(await full.arrayBuffer());
+      const secrets = ['TestCam', 'FixtureTool', 'Testville', 'GPS', 'MAKERNOTE', 'THUMBNAIL-PIXELS', 'Ann Author', '2024:05:06', 'xmpmeta'];
+      const had = secrets.filter((text) => hasText(input, text)).length;
+      const left = secrets.filter((text) => hasText(bytes, text));
+      const pixelsSame = before.width === after.width && before.height === after.height && before.data.every((v, i) => v === after.data[i]);
+      const values = await readMetadata(file);
+      // Only the phone JPEG is stored turned; it must keep its orientation and nothing else.
+      const fieldsOk = same(values, to === 'jpeg' ? { orientation: 6 } : {});
+      const again = await stripMetadata(file);
+      check(name,
+        had >= 5 && left.length === 0 && pixelsSame && fieldsOk && detectFormat(await head(file)) === to && file.name === full.name && again.file.size === file.size,
+        `${full.size} → ${file.size} bytes; metadata strings in the input: ${had} of ${secrets.length}, left in the result: ${left.length ? left.join(', ') : 'none'}; ` +
+        `the browser shows the same picture, ${after.width}x${after.height}: ${pixelsSame}; fields now: ${JSON.stringify(values)}`);
+    } catch (error) {
+      check(name, false, failure(error));
+    }
+  }
   for (const mode of ['strip', 'keep']) {
     const name = `convertImage with editMetadata, metadata: '${mode}'`;
     try {
@@ -669,6 +698,21 @@ $('editFile').addEventListener('change', async () => {
   } catch (error) {
     $('editForm').hidden = true;
     $('editStatus').textContent = `Failed: ${error.code ?? ''} ${error.message}`;
+    $('editStatus').className = 'fail';
+  }
+});
+
+$('stripAll').addEventListener('click', async () => {
+  if (!editing) return;
+  try {
+    const before = editing.file.size;
+    const { file } = await stripMetadata(editing.file);
+    const url = await showEditing(file, `All metadata removed, ${before} → ${file.size} bytes.`);
+    $('editDownload').href = url;
+    $('editDownload').download = file.name;
+    $('editDownload').hidden = false;
+  } catch (error) {
+    $('editStatus').textContent = `Not removed: ${error.code ?? ''} ${error.message}`;
     $('editStatus').className = 'fail';
   }
 });

@@ -4,6 +4,7 @@
 //            cannot write WebP itself
 //   metadata the EXIF/XMP code, fetched only for metadata: 'keep' modes
 //   editing  what readMetadata / editMetadata fetch (shares code with the above)
+//   strip    what stripMetadata fetches (shares code with both)
 // Run `npm run size` (it builds first). Exits with 1 when a budget is exceeded.
 
 import { build } from 'esbuild';
@@ -62,7 +63,7 @@ const download = (source) => {
 const kb = (n) => (n / 1024).toFixed(2) + ' KB';
 console.log(`\ncore     ${kb(total.core)} (budget ${kb(BUDGET.core)})`);
 console.log(`encoder  ${kb(total.encoder)} (budget ${kb(BUDGET.encoder)})`);
-console.log(`metadata ${kb(download('dist/metadata/index.js'))} for 'keep' modes, ${kb(download('dist/metadata/edit.js'))} for editing, ${kb(total.metadata)} both together`);
+console.log(`metadata ${kb(download('dist/metadata/index.js'))} for 'keep' modes, ${kb(download('dist/metadata/edit.js'))} for editing, ${kb(download('dist/metadata/strip.js'))} for stripMetadata, ${kb(total.metadata)} all together`);
 const coreBytes = total.core;
 const encoderBytes = total.encoder;
 if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder) {
