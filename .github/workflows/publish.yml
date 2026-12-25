@@ -1,6 +1,10 @@
-# Publishes to npm when a tag v* is pushed, through npm trusted publishing
-# (OIDC): there is no npm token in this repository. The tag must equal the
-# version in package.json and its commit must be in main.
+# Stages a version on npm when a tag v* is pushed, through npm trusted
+# publishing (OIDC): there is no npm token in this repository. The tag must
+# equal the version in package.json and its commit must be in main.
+#
+# A staged version cannot be installed. The maintainer releases it with
+# `npm stage approve <stage-id>` (see `npm stage list image-recode`), which
+# asks for two-factor authentication; this workflow cannot publish by itself.
 
 name: Publish
 
@@ -80,4 +84,4 @@ jobs:
           " "$(npm --version)"
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npm publish
+      - run: npm stage publish
