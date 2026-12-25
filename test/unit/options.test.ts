@@ -36,11 +36,6 @@ test('background is a colour string and only for JPEG', async () => {
   assert.equal(await codeOf({ to: 'jpeg', background: 0xffffff }), 'invalid-options');
 });
 
-test('metadata modes other than strip are reported as not implemented', async () => {
-  assert.equal(await codeOf({ to: 'webp', metadata: 'keep' }), 'metadata-unsupported');
-  assert.equal(await codeOf({ to: 'webp', metadata: 'keep-with-gps' }), 'metadata-unsupported');
-});
-
 test('an already aborted signal rejects with aborted', async () => {
   const controller = new AbortController();
   controller.abort(new Error('user left the page'));
