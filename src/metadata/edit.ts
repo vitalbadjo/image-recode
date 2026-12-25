@@ -38,7 +38,7 @@ export function editFields(file: Uint8Array, edit: MetadataEdit): Uint8Array {
   if (checked.orientation !== undefined && format === 'webp') {
     throw new ImageRecodeError(
       'invalid-options',
-      '`orientation` cannot be edited in WebP: browsers ignore the orientation tag of WebP files.',
+      '`orientation` cannot be edited in WebP: some browsers turn a WebP by its orientation tag and some ignore it.',
     );
   }
   if (blocks.hiddenXmp) {

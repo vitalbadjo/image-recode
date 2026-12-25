@@ -112,8 +112,10 @@ A value sets the field, `null` removes it, a key you leave out is not touched. T
 - **IPTC (JPEG):** this library does not write IPTC, but a changed field is removed from the IPTC record so that the old author, caption, date or place does not stay behind. Other IPTC fields stay.
 - **`location`** replaces the previous place entirely: the old GPS directory, every place property in XMP (the list under [Metadata](#metadata)), the IPTC city, state and country. The camera's `MakerNote` is removed with it, because cameras often repeat the position there in a format nobody documents. Any other edit leaves `MakerNote` alone, at the same offset.
 - **Nothing else changes.** Unknown tags, the thumbnail, the ICC profile and every other block of the file keep their bytes. Inside the EXIF block nothing moves: new values go to the end of the block or into the space of the value they replace, and replaced values are overwritten with zeros, so the old text cannot be recovered from the file.
-- **`orientation` is refused for WebP** (`invalid-options`): browsers do not turn a WebP by its EXIF tag, so the field would do nothing there. Chrome turns JPEG and PNG.
-- The byte order of an existing EXIF block is kept. A file without EXIF gets a little-endian block; a block that ends up empty is removed.
+- **`orientation` is refused for WebP** (`invalid-options`): browsers disagree about it. Safari turns a WebP by its EXIF tag, Chrome does not, so the same file would look different depending on who opens it. Both turn JPEG and PNG.
+- The byte order of an existing EXIF block is kept. A file without EXIF gets a little-endian block; a block that ends up empty is removed. When fields are removed, the blanked end of the block is cut off, so the file shrinks again.
+- **Files encoded by Safari already have EXIF.** Its JPEG and PNG encoder adds a small block (colour space and size, 68 bytes). Editing keeps those tags, and removing every field you set leaves that block, not a file without metadata.
+- **HEIC is not read.** `editMetadata` and `readMetadata` reject it with `unsupported-format`. Note that Safari converts a HEIC photo to JPEG itself when it is picked through an `<input type="file">` whose `accept` does not list HEIC; the page then receives a JPEG with the metadata Safari chose to write.
 
 With `convertImage`, `editMetadata: {...}` applies the same edit to the result. With `metadata: 'strip'` the result carries only the fields you give; with `'keep'` they replace the input's values. `orientation` is not accepted there, because the pixels are already upright.
 
@@ -147,7 +149,7 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | Core | Always | 2.29 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 8.97 KB |
 | Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.54 KB |
-| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.47 KB (9.82 KB together with the row above; they share code) |
+| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.89 KB (10.24 KB together with the row above; they share code) |
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same PSNR and compares file sizes. The set is 14 opaque photos and textures, 1600 px on the long side, which are not part of this repository.
 
