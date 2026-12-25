@@ -1,7 +1,16 @@
 // React binding: `import { useConvertImage } from 'image-recode/react'`.
 
 import { useEffect, useRef, useState } from 'react';
-import { createConversion, IDLE, type Conversion, type ConversionState } from './conversion.ts';
+import {
+  createBatch,
+  createConversion,
+  IDLE,
+  IDLE_BATCH,
+  type Batch,
+  type BatchState,
+  type Conversion,
+  type ConversionState,
+} from './conversion.ts';
 
 export type { ConvertStatus } from './conversion.ts';
 
@@ -28,13 +37,48 @@ export interface UseConvertImage extends ConversionState {
  * cancels the running conversion.
  */
 export function useConvertImage(): UseConvertImage {
-  const [state, setState] = useState<ConversionState>(IDLE);
+  return useBound(createConversion, IDLE);
+}
+
+export interface UseConvertImages extends BatchState {
+  /**
+   * Convert several images with the same options, one at a time and in the
+   * order given. A batch that is still running is cancelled first. Never
+   * rejects: resolves with the items when every file was tried, or with
+   * `undefined` when the batch could not run (see `error`), was cancelled or
+   * was replaced. The function is the same on every render.
+   */
+  convert: Batch['convert'];
+  /** Stop the running batch. Files already converted stay in `items`; `status` goes back to 'idle'. */
+  cancel: Batch['cancel'];
+}
+
+/**
+ * Convert several images and follow the progress in the component:
+ *
+ *     const { convert, cancel, status, items, done, total } = useConvertImages();
+ *     <input type="file" multiple onChange={(e) => convert(e.target.files, { to: 'webp', resize: { width: 1600 } })} />
+ *
+ * `items` grows as the files are finished, in the order given; a file that
+ * failed has `error` in its item and the others go on. Nothing runs until
+ * `convert` is called, and leaving the page (unmount) cancels the batch.
+ */
+export function useConvertImages(): UseConvertImages {
+  return useBound(createBatch, IDLE_BATCH);
+}
+
+/** Keep one conversion or batch for the life of the component and render its state. */
+function useBound<S, B extends { convert: unknown; cancel(): void }>(
+  create: (notify: (state: S) => void) => B,
+  idle: S,
+): S & Pick<B, 'convert' | 'cancel'> {
+  const [state, setState] = useState<S>(idle);
   const mounted = useRef(true);
-  const conversion = useRef<Conversion>(undefined);
-  conversion.current ??= createConversion((next) => {
+  const bound = useRef<B>(undefined);
+  bound.current ??= create((next) => {
     if (mounted.current) setState(next);
   });
-  const { convert, cancel } = conversion.current;
+  const { convert, cancel } = bound.current;
   useEffect(() => {
     mounted.current = true; // development mode mounts twice
     return () => {

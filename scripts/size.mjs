@@ -74,7 +74,7 @@ for (const file of ['dist/react.js', 'dist/conversion.js']) {
   const { code } = await transform(readFileSync(file, 'utf8'), { minify: true, target: 'es2022' });
   hook += gzipSync(code, { level: 9 }).length;
 }
-console.log(`react    ${kb(hook)} for the hook, on top of the core`);
+console.log(`react    ${kb(hook)} for both hooks, on top of the core`);
 const coreBytes = total.core;
 const encoderBytes = total.encoder;
 if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder) {

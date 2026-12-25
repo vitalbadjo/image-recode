@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { createConversion, type ConversionState } from '../../src/conversion.ts';
-import { ImageRecodeError, type ConvertOptions, type ConvertResult } from '../../src/index.ts';
-import { useConvertImage } from '../../src/react.ts';
+import { createBatch, createConversion, type BatchState, type ConversionState } from '../../src/conversion.ts';
+import { ImageRecodeError, type convertImages, type ConvertOptions, type ConvertResult, type ConvertedItem } from '../../src/index.ts';
+import { useConvertImage, useConvertImages } from '../../src/react.ts';
 
 const blob = new Blob([new Uint8Array([1, 2, 3])]);
 const done = (name: string): ConvertResult => ({ file: new File(['x'], name), encoder: 'native', warnings: [] });
@@ -137,4 +137,134 @@ test('the hook renders idle and nothing runs until convert is called', () => {
   assert.deepEqual([seen.status, seen.result, seen.error], ['idle', undefined, undefined]);
   assert.equal(typeof seen.convert, 'function');
   assert.equal(typeof seen.cancel, 'function');
+});
+
+// --- Several files.
+
+/** A batch whose files finish when the test says so; it stops on its signal as the real one does. */
+function fakeBatch() {
+  const calls: { options: ConvertOptions; sources: Blob[]; next: (item: ConvertedItem) => void }[] = [];
+  const run = ((sources: Blob[], options: ConvertOptions) => {
+    if (!Array.isArray(sources)) throw new ImageRecodeError('invalid-options', 'The images must be an array or a FileList.');
+    if (!options || !('to' in options) || (options.to as string) === 'gif') throw new ImageRecodeError('invalid-options', 'bad options');
+    const queue: ConvertedItem[] = [];
+    let wake: (() => void) | undefined;
+    calls.push({ options, sources, next: (item) => (queue.push(item), wake?.()) });
+    options.signal?.addEventListener('abort', () => wake?.());
+    return (async function* () {
+      for (let i = 0; i < sources.length; i++) {
+        while (!queue.length && !options.signal?.aborted) await new Promise<void>((resolve) => (wake = resolve));
+        if (options.signal?.aborted) throw new ImageRecodeError('aborted', 'The conversion was aborted.');
+        yield queue.shift() as ConvertedItem;
+      }
+    })();
+  }) as unknown as typeof convertImages;
+  const states: BatchState[] = [];
+  const batch = createBatch((state) => states.push(state), run);
+  return { calls, states, batch, statuses: () => states.map((s) => `${s.status} ${s.done}/${s.total}`) };
+}
+const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+const files = [new Blob(['a']), new Blob(['b']), new Blob(['c'])];
+const ok = (source: Blob, name: string): ConvertedItem => ({ source, ...done(name) });
+const bad = (source: Blob): ConvertedItem => ({ source, error: new ImageRecodeError('decode-failed', 'not an image') });
+
+test('a batch fills items in order, counts them, and a failed file does not stop the rest', async () => {
+  const { calls, batch, statuses, states } = fakeBatch();
+  assert.deepEqual(batch.state(), { status: 'idle', items: [], done: 0, total: 0, error: undefined });
+  const promise = batch.convert(files, { to: 'webp', resize: { width: 300 } });
+  await tick();
+  assert.deepEqual([batch.state().status, batch.state().done, batch.state().total], ['converting', 0, 3]);
+  calls[0].next(ok(files[0], 'a.webp'));
+  await tick();
+  assert.equal(batch.state().items.length, 1);
+  calls[0].next(bad(files[1]));
+  calls[0].next(ok(files[2], 'c.webp'));
+  const items = await promise;
+  assert.deepEqual(items?.map((item) => item.source), files);
+  assert.deepEqual(items?.map((item) => item.file?.name ?? item.error?.code), ['a.webp', 'decode-failed', 'c.webp']);
+  assert.equal(batch.state().status, 'done');
+  assert.equal(batch.state().error, undefined);
+  assert.deepEqual(statuses(), ['converting 0/0', 'converting 0/3', 'converting 1/3', 'converting 2/3', 'converting 3/3', 'done 3/3']);
+  // Every state has a new items array, so a component sees the change.
+  assert.notEqual(states[2].items, states[3].items);
+});
+
+test('cancel keeps the files that are ready and goes back to idle', async () => {
+  const { calls, batch } = fakeBatch();
+  batch.cancel(); // nothing running
+  const promise = batch.convert(files, { to: 'webp' });
+  await tick();
+  calls[0].next(ok(files[0], 'a.webp'));
+  await tick();
+  batch.cancel();
+  assert.equal(calls[0].options.signal?.aborted, true);
+  calls[0].next(ok(files[1], 'late.webp'));
+  assert.equal(await promise, undefined);
+  const { status, items, done: ready, total, error } = batch.state();
+  assert.deepEqual([status, items.map((item) => item.file?.name), ready, total, error], ['idle', ['a.webp'], 1, 3, undefined]);
+});
+
+test('a new batch replaces the running one and starts with an empty list', async () => {
+  const { calls, batch } = fakeBatch();
+  const first = batch.convert(files, { to: 'webp' });
+  await tick();
+  calls[0].next(ok(files[0], 'a.webp'));
+  await tick();
+  const second = batch.convert([files[2]], { to: 'png' });
+  assert.equal(calls[0].options.signal?.aborted, true);
+  assert.deepEqual([batch.state().items.length, batch.state().done], [0, 0]);
+  assert.equal(await first, undefined);
+  await tick();
+  calls[1].next(ok(files[2], 'c.png'));
+  assert.deepEqual((await second)?.map((item) => item.file?.name), ['c.png']);
+  assert.deepEqual([batch.state().status, batch.state().done, batch.state().total], ['done', 1, 1]);
+});
+
+test('wrong options or a wrong list stop the batch at once, as an error of the batch', async () => {
+  const { batch } = fakeBatch();
+  assert.equal(await batch.convert(files, { to: 'gif' } as unknown as ConvertOptions), undefined);
+  assert.deepEqual([batch.state().status, batch.state().error?.code, batch.state().items.length], ['error', 'invalid-options', 0]);
+  assert.equal(await batch.convert('a.jpg' as unknown as Blob[], { to: 'webp' }), undefined);
+  assert.equal(batch.state().error?.code, 'invalid-options');
+  assert.equal(await batch.convert(files[0] as unknown as Blob[], { to: 'webp' }), undefined);
+  assert.equal(batch.state().error?.code, 'invalid-options');
+});
+
+test("the caller's own signal cancels a batch, a FileList-like list works, an empty list is done at once", async () => {
+  const { calls, batch } = fakeBatch();
+  const controller = new AbortController();
+  const promise = batch.convert({ length: 2, 0: files[0], 1: files[1] } as ArrayLike<Blob>, { to: 'webp', signal: controller.signal });
+  await tick();
+  assert.equal(batch.state().total, 2);
+  calls[0].next(ok(files[0], 'a.webp'));
+  await tick();
+  controller.abort();
+  assert.equal(await promise, undefined);
+  assert.deepEqual([batch.state().status, batch.state().done, batch.state().error], ['idle', 1, undefined]);
+  assert.deepEqual(await batch.convert([], { to: 'webp' }), []);
+  assert.deepEqual([batch.state().status, batch.state().total], ['done', 0]);
+});
+
+test('with the real conversion: every file is tried and reported, wrong options are an error', async () => {
+  const batch = createBatch(() => undefined);
+  // Node has no image decoder, so each file fails on its own.
+  const items = await batch.convert(files, { to: 'webp' });
+  assert.deepEqual(items?.map((item) => item.error?.code), ['decode-failed', 'decode-failed', 'decode-failed']);
+  assert.deepEqual([batch.state().status, batch.state().done, batch.state().total], ['done', 3, 3]);
+  assert.equal(await batch.convert(files, { to: 'webp', resize: { fit: 'cover' } } as ConvertOptions), undefined);
+  assert.equal(batch.state().error?.code, 'invalid-options');
+  assert.equal(await batch.convert(5 as unknown as Blob[], { to: 'webp' }), undefined);
+  assert.equal(batch.state().error?.code, 'invalid-options');
+});
+
+test('the batch hook renders idle with an empty list', () => {
+  let seen: ReturnType<typeof useConvertImages> | undefined;
+  const Probe = (): null => {
+    seen = useConvertImages();
+    return null;
+  };
+  renderToString(createElement(Probe));
+  assert.ok(seen);
+  assert.deepEqual([seen.status, seen.items, seen.done, seen.total, seen.error], ['idle', [], 0, 0, undefined]);
+  assert.deepEqual(Object.keys(seen).sort(), ['cancel', 'convert', 'done', 'error', 'items', 'status', 'total']);
 });
