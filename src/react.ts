@@ -40,7 +40,7 @@ export function useConvertImage(): UseConvertImage {
   return useBound(createConversion, IDLE);
 }
 
-export interface UseConvertImages extends BatchState {
+export interface UseConvertImages<S extends Blob = File> extends BatchState<S> {
   /**
    * Convert several images with the same options, one at a time and in the
    * order given. A batch that is still running is cancelled first. Never
@@ -48,9 +48,9 @@ export interface UseConvertImages extends BatchState {
    * `undefined` when the batch could not run (see `error`), was cancelled or
    * was replaced. The function is the same on every render.
    */
-  convert: Batch['convert'];
+  convert: Batch<S>['convert'];
   /** Stop the running batch. Files already converted stay in `items`; `status` goes back to 'idle'. */
-  cancel: Batch['cancel'];
+  cancel: Batch<S>['cancel'];
 }
 
 /**
@@ -60,11 +60,12 @@ export interface UseConvertImages extends BatchState {
  *     <input type="file" multiple onChange={(e) => convert(e.target.files, { to: 'webp', resize: { width: 1600 } })} />
  *
  * `items` grows as the files are finished, in the order given; a file that
- * failed has `error` in its item and the others go on. Nothing runs until
+ * failed has `error` in its item and the others go on. `item.source` is a
+ * `File`, as a file input gives; for other inputs write `useConvertImages<Blob>()`. Nothing runs until
  * `convert` is called, and leaving the page (unmount) cancels the batch.
  */
-export function useConvertImages(): UseConvertImages {
-  return useBound(createBatch, IDLE_BATCH);
+export function useConvertImages<S extends Blob = File>(): UseConvertImages<S> {
+  return useBound<BatchState<S>, Batch<S>>(createBatch, IDLE_BATCH);
 }
 
 /** Keep one conversion or batch for the life of the component and render its state. */

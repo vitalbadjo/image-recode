@@ -117,9 +117,14 @@ function checkOptions(options: ConvertOptions): void {
       );
     }
   }
-  if ('maxWidth' in options) {
-    throw new ImageRecodeError('invalid-options', '`maxWidth` was replaced by `resize: { width }`.');
-  }
+  // A misspelt name would otherwise be ignored without a word.
+  const known = (object: object, names: RegExp): void => {
+    for (const key in object) {
+      if (!names.test(key)) throw new ImageRecodeError('invalid-options', `Unknown option \`${key}\`.`);
+    }
+  };
+  known(options, /^(to|quality|resize|background|metadata|editMetadata|signal)$/);
+  if (resize) known(resize, /^(width|height|fit|upscale)$/);
   const { background } = options;
   if (background !== undefined) {
     if (options.to !== 'jpeg' && resize?.fit !== 'contain') {
@@ -234,16 +239,20 @@ function rewrap(source: Blob, bytes: Uint8Array): { file: File } {
   return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: format ? MIME[format] : source.type }) };
 }
 
-/** One input of `convertImages`: either `file` or `error` is set. */
-export interface ConvertedItem {
-  /** The input, as it was given. */
-  source: Blob;
-  file?: File;
-  encoder?: ConvertResult['encoder'];
-  warnings?: ConvertWarning[];
-  /** Why this input could not be converted. The others still are. */
-  error?: ImageRecodeError;
-}
+/**
+ * One input of `convertImages`: the result of `convertImage`, or `error`.
+ * `source` is the input as it was given, with its own type (a `File` from a file input).
+ */
+export type ConvertedItem<S extends Blob = Blob> =
+  | ({ source: S; error?: undefined } & ConvertResult)
+  | {
+      source: S;
+      /** Why this input could not be converted. The others still are. */
+      error: ImageRecodeError;
+      file?: undefined;
+      encoder?: undefined;
+      warnings?: undefined;
+    };
 
 /**
  * Convert several images with the same options, one at a time and in the
@@ -255,7 +264,10 @@ export interface ConvertedItem {
  * options throw at once, before any work. To stop early, leave the loop or
  * abort the `signal`; an abort makes the loop throw with code 'aborted'.
  */
-export function convertImages(sources: Iterable<Blob> | ArrayLike<Blob>, options: ConvertOptions): AsyncGenerator<ConvertedItem, void, void> {
+export function convertImages<S extends Blob>(
+  sources: Iterable<S> | ArrayLike<S>,
+  options: ConvertOptions,
+): AsyncGenerator<ConvertedItem<S>, void, void> {
   checkOptions(options);
   const given = sources as Partial<Iterable<Blob> & ArrayLike<Blob>> | null | undefined;
   if (!given || typeof given === 'string' || (typeof given[Symbol.iterator] !== 'function' && typeof given.length !== 'number')) {

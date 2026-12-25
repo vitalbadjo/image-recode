@@ -13,7 +13,8 @@ import { build, transform } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const BUDGET = { core: 3 * 1024, encoder: 15 * 1024 };
+// The core was 3072 B until it learnt to refuse unknown option names.
+const BUDGET = { core: 3200, encoder: 15 * 1024 };
 
 const result = await build({
   entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/resize/worker.js'],

@@ -325,7 +325,7 @@ If the place must be gone for certain, use `stripMetadata` or convert with `meta
 
 | Code | Meaning |
 | --- | --- |
-| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, quality that is not a number from 0 to 100, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
+| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, an option name the library does not know, quality that is not a number from 0 to 100, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
 | `aborted` | The `signal` was aborted |
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
@@ -344,7 +344,7 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 3.00 KB |
+| Core | Always | 3.05 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 12.78 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
@@ -408,7 +408,7 @@ The package ships compiled JavaScript (ES modules) with type declarations next t
 - **A bundler without TypeScript** (Vite, webpack, Next): `import { convertImage } from 'image-recode'`.
 - **No bundler:** a page with `<script type="module">` can import `node_modules/image-recode/dist/index.js` directly, or by name through an import map. The encoder, its worker and the metadata code are still loaded only when needed.
 - **CommonJS:** the package is ES modules only. `require('image-recode')` works in bundlers, and in Node 22.12 or newer (also 20.19), where `require` can load ES modules. Older Node and tools that turn `import` into `require` without that support (some Jest setups) need `await import('image-recode')`.
-- **Without type checking** the library checks its arguments itself: a path, a URL, an `ArrayBuffer` or an `<img>` in place of the `File`, an unknown format or a quality given as a string all reject with `invalid-options` and a message that says what was expected. An option with a misspelt name is not noticed: it is ignored, like any unknown key.
+- **Without type checking** the library checks its arguments itself: a path, a URL, an `ArrayBuffer` or an `<img>` in place of the `File`, an unknown format, a misspelt option name or a quality given as a string all reject with `invalid-options` and a message that says what was expected.
 
 `test/consumers` holds a plain JavaScript app for each of these, built against the packed package.
 
@@ -461,7 +461,6 @@ What was run where, for this version:
 - **One picture is decoded in memory at a time**, at full size: about 4 bytes per pixel, more while the own encoder or the own shrinking filter works. Phones limit canvas memory; a photo they cannot hold ends as `too-large` or `encode-failed`.
 - **Colour.** Pixels go through a canvas, so the result is 8 bits per channel in sRGB; wide-gamut and HDR pictures lose that.
 - **Metadata** is carried, edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach is listed under [Editing metadata](#editing-metadata).
-- **Options are not checked for unknown names**; TypeScript catches a misspelt option, plain JavaScript does not.
 
 ## Requirements
 

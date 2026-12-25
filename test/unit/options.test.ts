@@ -25,6 +25,16 @@ test('rejects unknown formats and bad numbers with invalid-options', async () =>
   assert.equal(await codeOf({ to: 'webp', quality: -1 }), 'invalid-options');
   assert.equal(await codeOf({ to: 'jpeg', quality: Number.NaN }), 'invalid-options');
   assert.equal(await codeOf({ to: 'png', maxWidth: 800 }), 'invalid-options');
+  // A misspelt name is refused, not ignored; the message names it.
+  assert.equal(await codeOf({ to: 'webp', qualty: 50 }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', resize: { width: 10, heigth: 20 } }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', toString: 1 }), 'invalid-options');
+  await assert.rejects(convertImage(new Blob(['x']), { to: 'webp', resise: { width: 10 } } as unknown as ConvertOptions), /Unknown option `resise`/);
+  // Every real name is accepted: the failure is then about the image, not the options.
+  assert.equal(
+    await codeOf({ to: 'jpeg', quality: 80, resize: { width: 10, height: 10, fit: 'contain', upscale: true }, background: '#fff', metadata: 'keep', editMetadata: { author: 'A' }, signal: new AbortController().signal }),
+    'decode-failed',
+  );
   assert.equal(await codeOf({ to: 'png', metadata: 'everything' }), 'invalid-options');
 });
 

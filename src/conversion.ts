@@ -83,7 +83,7 @@ export function createConversion(notify: (state: ConversionState) => void, run: 
   };
 }
 
-export interface BatchState {
+export interface BatchState<S extends Blob = Blob> {
   /**
    * 'idle' before the first batch and after `cancel`; 'done' when every file
    * was tried, also if some of them failed; 'error' when the batch itself
@@ -91,7 +91,7 @@ export interface BatchState {
    */
   status: ConvertStatus;
   /** One entry per file tried so far, in the order given. A file that failed has `error` and no `file`. */
-  items: ConvertedItem[];
+  items: ConvertedItem<S>[];
   /** How many files were tried so far: `items.length`. */
   done: number;
   /** How many files the batch has. */
@@ -100,30 +100,34 @@ export interface BatchState {
   error: ImageRecodeError | undefined;
 }
 
-export interface Batch {
+export interface Batch<S extends Blob = Blob> {
   /**
    * Convert several images with the same options, one at a time. A batch that
    * is still running is cancelled first. Never rejects: resolves with the
    * items when every file was tried, or with `undefined` when the batch could
    * not run (see `error`), was cancelled or was replaced by a newer one.
    */
-  convert(sources: Iterable<Blob> | ArrayLike<Blob>, options: ConvertOptions): Promise<ConvertedItem[] | undefined>;
+  convert(sources: Iterable<S> | ArrayLike<S>, options: ConvertOptions): Promise<ConvertedItem<S>[] | undefined>;
   /** Stop the running batch, if any. The files already converted stay in `items`; the status goes back to 'idle'. */
   cancel(): void;
   /** The state right now. */
-  state(): BatchState;
+  state(): BatchState<S>;
 }
 
-export const IDLE_BATCH: BatchState = { status: 'idle', items: [], done: 0, total: 0, error: undefined };
+// An empty list fits every kind of source.
+export const IDLE_BATCH: BatchState<never> = { status: 'idle', items: [], done: 0, total: 0, error: undefined };
 
 /**
  * @param notify called with every new state
  * @param run does the work; replaced in tests
  */
-export function createBatch(notify: (state: BatchState) => void, run: typeof convertImages = convertImages): Batch {
-  let state = IDLE_BATCH;
+export function createBatch<S extends Blob = Blob>(
+  notify: (state: BatchState<S>) => void,
+  run: typeof convertImages = convertImages,
+): Batch<S> {
+  let state: BatchState<S> = IDLE_BATCH;
   let running: AbortController | undefined;
-  const set = (next: BatchState): void => {
+  const set = (next: BatchState<S>): void => {
     state = next;
     notify(next);
   };
@@ -147,18 +151,18 @@ export function createBatch(notify: (state: BatchState) => void, run: typeof con
       const forward = (): void => mine.abort(outer?.reason);
       if (outer?.aborted) forward();
       else outer?.addEventListener?.('abort', forward, { once: true });
-      let items: ConvertedItem[] = [];
+      let items: ConvertedItem<S>[] = [];
       let total = 0;
       set({ ...IDLE_BATCH, status: 'converting' });
       try {
         // Read the list once, to know how many there are; anything that is not a list is left for `run` to refuse.
-        const given = sources as Partial<Iterable<Blob> & ArrayLike<Blob>> | null | undefined;
+        const given = sources as Partial<Iterable<S> & ArrayLike<S>> | null | undefined;
         const list =
           given && typeof given === 'object' && (typeof given[Symbol.iterator] === 'function' || typeof given.length === 'number')
             ? Array.from(sources)
             : sources;
-        const iterator = run(list, { ...options, signal: mine.signal });
-        total = (list as Blob[]).length;
+        const iterator = run(list as S[], { ...options, signal: mine.signal });
+        total = (list as S[]).length;
         set({ ...state, total });
         for await (const item of iterator) {
           if (running !== mine) return undefined; // cancelled or replaced while this file was finishing
