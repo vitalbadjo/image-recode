@@ -68,7 +68,7 @@ export function useConvertImages(): UseConvertImages {
 }
 
 /** Keep one conversion or batch for the life of the component and render its state. */
-function useBound<S, B extends { convert: unknown; cancel(): void }>(
+function useBound<S, B extends { convert: unknown; cancel(): void; state(): S }>(
   create: (notify: (state: S) => void) => B,
   idle: S,
 ): S & Pick<B, 'convert' | 'cancel'> {
@@ -78,13 +78,17 @@ function useBound<S, B extends { convert: unknown; cancel(): void }>(
   bound.current ??= create((next) => {
     if (mounted.current) setState(next);
   });
-  const { convert, cancel } = bound.current;
+  const { convert, cancel, state: current } = bound.current;
   useEffect(() => {
-    mounted.current = true; // development mode mounts twice
+    // React runs this again after it has run the cleanup below without
+    // removing the component: StrictMode in development, <Activity>, Fast
+    // Refresh. The cancel made there was not rendered, so take the state now.
+    mounted.current = true;
+    setState(current());
     return () => {
       mounted.current = false;
       cancel();
     };
-  }, [cancel]);
+  }, [cancel, current]);
   return { ...state, convert, cancel };
 }
