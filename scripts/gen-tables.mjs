@@ -34,6 +34,7 @@ const coeffUpdate = table('const Prob coeff_update_probs [4] [8] [3] [num_dct_to
 const coeffDefault = table('const Prob default_coeff_probs [4] [8] [3] [num_dct_tokens - 1] =', 1056);
 const dcQ = table('static const int dc_qlookup[QINDEX_RANGE] =', 128);
 const acQ = table('static const int ac_qlookup[QINDEX_RANGE] =', 128);
+const bmode = table('const Prob kf_bmode_prob [num_intra_bmodes] [num_intra_bmodes]\n     [num_intra_bmodes-1] =', 900);
 
 const rows = (nums, perRow) => {
   const out = [];
@@ -67,6 +68,12 @@ ${rows(dcQ, 16)}
 // prettier-ignore
 export const AC_Q = new Uint16Array([
 ${rows(acQ, 16)}
+]);
+
+/** Section 11.5: subblock mode probabilities in key frames, [10 above][10 left][9 nodes]. */
+// prettier-ignore
+export const KF_BMODE_PROBS = new Uint8Array([
+${rows(bmode, 9)}
 ]);
 `;
 writeFileSync(new URL('../src/webp/tables.ts', import.meta.url), ts);
