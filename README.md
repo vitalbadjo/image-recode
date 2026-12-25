@@ -32,6 +32,14 @@ const { file } = await editMetadata(photo, {
 });
 ```
 
+Or remove everything, again without re-encoding:
+
+```ts
+import { stripMetadata } from 'image-recode';
+
+const { file } = await stripMetadata(photo); // keeps the colour profile and the orientation
+```
+
 > **Status: work in progress.** The package is private and not published to npm.
 
 ## Why
@@ -47,6 +55,7 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
 - EXIF and XMP carried from JPEG, PNG and WebP inputs to any of the three outputs, with or without the place the photo was taken.
 - `readMetadata(file)` and `editMetadata(file, edit)` for author, description, copyright, date, place and orientation in JPEG, PNG and WebP. The compressed image is copied byte for byte.
+- `stripMetadata(file)` removes all metadata from JPEG, PNG and WebP without re-encoding.
 - The encoder and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
 - Errors carry a stable `code`. You never get a file in a different format.
 
@@ -121,9 +130,25 @@ With `convertImage`, `editMetadata: {...}` applies the same edit to the result. 
 
 Not handled: XMP stored compressed in a PNG (the edit is refused, see below), the extended XMP of very large JPEG packets (left as it is), IPTC outside JPEG, and more than one author (the first is read, one is written).
 
+## Removing all metadata
+
+`stripMetadata(file)` returns `{ file }`: the same format and name, the same compressed image, no metadata. Unlike `convertImage` with `metadata: 'strip'` it does not re-encode, so the picture loses nothing and the file only gets smaller. To add an author afterwards, call `editMetadata` on the result.
+
+| Format | Removed | Kept |
+| --- | --- | --- |
+| JPEG | EXIF (camera, settings, MakerNote, thumbnail, GPS), XMP and extended XMP, IPTC and the Photoshop block, comments, the JFXX thumbnail, every other application segment | The JFIF header, APP2 (ICC profile, multi-picture index, gain-map data), APP14 (Adobe colour information), all tables and the scan |
+| PNG | `eXIf`, every text chunk (`tEXt`, `zTXt`, `iTXt`, so XMP too, compressed or not), `tIME`, and chunks the PNG specification does not define | The image, palette and transparency, colour chunks (`iCCP`, `sRGB`, `gAMA`, `cHRM`, `cICP`, …), `pHYs`, animation chunks |
+| WebP | `EXIF`, `XMP `, unknown chunks | `VP8 `, `VP8L`, `ALPH`, `ICCP`, animation chunks |
+
+- **Orientation stays.** If the EXIF block says the picture is stored turned (orientation 2 to 8), the result gets a 26-byte EXIF block with that one tag, so the picture still shows the right way up. Otherwise the result has no EXIF at all.
+- **The colour profile stays**, because without it the colours change.
+- **Damaged metadata is not an error here.** Blocks are removed whole, so an EXIF block that `editMetadata` refuses, or XMP stored compressed in a PNG, simply goes.
+- A file that has nothing to remove comes back unchanged.
+- **Multi-picture JPEGs** (a gain map or a depth map stored after the main picture): the pictures behind the first one are not touched, metadata inside them included. Segments behind the multi-picture index are blanked in place, not cut, because the index counts bytes from its own position. An HDR photo whose gain map is described in XMP loses that description and shows as a normal picture.
+
 ## Errors
 
-`convertImage`, `editMetadata` and `readMetadata` reject with an `ImageRecodeError` whose `code` is one of:
+`convertImage`, `editMetadata`, `readMetadata` and `stripMetadata` reject with an `ImageRecodeError` whose `code` is one of:
 
 | Code | Meaning |
 | --- | --- |
@@ -132,7 +157,7 @@ Not handled: XMP stored compressed in a PNG (the edit is refused, see below), th
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
 | `encode-failed` | No encoder produced the requested format |
-| `unsupported-format` | `editMetadata` and `readMetadata`: the file is not JPEG, PNG or WebP |
+| `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP |
 | `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely |
 | `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB). JPEG only |
 
@@ -146,10 +171,13 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 2.29 KB |
+| Core | Always | 2.35 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 8.97 KB |
-| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.54 KB |
-| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.89 KB (10.24 KB together with the row above; they share code) |
+| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.68 KB |
+| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.28 KB |
+| Removing metadata | Only for `stripMetadata` | 4.68 KB |
+
+The three metadata rows share code: a page that uses all of them downloads 12.00 KB.
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same PSNR and compares file sizes. The set is 14 opaque photos and textures, 1600 px on the long side, which are not part of this repository.
 
@@ -198,8 +226,9 @@ npm run manual    # local page for checking a real browser
 - **Codec tests** need the libwebp tools (`cwebp`, `dwebp`) on `PATH`. Every encoded file is opened by `dwebp`. Decoded colour must equal the encoder's own reconstruction exactly, and decoded alpha must equal the input exactly. Covered: 1×1, odd sizes, noise, flat colour, soft and hard transparency, 12.6 megapixels and the 16383 px limit.
 - **Metadata tests** need Python with Pillow, and `webpmux`. Pillow and `webpmux` write some of the inputs and read every result, so nothing is checked only by this library's own reader. Covered: 96 combinations of input container, byte order, output and mode; rotation; GPS in EXIF and in XMP; ten thousand damaged EXIF blocks; oversized blocks.
 - **Editing tests** use the same tools. For 17 inputs (three containers, with and without EXIF and XMP, both byte orders, lossy, lossless and transparent WebP) every byte outside the metadata blocks must be the same before and after, and Pillow must decode the same pixels and the same ICC profile. Pillow reads the written fields; `webpmux` and `webpinfo` read the WebP results. Also covered: Cyrillic text, removing each field, old values wiped from the file, IPTC, EXIF and XMP that disagree, a field in two XMP notations, twenty edits in a row, damaged and oversized blocks, ten thousand damaged EXIF blocks.
+- **Stripping tests**: 20 inputs with EXIF in both byte orders, XMP, extended XMP, IPTC, comments, PNG text chunks and unknown chunks. Nothing a viewer needs may change by a byte, none of the metadata strings may remain in the file, and Pillow must decode the same pixels with the same ICC profile and find no EXIF, XMP or IPTC except the orientation. `webpmux`, `webpinfo` and `dwebp` check the WebP results.
 - Tests whose tools are missing are skipped, not failed.
-- **Browser check** is manual: `npm run manual` serves `test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes and offers the result for download.
+- **Browser check** is manual: `npm run manual` serves `test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes or removes all metadata, and offers the result for download.
 
 Test images and metadata are generated in code (`test/fixtures`), so the repository holds no binary fixtures.
 
