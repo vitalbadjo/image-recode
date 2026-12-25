@@ -51,12 +51,47 @@
 <p><a id="download" hidden>Download the result</a> <span class="muted">(open it in Preview or Photos to see what metadata it carries)</span></p>
 <img id="preview" alt="">
 
-<h2>3. Transparency, as our encoder writes it</h2>
+<h2>3. Edit the metadata of your own file</h2>
+<p class="muted">JPEG, PNG or WebP. The picture is not re-encoded: only the fields below change. An empty field is removed from the file.</p>
+<p><input id="editFile" type="file" accept="image/jpeg,image/png,image/webp"></p>
+<form id="editForm" hidden>
+  <style>
+    #editForm label { display: block; margin: 0 0 8px; }
+    #editForm input[type=text], #editForm input[type=number] { font: inherit; width: 100%; max-width: 520px; box-sizing: border-box; padding: 4px 6px; }
+    #editForm .short { max-width: 160px; }
+  </style>
+  <label>Author <input type="text" id="fAuthor"></label>
+  <label>Description <input type="text" id="fDescription"></label>
+  <label>Copyright <input type="text" id="fCopyright"></label>
+  <label>Taken at <span class="muted">(2024-05-06T07:08:09+02:00, the offset is optional)</span> <input type="text" id="fTakenAt"></label>
+  <label>Latitude <input type="text" class="short" id="fLatitude" inputmode="decimal"></label>
+  <label>Longitude <input type="text" class="short" id="fLongitude" inputmode="decimal"></label>
+  <label>Altitude, m <input type="text" class="short" id="fAltitude" inputmode="decimal"></label>
+  <label id="fOrientationRow">Orientation
+    <select id="fOrientation">
+      <option value="">not set</option>
+      <option value="1">1: upright</option>
+      <option value="3">3: upside down</option>
+      <option value="6">6: turn right to view</option>
+      <option value="8">8: turn left to view</option>
+      <option value="2">2: mirrored</option>
+      <option value="4">4: mirrored, upside down</option>
+      <option value="5">5: mirrored, turn right</option>
+      <option value="7">7: mirrored, turn left</option>
+    </select>
+  </label>
+  <button type="submit">Save changes</button>
+</form>
+<p id="editStatus"></p>
+<p><a id="editDownload" hidden>Download the edited file</a></p>
+<img id="editPreview" alt="">
+
+<h2>4. Transparency, as our encoder writes it</h2>
 <p class="muted">Filled in by the automatic checks. The checkerboard should show through the corner and the right side should fade out smoothly, without a dark fringe.</p>
 <img id="alpha" alt="" class="checker">
 
 <script type="module">
-import { convertImage, ImageRecodeError } from '/dist/index.js';
+import { convertImage, editMetadata, readMetadata, ImageRecodeError } from '/dist/index.js';
 import { detectFormat } from '/dist/signature.js';
 import { sampleExif, sampleXmp } from '/test/fixtures/tiff.js';
 
@@ -66,6 +101,9 @@ $('ua').textContent = navigator.userAgent;
 /** Lazy modules fetched so far, to show that they load only on demand. */
 const loaded = (folder) =>
   performance.getEntriesByType('resource').some((e) => e.name.includes(`/dist/${folder}/`));
+/** The modules that only editing needs. */
+const editLoaded = () =>
+  performance.getEntriesByType('resource').some((e) => /\/dist\/metadata\/(edit|fields|tiff|iptc|replace|xmp-fields)\.js/.test(e.name));
 
 function row(name, ok, details) {
   const tr = document.createElement('tr');
@@ -322,6 +360,99 @@ async function runAll() {
     check('Damaged EXIF does not break the conversion', false, failure(error));
   }
 
+  // Editing fields without re-encoding.
+  const EDIT = {
+    author: 'Виталий Ж.',
+    description: 'Закат над рекой',
+    copyright: '© 2026',
+    takenAt: '2021-12-31T23:59:58+03:00',
+    location: { latitude: 55.751244, longitude: 37.618423, altitude: 156.25 },
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check('Editing code not downloaded before it is used', !editLoaded(), editLoaded() ? 'fetched' : 'not fetched');
+  for (const to of ['jpeg', 'png', 'webp']) {
+    const name = `editMetadata on ${to}: set, read back, remove`;
+    try {
+      const plain = (await convertImage(source, { to, maxWidth: 300 })).file;
+      const before = await browserDecodes(plain);
+      const empty = await readMetadata(plain);
+      const { file } = await editMetadata(plain, EDIT);
+      const after = await browserDecodes(file);
+      const values = await readMetadata(file);
+      const pixelsSame = before.width === after.width && before.data.every((v, i) => v === after.data[i]);
+      const cleared = await editMetadata(file, { author: null, description: null, copyright: null, takenAt: null, location: null });
+      const back = new Uint8Array(await cleared.file.arrayBuffer());
+      const original = new Uint8Array(await plain.arrayBuffer());
+      // WebP gains an extended header on the way, so only JPEG and PNG return to the very same bytes.
+      const restored = to === 'webp' ? same(await readMetadata(cleared.file), {}) : back.length === original.length && back.every((v, i) => v === original[i]);
+      check(name,
+        same(empty, {}) && same(values, EDIT) && pixelsSame && detectFormat(await head(file)) === to && file.name === plain.name && restored,
+        `read back equals what was written: ${same(values, EDIT)}; decoded pixels identical: ${pixelsSame}; ` +
+        `${plain.size} → ${file.size} bytes; after removing every field the file is ${to === 'webp' ? 'without metadata' : 'byte-identical to the original'}: ${restored}`);
+    } catch (error) {
+      check(name, false, failure(error));
+    }
+  }
+  check('Editing code downloaded once it is used', editLoaded(), editLoaded() ? 'fetched' : 'not fetched');
+  try {
+    const kept = await editMetadata(phone, { author: 'New Author', location: null });
+    const values = await readMetadata(kept.file);
+    const gone = !(await contains(kept.file, 'Testville')) && !(await contains(kept.file, 'MAKERNOTE')) && !(await contains(kept.file, 'GPS')) && !(await contains(kept.file, 'Ann Author'));
+    const stays = (await contains(kept.file, 'TestCam')) && (await contains(kept.file, 'THUMBNAIL-PIXELS')) && (await contains(kept.file, 'FixtureTool'));
+    check('editMetadata on a phone photo: new author, place removed',
+      values.author === 'New Author' && values.location === undefined && values.orientation === 6 && gone && stays,
+      `author: ${values.author}; place, MakerNote and old author gone: ${gone}; camera data, thumbnail and other XMP stay: ${stays}; fields now: ${JSON.stringify(values)}`);
+  } catch (error) {
+    check('editMetadata on a phone photo: new author, place removed', false, failure(error));
+  }
+  for (const mode of ['strip', 'keep']) {
+    const name = `convertImage with editMetadata, metadata: '${mode}'`;
+    try {
+      const { file, warnings } = await convertImage(phone, { to: 'webp', metadata: mode, editMetadata: { author: 'Новый автор', copyright: '© Test' } });
+      const values = await readMetadata(file);
+      const camera = await contains(file, 'TestCam');
+      const size = await browserDecodes(file);
+      check(name,
+        values.author === 'Новый автор' && values.copyright === '© Test' && camera === (mode === 'keep') && values.location === undefined &&
+          (mode === 'keep' ? values.takenAt === '2024-05-06T07:08:09' : values.takenAt === undefined) && size.width === 200 && warnings.length === 0,
+        `fields: ${JSON.stringify(values)}; camera data ${camera ? 'kept' : 'absent'}; ${size.width}x${size.height}; warnings: ${JSON.stringify(warnings)}`);
+    } catch (error) {
+      check(name, false, failure(error));
+    }
+  }
+  try {
+    await convertImage(phone, { to: 'webp', editMetadata: { orientation: 6 } });
+    check('convertImage refuses orientation in editMetadata', false, 'resolved, but should have rejected');
+  } catch (error) {
+    check('convertImage refuses orientation in editMetadata', error instanceof ImageRecodeError && error.code === 'invalid-options', `error code: ${error.code ?? 'none'}`);
+  }
+  // Orientation: does this browser turn the picture when the tag says so?
+  try {
+    const turned = {};
+    for (const to of ['jpeg', 'png']) {
+      const plain = (await convertImage(source, { to, maxWidth: 300 })).file;
+      const { file } = await editMetadata(plain, { orientation: 6 });
+      const size = await browserDecodes(file);
+      turned[to] = size.width === 200 && size.height === 300;
+    }
+    // The library refuses orientation for WebP; build such a file by hand to see what the browser does with it.
+    const [{ editExif }, { changeBlocks }] = await Promise.all([import('/dist/metadata/fields.js'), import('/dist/metadata/replace.js')]);
+    const webp = new Uint8Array(await (await convertImage(source, { to: 'webp', maxWidth: 300 })).file.arrayBuffer());
+    const webpSize = await browserDecodes(new Blob([changeBlocks(webp, 'webp', { exif: editExif(undefined, { orientation: 6 }) })], { type: 'image/webp' }));
+    turned.webp = webpSize.width === 200 && webpSize.height === 300;
+    let refused = 'resolved';
+    try {
+      await editMetadata(new File([webp], 'a.webp'), { orientation: 6 });
+    } catch (error) {
+      refused = error.code;
+    }
+    check('Orientation: JPEG turns, WebP is refused by the library', turned.jpeg && refused === 'invalid-options',
+      `this browser turns the picture by the tag in JPEG: ${turned.jpeg}, in PNG: ${turned.png}, in WebP: ${turned.webp}; ` +
+      `editMetadata on WebP with orientation: ${refused}`);
+  } catch (error) {
+    check('Orientation: JPEG turns, WebP is refused by the library', false, failure(error));
+  }
+
   // A file that is not an image.
   try {
     await convertImage(new File([new Uint8Array([1, 2, 3, 4, 5])], 'broken.jpg', { type: 'image/jpeg' }), { to: 'webp' });
@@ -393,6 +524,83 @@ $('file').addEventListener('change', async () => {
     $('download').hidden = false;
   } catch (error) {
     $('own').textContent = `Failed: ${error.code ?? ''} ${error.message}`;
+  }
+});
+
+// Section 3: a form with the current values of a file.
+let editing = null;
+const FIELDS = ['author', 'description', 'copyright', 'takenAt'];
+const inputOf = (name) => $('f' + name[0].toUpperCase() + name.slice(1));
+
+function fillForm(values) {
+  for (const name of FIELDS) inputOf(name).value = values[name] ?? '';
+  $('fLatitude').value = values.location?.latitude ?? '';
+  $('fLongitude').value = values.location?.longitude ?? '';
+  $('fAltitude').value = values.location?.altitude ?? '';
+  $('fOrientation').value = values.orientation ? String(values.orientation) : '';
+}
+
+/** Compare the form with the current values and build the edit: only what changed. */
+function formEdit(current) {
+  const edit = {};
+  for (const name of FIELDS) {
+    const value = inputOf(name).value.trim();
+    if (value !== (current[name] ?? '')) edit[name] = value || null;
+  }
+  const number = (id) => ($(id).value.trim() === '' ? undefined : Number($(id).value.trim().replace(',', '.')));
+  const latitude = number('fLatitude');
+  const longitude = number('fLongitude');
+  const altitude = number('fAltitude');
+  const place = latitude === undefined && longitude === undefined ? null : { latitude, longitude, ...(altitude === undefined ? {} : { altitude }) };
+  if (JSON.stringify(place) !== JSON.stringify(current.location ?? null)) edit.location = place;
+  if (!$('fOrientationRow').hidden) {
+    const turn = $('fOrientation').value ? Number($('fOrientation').value) : null;
+    if (turn !== (current.orientation ?? null)) edit.orientation = turn;
+  }
+  return edit;
+}
+
+async function showEditing(file, note) {
+  const values = await readMetadata(file);
+  editing = { file, values };
+  fillForm(values);
+  const isWebp = detectFormat(await head(file)) === 'webp';
+  $('fOrientationRow').hidden = isWebp;
+  $('editForm').hidden = false;
+  $('editStatus').textContent = `${note} ${file.name}, ${file.size} bytes. Fields in the file: ${JSON.stringify(values)}` +
+    (isWebp ? ' (orientation is not offered for WebP: browsers ignore it there)' : '');
+  $('editStatus').className = '';
+  const url = URL.createObjectURL(file);
+  $('editPreview').src = url;
+  return url;
+}
+
+$('editFile').addEventListener('change', async () => {
+  const file = $('editFile').files[0];
+  if (!file) return;
+  $('editDownload').hidden = true;
+  try {
+    await showEditing(file, 'Opened');
+  } catch (error) {
+    $('editForm').hidden = true;
+    $('editStatus').textContent = `Failed: ${error.code ?? ''} ${error.message}`;
+    $('editStatus').className = 'fail';
+  }
+});
+
+$('editForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!editing) return;
+  try {
+    const edit = formEdit(editing.values);
+    const { file } = await editMetadata(editing.file, edit);
+    const url = await showEditing(file, `Saved ${JSON.stringify(edit)}.`);
+    $('editDownload').href = url;
+    $('editDownload').download = file.name;
+    $('editDownload').hidden = false;
+  } catch (error) {
+    $('editStatus').textContent = `Not saved: ${error.code ?? ''} ${error.message}`;
+    $('editStatus').className = 'fail';
   }
 });
 </script>
