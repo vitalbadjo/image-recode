@@ -65,6 +65,8 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 
 - `convertImage(file, options)` for WebP, JPEG and PNG, with resizing to a width, a box or an exact size (`inside`, `cover`, `contain`).
 - `convertImages(files, options)` for several files, one at a time.
+- `useConvertImage()` for React, from `image-recode/react`.
+- Shrinking with the library's own filter in browsers whose canvas skips pixels, found out by a check of the browser, not by its name.
 - A lossy WebP (VP8) encoder written in TypeScript from [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386) and [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649). No WebAssembly, no runtime dependencies.
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
 - EXIF and XMP carried from JPEG, PNG and WebP inputs to any of the three outputs, with or without the place the photo was taken.
@@ -73,7 +75,7 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 - The encoder and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
 - Errors carry a stable `code`. You never get a file in a different format.
 
-Not yet: AVIF and HEIC output, a React hook, metadata from HEIC inputs.
+Not yet: AVIF and HEIC output, a React hook for several files, metadata from HEIC inputs.
 
 ## Options
 
@@ -110,7 +112,7 @@ await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'c
 - **`background` with `'contain'` fills only the margins** in WebP and PNG; transparent parts of the picture itself stay transparent. JPEG has no transparency, so there the colour is under the whole picture, as without resizing.
 - `maxWidth` from earlier versions is gone: `resize: { width }` does the same.
 
-The browser does the scaling. How well it shrinks depends on the browser: see [Measurements](#measurements).
+The browser does the scaling where it does it well. Some browsers skip pixels when they shrink a picture to less than half its size, and thin lines and fine textures then shimmer. So on the first such reduction the library checks the browser (it shrinks a small striped pattern and looks at the result, 0.47 KB of lazy code), and only where pixels are skipped it loads its own filter (Lanczos, in a worker, 1.78 KB more) and uses that. Figures for both are in [Measurements](#measurements).
 
 ## Several files
 
@@ -134,6 +136,44 @@ try {
 - **A file that fails does not stop the others.** Its item has `error` and no `file`: a broken image, something that is not a file, a picture too large for the format.
 - **Wrong options stop everything at once.** `convertImages` throws when it is called, before any file is read. Options that can only be checked while converting, such as a `background` that is not a CSS colour, end the loop with the same error on the first file.
 - **To stop early**, leave the loop with `break` or `return`: files not yet reached are never read. Or abort the `signal`: the loop then throws with code `aborted`, also in the middle of a file.
+
+## React
+
+`image-recode/react` has a hook for one image at a time. React is an optional peer dependency: the main entry does not need it.
+
+```jsx
+import { useConvertImage } from 'image-recode/react';
+
+function Upload() {
+  const { convert, cancel, status, result, error } = useConvertImage();
+  return (
+    <>
+      <input
+        type="file"
+        accept="image/*"
+        onChange={(event) => convert(event.target.files[0], { to: 'webp', resize: { width: 1600 } })}
+      />
+      {status === 'converting' && <button onClick={cancel}>Cancel</button>}
+      {status === 'done' && <img src={URL.createObjectURL(result.file)} alt="" />}
+      {status === 'error' && <p>Could not convert: {error.code}</p>}
+    </>
+  );
+}
+```
+
+| Returned | |
+| --- | --- |
+| `convert(file, options)` | Starts a conversion with the options of `convertImage`. A conversion that is still running is cancelled first. Resolves with the result, or with `undefined` if it failed, was cancelled or was replaced; it never rejects |
+| `cancel()` | Stops the running conversion; `status` goes back to `'idle'` |
+| `status` | `'idle'`, `'converting'`, `'done'` or `'error'` |
+| `result` | What `convertImage` returns, when `status` is `'done'` |
+| `error` | An `ImageRecodeError`, when `status` is `'error'` |
+
+- **Nothing runs until you call `convert`.** Options written inline in the component, such as `resize: { width: 1600 }`, are a new object on every render; that never starts a conversion, because the hook does not watch them.
+- `convert` and `cancel` are the same functions on every render, so they are safe in dependency lists.
+- Leaving the component (unmount) cancels the running conversion.
+- A `signal` of your own in the options still works and counts as a cancel, not as an error.
+- In Next's App Router use it in a client component (`'use client'`).
 
 ## Metadata
 
@@ -236,7 +276,10 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | Part | When it loads | Size |
 | --- | --- | --- |
 | Core | Always | 3.00 KB |
-| WebP encoder and worker | Only when the browser cannot write WebP | 12.50 KB |
+| WebP encoder and worker | Only when the browser cannot write WebP | 12.69 KB |
+| Check of how the browser shrinks | On the first reduction to less than half the size | 0.47 KB |
+| Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.78 KB |
+| React hook | Only if you import `image-recode/react` | 0.70 KB |
 | Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.68 KB |
 | Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.28 KB |
 | Removing metadata | Only for `stripMetadata` | 4.68 KB |
@@ -257,16 +300,21 @@ On transparent images the colour part is as close to libwebp as on opaque ones. 
 
 **Speed:** about 14 megapixels per second in Node on the opaque set at quality 75, 13 on the transparent one (17 and 15 before 4×4 prediction). In a browser every conversion starts a new worker, which adds its start-up and a cold JIT; the manual page measures that on the device in front of you.
 
-**Quality of shrinking.** The library asks the browser to scale, with `imageSmoothingQuality: 'high'`. Measured on a detailed 2400×1800 test picture as closeness (PSNR) to a careful reduction, the better of an exact area average and Lanczos-3:
+**Quality of shrinking.** Measured on a detailed 2400×1800 test picture as closeness (PSNR) to an exact area average of the source; higher is better. Around 20 to 26 dB thin lines and fine textures shimmer and show moiré; above 30 dB the result is clean.
 
-| Browser | ÷2 | ÷3.3 | ÷8 | |
-| --- | --- | --- | --- | --- |
-| Chrome 158, macOS | 54.7 dB | 34.8 dB | 46.8 dB | Good |
-| Safari 27.2, macOS | 53.0 dB | 35.3 dB | 48.3 dB | Good, through `OffscreenCanvas` |
-| Safari 27.2, plain `<canvas>` | 58.4 dB | 25.6 dB | 21.0 dB | Skips pixels above ÷2. The library uses this only in browsers without `OffscreenCanvas` (older Safari) |
-| Firefox 101, plain canvas | 54.7 dB | 25.6 dB | 21.2 dB | Skips pixels above ÷2; this old Firefox has no `imageSmoothingQuality` |
+| What shrinks | Browser | ÷3.3 | ÷8 |
+| --- | --- | --- | --- |
+| `convertImage` | Chrome 158, macOS | 32.5 dB | 51.4 dB |
+| `convertImage` | Safari 27.2, macOS | 31.3 dB | 36.6 dB |
+| The library's own filter, forced | both | 32.3 dB | 36.7 dB |
+| Canvas read while the decoded picture is still open | Safari 27.2 | 20.0 dB | 24.5 dB |
+| Canvas without a careful filter (an earlier, similar test picture) | Firefox 101 | 25.6 dB | 21.2 dB |
 
-Around 21 to 26 dB thin lines and fine textures shimmer and show moiré; above 30 dB the result is clean. Not measured: a current Firefox (only version 101 was at hand, and it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Safari on iPhone, Chrome on Android. The manual page has this measurement as the check "Quality of shrinking in this browser".
+- In both browsers at hand the check finds a careful filter, so `convertImage` leaves the shrinking to the browser. The own filter was therefore tested only when forced: by the unit tests and by the manual page.
+- Safari scales carefully only if the decoded picture (`ImageBitmap`) is closed before the canvas is read or encoded; otherwise it skips pixels (the fourth row). The library closes it first, and the check of the browser keeps the same order, so it sees what `convertImage` will get.
+- The own filter is sharper than an area average by design, which is why it scores below Chrome at ÷8; it has no moiré.
+- Speed of the own filter on 12 megapixels to 1600×1200, with reading the pixels and the worker: about 0.2 s in Safari and 0.4 s in Chrome on an M-series Mac. The browser's own scaling takes a few milliseconds.
+- Not measured: a current Firefox (only version 101 was at hand; it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Safari on iPhone, Chrome on Android, Safari without `OffscreenCanvas`. The manual page shows what the check finds and measures the quality in the browser in front of you.
 
 ## How the encoder works
 
@@ -297,7 +345,7 @@ The package ships compiled JavaScript (ES modules) with type declarations next t
 
 ## Bundlers and Content-Security-Policy
 
-The worker is loaded with `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next (Turbopack) all recognise this and emit the worker as a separate file; `test/consumers` builds an app with each and runs it in a browser.
+The worker is loaded with `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next (Turbopack) all recognise this and emit the worker as a separate file; `test/consumers` builds an app with each and runs it in a browser. The Next app also uses the React hook.
 
 The worker file comes from your own origin, so `worker-src 'self'` is enough. A worker built from a `blob:` URL would need `worker-src blob:`, which strict policies do not allow. If the worker cannot start at all, the encoder runs on the main thread instead.
 
@@ -313,6 +361,7 @@ npm run manual    # local page for checking a real browser
 npm run manual:lan # the same page, also reachable from a phone on the same Wi-Fi
 ```
 
+- **Unit tests** include the own shrinking filter (flat colour, stripes, soft transparent edges, closeness to an area average), its page side and the check of the browser with a canvas made of plain objects, and the state behind the React hook in every order of finishing, failing, cancelling and replacing.
 - **Codec tests** need the libwebp tools (`cwebp`, `dwebp`) on `PATH`. Every encoded file is opened by `dwebp`. Decoded colour must equal the encoder's own reconstruction exactly, and decoded alpha must equal the input exactly. Covered: 1×1, odd sizes, noise, flat colour, soft and hard transparency, 12.6 megapixels, the 16383 px limit, and every one of the ten 4×4 prediction modes.
 - **Metadata tests** need Python with Pillow, and `webpmux`. Pillow and `webpmux` write some of the inputs and read every result, so nothing is checked only by this library's own reader. Covered: 96 combinations of input container, byte order, output and mode; rotation; GPS in EXIF and in XMP; ten thousand damaged EXIF blocks; oversized blocks.
 - **Editing tests** use the same tools. For 17 inputs (three containers, with and without EXIF and XMP, both byte orders, lossy, lossless and transparent WebP) every byte outside the metadata blocks must be the same before and after, and Pillow must decode the same pixels and the same ICC profile. Pillow reads the written fields; `webpmux` and `webpinfo` read the WebP results. Also covered: Cyrillic text, removing each field, old values wiped from the file, IPTC, EXIF and XMP that disagree, a field in two XMP notations, twenty edits in a row, damaged and oversized blocks, ten thousand damaged EXIF blocks.
