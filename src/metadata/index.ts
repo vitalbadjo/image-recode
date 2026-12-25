@@ -5,7 +5,7 @@ import { detectFormat, type ImageFormat } from '../signature.ts';
 import type { ConvertWarning } from '../types.ts';
 import { JPEG_SEGMENT_MAX, readBlocks, writeBlocks, type Blocks } from './container.ts';
 import { rewriteExif } from './exif.ts';
-import { rewriteXmp } from './xmp.ts';
+import { XMP_MAX, rewriteXmp } from './xmp.ts';
 
 export interface TransferOptions {
   /** Keep the place the photo was taken. */
@@ -41,7 +41,8 @@ export function transferMetadata(
   }
   if (found.xmp) {
     const xmp = rewriteXmp(found.xmp, options);
-    if (!xmp) warnings.push('xmp-invalid');
+    if (found.xmp.length > XMP_MAX) warnings.push('xmp-too-large');
+    else if (!xmp) warnings.push('xmp-invalid');
     else if (format === 'jpeg' && xmp.length + 29 > JPEG_SEGMENT_MAX) warnings.push('xmp-too-large');
     else blocks.xmp = xmp;
   }

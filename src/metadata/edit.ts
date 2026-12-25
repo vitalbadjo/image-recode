@@ -20,8 +20,16 @@ const unsupported = (): ImageRecodeError =>
 export function readFields(file: Uint8Array): MetadataValues {
   const blocks = readBlocks(file);
   if (!blocks) throw unsupported();
-  const fromXmp = blocks.xmp ? readXmp(blocks.xmp) : {};
-  const fromExif = blocks.exif ? readExif(blocks.exif) : {};
+  // Reading never fails on damaged metadata: what cannot be read is left out.
+  const safe = (read: (block: Uint8Array) => MetadataValues, block: Uint8Array | undefined): MetadataValues => {
+    try {
+      return block ? read(block) : {};
+    } catch {
+      return {};
+    }
+  };
+  const fromXmp = safe(readXmp, blocks.xmp);
+  const fromExif = safe(readExif, blocks.exif);
   return { ...fromXmp, ...fromExif };
 }
 

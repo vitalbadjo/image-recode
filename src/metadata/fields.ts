@@ -184,7 +184,9 @@ function text(bytes: Uint8Array | null): string | undefined {
   try {
     value = new TextDecoder('utf-8', { fatal: true }).decode(body);
   } catch {
-    value = String.fromCharCode(...body);
+    // In pieces: one call with a long value overflows the stack.
+    value = '';
+    for (let at = 0; at < body.length; at += 8192) value += String.fromCharCode(...body.subarray(at, at + 8192));
   }
   return value.trim() || undefined;
 }

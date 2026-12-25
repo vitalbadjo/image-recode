@@ -10,6 +10,8 @@ import { ImageRecodeError } from '../errors.ts';
 
 /** Bytes per value for each TIFF type (index = type number). */
 const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+// UTF-8 text, added by Exif 3.0.
+TYPE_SIZE[129] = 1;
 
 export interface Entry {
   tag: number;
@@ -173,6 +175,8 @@ export class Tiff {
   remove(entries: Entry[], tag: number): void {
     for (let index = entries.length - 1; index >= 0; index--) {
       if (entries[index].tag !== tag) continue;
+      // Where a value of an unknown type lies cannot be told, so it could not be blanked.
+      if (!TYPE_SIZE[entries[index].type]) throw invalid(`tag 0x${tag.toString(16)} has an unknown type`);
       const range = this.outside(entries[index]);
       if (range) this.zero(range.start, range.length);
       entries.splice(index, 1);

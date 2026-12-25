@@ -3,7 +3,7 @@
 
 import { ImageRecodeError } from '../errors.ts';
 import type { GeoLocation, MetadataEdit, MetadataValues } from '../types.ts';
-import { LOCATION, remove, set } from './xmp.ts';
+import { LOCATION, XMP_MAX, remove, set } from './xmp.ts';
 
 const NAMESPACES: Record<string, string> = {
   dc: 'http://purl.org/dc/elements/1.1/',
@@ -19,7 +19,11 @@ const unescape = (text: string): string =>
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(x?)([0-9a-fA-F]+);/g, (_, hex: string, code: string) => String.fromCodePoint(parseInt(code, hex ? 16 : 10)))
+    // A reference to something that is no character stays as it is written.
+    .replace(/&#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}));/g, (whole: string, hex?: string, decimal?: string) => {
+      const code = hex ? parseInt(hex, 16) : Number(decimal);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    })
     .replace(/&amp;/g, '&');
 
 function decode(packet: Uint8Array): string | null {
@@ -103,6 +107,9 @@ export function readXmp(packet: Uint8Array): MetadataValues {
  * it can take, then written once.
  */
 export function editXmp(packet: Uint8Array, edit: MetadataEdit): Uint8Array {
+  if (packet.length > XMP_MAX) {
+    throw new ImageRecodeError('metadata-too-large', 'The XMP packet of this file is larger than 256 KB and is not edited.');
+  }
   let xml = decode(packet);
   if (xml === null) {
     throw new ImageRecodeError('metadata-invalid', 'The XMP packet of this file is not UTF-8 XMP and cannot be edited.');

@@ -2,6 +2,7 @@
 // JPEG: APP1 segments. PNG: 'eXIf' and 'iTXt' chunks. WebP: 'EXIF' and
 // 'XMP ' chunks of the extended format (RFC 9649, section 2.7).
 
+import { ImageRecodeError } from '../errors.ts';
 import { detectFormat, type ImageFormat } from '../signature.ts';
 
 export interface Blocks {
@@ -83,13 +84,23 @@ function readPng(file: Uint8Array, blocks: Blocks): void {
   }
 }
 
-/** Chunks of a RIFF/WEBP file as [tag, payload]. */
-export function webpChunks(file: Uint8Array): [string, Uint8Array][] {
+const damagedWebp = (): ImageRecodeError =>
+  new ImageRecodeError('metadata-invalid', 'This WebP file is damaged or cut short and cannot be rewritten safely.');
+
+/**
+ * Chunks of a RIFF/WEBP file as [tag, payload].
+ * @param whole refuse a file whose chunks do not add up to its length; a writer
+ *   that copied only the chunks it could read would silently lose the rest
+ */
+export function webpChunks(file: Uint8Array, whole = false): [string, Uint8Array][] {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   const chunks: [string, Uint8Array][] = [];
   for (let at = 12; at + 8 <= file.length; ) {
     const size = view.getUint32(at + 4, true);
-    if (at + 8 + size > file.length) break;
+    if (at + 8 + size > file.length) {
+      if (whole) throw damagedWebp();
+      break;
+    }
     chunks.push([tagAt(file, at), file.subarray(at + 8, at + 8 + size)]);
     at += 8 + size + (size & 1);
   }
@@ -163,7 +174,7 @@ function writePng(file: Uint8Array, blocks: Blocks): Uint8Array {
 }
 
 export function writeWebp(file: Uint8Array, blocks: Blocks): Uint8Array {
-  let chunks = webpChunks(file).filter(([tag]) => tag !== 'EXIF' && tag !== 'XMP ');
+  let chunks = webpChunks(file, true).filter(([tag]) => tag !== 'EXIF' && tag !== 'XMP ');
   let header: Uint8Array;
   if (chunks[0]?.[0] === 'VP8X') {
     header = new Uint8Array(chunks[0][1]);
@@ -183,7 +194,7 @@ export function writeWebp(file: Uint8Array, blocks: Blocks): Uint8Array {
       height = ((bits >>> 14) & 0x3fff) + 1;
       alpha = ((bits >>> 28) & 1) === 1;
     } else {
-      throw new Error('unexpected WebP layout');
+      throw damagedWebp();
     }
     header = new Uint8Array(10);
     if (alpha) header[0] = 0x10;

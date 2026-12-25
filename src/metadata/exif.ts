@@ -11,6 +11,8 @@
 
 /** Bytes per value for TIFF field types 1..13. */
 const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+// UTF-8 text, added by Exif 3.0.
+TYPE_SIZE[129] = 1;
 
 const TAG_IMAGE_WIDTH = 0x0100;
 const TAG_IMAGE_HEIGHT = 0x0101;
@@ -63,6 +65,10 @@ export function rewriteExif(tiff: Uint8Array, options: ExifOptions): Uint8Array 
   const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
   if (view.getUint16(2, little) !== 42) return null;
 
+  // Values may not add up to more than the block itself: entries that all
+  // point at the same bytes would otherwise multiply them in the copy.
+  let room = tiff.length;
+
   /** Read one directory; null when it does not fit in the file. */
   const read = (offset: number): Entry[] | null => {
     if (offset < 8 || offset + 2 > tiff.length) return null;
@@ -81,6 +87,10 @@ export function rewriteExif(tiff: Uint8Array, options: ExifOptions): Uint8Array 
       const bytes = size * values;
       const start = bytes <= 4 ? at + 8 : view.getUint32(at + 8, little);
       if (start < 8 || start + bytes > tiff.length) continue;
+      if (bytes > 4) {
+        if (bytes > room) continue;
+        room -= bytes;
+      }
       seen.add(tag);
       // Copied, so that changing a value never touches the input.
       entries.push({ tag, type, count: values, data: new Uint8Array(tiff.subarray(start, start + bytes)) });

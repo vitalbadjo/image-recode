@@ -2,6 +2,13 @@
 // available in every environment and is not needed to remove or replace
 // whole properties, which appear either as attributes or as elements.
 
+/**
+ * The largest packet that is rewritten or edited. XMP is searched with
+ * patterns whose cost grows with the square of a hostile packet's size, and a
+ * real packet is far smaller: a JPEG cannot even hold more than 64 KB.
+ */
+export const XMP_MAX = 256 * 1024;
+
 /** Properties that tell where the photo was taken. */
 export const LOCATION =
   '(?:[\\w.-]+:(?:GPS|Gps)[\\w.-]*' +
@@ -33,9 +40,10 @@ export interface XmpOptions {
 
 /**
  * Adjust an XMP packet for a converted image.
- * @returns the new packet, or null when the input is not UTF-8 XMP
+ * @returns the new packet, or null when the input is not UTF-8 XMP or is larger than XMP_MAX
  */
 export function rewriteXmp(packet: Uint8Array, options: XmpOptions): Uint8Array | null {
+  if (packet.length > XMP_MAX) return null;
   let xml: string;
   try {
     xml = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(packet);

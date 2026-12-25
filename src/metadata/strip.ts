@@ -90,7 +90,9 @@ function stripPng(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
 
 function stripWebp(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
   const parts: Uint8Array[] = [new Uint8Array(12)];
-  for (const [tag, data] of webpChunks(file)) {
+  let image = false;
+  for (const [tag, data] of webpChunks(file, true)) {
+    image ||= tag === 'VP8 ' || tag === 'VP8L';
     let body = data;
     if (tag === 'VP8X') {
       // Clear the "has EXIF" and "has XMP" flags.
@@ -105,6 +107,7 @@ function stripWebp(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
     parts.push(head, body);
     if (body.length & 1) parts.push(new Uint8Array(1));
   }
+  if (!image) throw new ImageRecodeError('metadata-invalid', 'This WebP file is damaged: it has no image data.');
   const out = concat(parts);
   out.set(ascii('RIFF'), 0);
   new DataView(out.buffer).setUint32(4, out.length - 8, true);
