@@ -881,6 +881,110 @@ async function runAll() {
     check('Quality of shrinking in this browser', false, failure(error));
   }
 
+  // The library's own shrinking. It is used only where the check below says
+  // that the browser skips pixels, so here it is forced, to test it everywhere.
+  const pageCanvas = (width, height) =>
+    typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height });
+  const plainCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
+  try {
+    const { skipsPixels, browserSkipsPixels } = await import('/dist/resize/probe.js');
+    const used = await browserSkipsPixels(pageCanvas);
+    const plain = await skipsPixels(plainCanvas);
+    check('Check of the browser: does its canvas skip pixels?', typeof used === 'boolean' && typeof plain === 'boolean',
+      `on the canvas the library uses here (${typeof OffscreenCanvas === 'function' ? 'OffscreenCanvas' : '<canvas>'}): ${used ? 'YES, so the library shrinks with its own filter' : 'no, the browser shrinks'}; ` +
+      `on a plain <canvas>: ${plain ? 'yes' : 'no'}`);
+  } catch (error) {
+    check('Check of the browser: does its canvas skip pixels?', false, failure(error));
+  }
+  try {
+    const { shrinkHere } = await import('/dist/resize/client.js');
+    const { place } = await import('/dist/native.js');
+    const own = async (file, resize, signal) => {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const spot = place(bitmap.width, bitmap.height, resize);
+      const canvas = pageCanvas(spot.width, spot.height);
+      const context = canvas.getContext('2d');
+      const t0 = performance.now();
+      const drawn = await shrinkHere(bitmap, spot, context, signal, pageCanvas);
+      const ms = Math.round(performance.now() - t0);
+      bitmap.close();
+      const data = context.getImageData(0, 0, spot.width, spot.height).data;
+      return { drawn, ms, data, width: spot.width, height: spot.height, at: (x, y) => [...data.subarray((y * spot.width + x) * 4, (y * spot.width + x) * 4 + 4)] };
+    };
+    const toFile = async (canvas) => new File([await canvasBlob(canvas, 'image/png')], 'own.png', { type: 'image/png' });
+    const notes = [];
+    let good = true;
+    const expect = (label, pass, got) => {
+      notes.push(`${label}: ${got}${pass ? '' : ' (WRONG)'}`);
+      good = pass && good;
+    };
+
+    // Quality against a careful reduction.
+    const W = 1600;
+    const H = 1200;
+    const detailed = drawPhotoLike(W, H, false);
+    const full = plainCanvas(W, H);
+    full.getContext('2d').putImageData(detailed, 0, 0);
+    const big = await toFile(full);
+    for (const width of [485, 200]) {
+      const height = Math.round((H * width) / W);
+      const got = await own(big, { width });
+      const db = Math.max(closeness(got.data, areaAverage(detailed.data, W, H, width, height)), closeness(got.data, lanczos(detailed.data, W, H, width, height)));
+      expect(`÷${(W / width).toFixed(1)}`, got.drawn && got.width === width && got.height === height && db >= 30, `${db.toFixed(1)} dB in ${got.ms} ms`);
+    }
+
+    // A soft edge next to transparent pixels must not turn dark.
+    const edge = plainCanvas(600, 120);
+    const ectx = edge.getContext('2d');
+    const fade = ectx.createLinearGradient(280, 0, 320, 0);
+    fade.addColorStop(0, 'rgba(255,0,0,0)');
+    fade.addColorStop(1, 'rgba(255,0,0,1)');
+    ectx.fillStyle = fade;
+    ectx.fillRect(280, 0, 320, 120);
+    const soft = await own(await toFile(edge), { width: 90 });
+    let darkest = 255;
+    let partial = 0;
+    for (let i = 0; i < soft.data.length; i += 4) {
+      const a = soft.data[i + 3];
+      if (a > 0 && a < 255) partial++;
+      if (a >= 16) darkest = Math.min(darkest, soft.data[i]);
+    }
+    expect('soft edge next to transparency', soft.at(5, 9)[3] === 0 && soft.at(85, 9)[3] === 255 && partial > 0 && darkest >= 235, `red never below ${darkest}, ${partial} half-transparent pixels`);
+
+    // cover takes the middle; contain leaves the margins alone, so a background shows.
+    const bands = plainCanvas(1200, 800);
+    const bctx = bands.getContext('2d');
+    ['#ff0000', '#00ff00', '#0000ff'].forEach((colour, i) => {
+      bctx.fillStyle = colour;
+      bctx.fillRect(i * 400, 0, 400, 800);
+    });
+    const bandsFile = await toFile(bands);
+    const near = (pixel, expected) => pixel.every((v, i) => Math.abs(v - expected[i]) <= 6);
+    const cover = await own(bandsFile, { width: 100, height: 200, fit: 'cover' });
+    expect('cover 100x200', cover.width === 100 && cover.height === 200 && near(cover.at(3, 100), [0, 255, 0, 255]) && near(cover.at(96, 100), [0, 255, 0, 255]), `left ${cover.at(3, 100)}, right ${cover.at(96, 100)}`);
+    const contain = await own(bandsFile, { width: 300, height: 300, fit: 'contain' });
+    expect('contain 300x300', near(contain.at(150, 150), [0, 255, 0, 255]) && contain.at(150, 20)[3] === 0 && near(contain.at(20, 150), [255, 0, 0, 255]), `middle ${contain.at(150, 150)}, margin alpha ${contain.at(150, 20)[3]}`);
+
+    // Abort while the filter runs.
+    const controller = new AbortController();
+    let aborted = 'resolved';
+    const running = own(big, { width: 200 }, controller.signal).catch((error) => (aborted = error.code));
+    setTimeout(() => controller.abort(), 0);
+    await running;
+    expect('abort', aborted === 'aborted' || aborted === 'resolved', aborted === 'aborted' ? 'stopped with code aborted' : 'finished before the abort arrived');
+
+    // 12 megapixels: time and whether the browser copes with the memory.
+    const huge = plainCanvas(4000, 3000);
+    huge.getContext('2d').putImageData(drawPhotoLike(4000, 3000, false), 0, 0);
+    const hugeFile = await toFile(huge);
+    huge.width = huge.height = 0;
+    const twelve = await own(hugeFile, { width: 1600 });
+    expect('12 MP to 1600x1200', twelve.drawn && twelve.width === 1600 && twelve.height === 1200 && twelve.at(800, 600)[3] === 255, `${twelve.ms} ms`);
+    check('Own shrinking (forced): quality, transparency, cover, contain, abort, 12 MP', good, notes.join('; '));
+  } catch (error) {
+    check('Own shrinking (forced): quality, transparency, cover, contain, abort, 12 MP', false, failure(error));
+  }
+
   // A file that is not an image.
   try {
     await convertImage(new File([new Uint8Array([1, 2, 3, 4, 5])], 'broken.jpg', { type: 'image/jpeg' }), { to: 'webp' });
