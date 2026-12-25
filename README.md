@@ -2,7 +2,7 @@
 
 Convert images in the browser and always get the format you asked for, Safari included.
 
-```ts
+```js
 import { convertImage } from 'image-recode';
 
 const { file, encoder, warnings } = await convertImage(photo, {
@@ -20,7 +20,7 @@ warnings; // metadata that had to be left out; usually []
 
 Read and change single metadata fields without re-encoding:
 
-```ts
+```js
 import { editMetadata, readMetadata } from 'image-recode';
 
 await readMetadata(photo); // { author, description, copyright, takenAt, location, orientation }
@@ -34,11 +34,13 @@ const { file } = await editMetadata(photo, {
 
 Or remove everything, again without re-encoding:
 
-```ts
+```js
 import { stripMetadata } from 'image-recode';
 
 const { file } = await stripMetadata(photo); // keeps the colour profile and the orientation
 ```
+
+The examples are plain JavaScript and work as they are; TypeScript projects get the types from the same package.
 
 > **Status: work in progress.** The package is private and not published to npm.
 
@@ -152,7 +154,7 @@ Not handled: XMP stored compressed in a PNG (the edit is refused, see below), th
 
 | Code | Meaning |
 | --- | --- |
-| `invalid-options` | Unknown format, quality outside 0..100, bad `maxWidth`, `background` that is not a CSS colour, a metadata edit with an unknown field or a wrong value |
+| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, quality that is not a number from 0 to 100, bad `maxWidth`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
 | `aborted` | The `signal` was aborted |
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
@@ -171,7 +173,7 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 2.35 KB |
+| Core | Always | 2.54 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 12.24 KB |
 | Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.68 KB |
 | Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.28 KB |
@@ -209,6 +211,17 @@ Left out on purpose for now: segments, several token partitions and a rate-disto
 
 The probability and quantizer tables in `src/webp/tables.ts` are generated from the text of RFC 6386 by `scripts/gen-tables.mjs`. No code or tables were taken from libwebp or other packages.
 
+## JavaScript, TypeScript and module formats
+
+The package ships compiled JavaScript (ES modules) with type declarations next to it. Nothing in it needs TypeScript or a build step:
+
+- **A bundler without TypeScript** (Vite, webpack, Next): `import { convertImage } from 'image-recode'`.
+- **No bundler:** a page with `<script type="module">` can import `node_modules/image-recode/dist/index.js` directly, or by name through an import map. The encoder, its worker and the metadata code are still loaded only when needed.
+- **CommonJS:** the package is ES modules only. `require('image-recode')` works in bundlers, and in Node 22.12 or newer (also 20.19), where `require` can load ES modules. Older Node and tools that turn `import` into `require` without that support (some Jest setups) need `await import('image-recode')`.
+- **Without type checking** the library checks its arguments itself: a path, a URL, an `ArrayBuffer` or an `<img>` in place of the `File`, a misspelt option or a quality given as a string all reject with `invalid-options` and a message that says what was expected.
+
+`test/consumers` holds a plain JavaScript app for each of these, built against the packed package.
+
 ## Bundlers and Content-Security-Policy
 
 The worker is loaded with `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next (Turbopack) all recognise this and emit the worker as a separate file; `test/consumers` builds an app with each and runs it in a browser.
@@ -222,7 +235,7 @@ npm test          # unit, codec and metadata tests (Node)
 npm run typecheck
 npm run size      # bundle size with budgets
 npm run bench -- path/to/images 50 75 90
-npm run consumers # build the Vite, webpack and Next apps in test/consumers
+npm run consumers # build the Vite, webpack, Next and no-bundler apps in test/consumers
 npm run manual    # local page for checking a real browser
 npm run manual:lan # the same page, also reachable from a phone on the same Wi-Fi
 ```
