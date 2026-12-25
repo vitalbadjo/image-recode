@@ -1,0 +1,34 @@
+{
+  "name": "image-recode",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Convert images in the browser and always get the format you asked for, Safari included.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "size": "npm run build && node scripts/size.mjs",
+    "bench": "node scripts/bench.ts",
+    "tables": "node scripts/gen-tables.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
