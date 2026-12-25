@@ -13,7 +13,8 @@ PORT=4174 node scripts/serve.mjs test/consumers/next/out   # http://localhost:41
 
 Each page makes the browser behave like Safari (canvas returns PNG when asked
 for WebP), converts a generated image and prints a report. Expected:
-`"ok": true, "encoder": "own", "riff": "RIFFWEBP", "workers": 1`.
+`"ok": true, "encoder": "own", "riff": "RIFFWEBP", "workers": 2, "metadata": "ok"`
+(two conversions, one worker each).
 
 `CSP=1 node scripts/serve.mjs` serves the same files with
 `script-src 'self'; worker-src 'self'`, to check a strict Content-Security-Policy.

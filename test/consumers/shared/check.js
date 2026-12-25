@@ -1,6 +1,7 @@
 // Shared by the three consumer apps. Makes the browser behave like Safari
 // (canvas returns PNG when asked for WebP), converts a generated image and
-// reports which encoder ran and whether it ran in a worker.
+// reports which encoder ran, whether it ran in a worker and whether the
+// metadata code loaded.
 
 /**
  * @param convertImage the function imported from 'image-recode' by the app,
@@ -47,6 +48,11 @@ export async function runCheck(convertImage) {
       to: 'webp',
       quality: 80,
     });
+    // The lazily loaded metadata code has to survive bundling too.
+    const kept = await convertImage(new File([png], 'photo.png', { type: 'image/png' }), {
+      to: 'webp',
+      metadata: 'keep',
+    });
     const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     const bitmap = await createImageBitmap(file);
     Object.assign(report, {
@@ -57,6 +63,7 @@ export async function runCheck(convertImage) {
       size: `${bitmap.width}x${bitmap.height}`,
       bytes: file.size,
       workers,
+      metadata: kept.file.size === file.size && kept.warnings.length === 0 ? 'ok' : 'unexpected',
     });
   } catch (error) {
     Object.assign(report, { ok: false, error: `${error.code ?? ''} ${error.message}` });

@@ -18,8 +18,10 @@ renameSync(consumers + packed, consumers + 'image-recode.tgz');
 
 for (const app of ['vite', 'webpack', 'next']) {
   console.log(`\n=== ${app}`);
-  // --force: the tarball keeps its name between runs, so skip npm's cache of it.
-  run(consumers + app, 'install', '--no-audit', '--no-fund', '--force');
+  run(consumers + app, 'install', '--no-audit', '--no-fund');
+  // The tarball keeps its name and version between runs, and npm then keeps
+  // the copy it already unpacked. Naming the file makes it unpack again.
+  run(consumers + app, 'install', '--no-audit', '--no-fund', '--no-save', '--force', '../image-recode.tgz');
   run(consumers + app, 'run', 'build');
 }
 console.log('\nBuilt. See test/consumers/README.md for the browser check.');
