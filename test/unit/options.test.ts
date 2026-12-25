@@ -1,0 +1,56 @@
+// The parts of convertImage that run before any browser API is touched.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ImageRecodeError, convertImage, type ConvertOptions } from '../../src/index.ts';
+import { fitWidth } from '../../src/native.ts';
+
+const blob = new Blob([new Uint8Array([1, 2, 3])]);
+
+async function codeOf(options: unknown): Promise<string> {
+  try {
+    await convertImage(blob, options as ConvertOptions);
+  } catch (error) {
+    assert.ok(error instanceof ImageRecodeError, `expected ImageRecodeError, got ${String(error)}`);
+    return error.code;
+  }
+  return 'resolved';
+}
+
+test('rejects unknown formats and bad numbers with invalid-options', async () => {
+  assert.equal(await codeOf({ to: 'avif' }), 'invalid-options');
+  assert.equal(await codeOf({}), 'invalid-options');
+  assert.equal(await codeOf(undefined), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', quality: 101 }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', quality: -1 }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'jpeg', quality: Number.NaN }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'png', maxWidth: 0 }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'png', maxWidth: 10.5 }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'png', metadata: 'everything' }), 'invalid-options');
+});
+
+test('metadata modes other than strip are reported as not implemented', async () => {
+  assert.equal(await codeOf({ to: 'webp', metadata: 'keep' }), 'metadata-unsupported');
+  assert.equal(await codeOf({ to: 'webp', metadata: 'keep-with-gps' }), 'metadata-unsupported');
+});
+
+test('an already aborted signal rejects with aborted', async () => {
+  const controller = new AbortController();
+  controller.abort(new Error('user left the page'));
+  try {
+    await convertImage(blob, { to: 'webp', signal: controller.signal });
+    assert.fail('should have rejected');
+  } catch (error) {
+    assert.ok(error instanceof ImageRecodeError);
+    assert.equal(error.code, 'aborted');
+    assert.equal((error.cause as Error).message, 'user left the page');
+  }
+});
+
+test('fitWidth only ever shrinks and keeps the aspect ratio', () => {
+  assert.deepEqual(fitWidth(4000, 3000, 1600), { width: 1600, height: 1200 });
+  assert.deepEqual(fitWidth(800, 600, 1600), { width: 800, height: 600 });
+  assert.deepEqual(fitWidth(800, 600, undefined), { width: 800, height: 600 });
+  assert.deepEqual(fitWidth(1001, 333, 100), { width: 100, height: 33 });
+  assert.deepEqual(fitWidth(10000, 3, 10), { width: 10, height: 1 });
+});

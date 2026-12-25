@@ -1,0 +1,180 @@
+// Every file the encoder writes is opened by libwebp's decoder (dwebp), and
+// the decoded samples must be exactly what the encoder believes it wrote.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { encodeWebp } from '../../src/webp/encode.ts';
+import { makeImage, toRgb, type Kind, type TestImage } from '../fixtures/synthetic.ts';
+import { decodeWithLibwebp, encodeWithLibwebp, hasLibwebp, psnr } from './reference.ts';
+
+const skip = hasLibwebp() ? false : 'libwebp tools (cwebp, dwebp) are not installed';
+
+interface Reconstruction {
+  y: Uint8Array;
+  u: Uint8Array;
+  v: Uint8Array;
+  yStride: number;
+  uvStride: number;
+}
+
+/** Encode, decode with dwebp and count samples that differ from the encoder's reconstruction. */
+function roundTrip(image: TestImage, quality: number) {
+  let rec: Reconstruction | undefined;
+  const file = encodeWebp(image, { quality, tuning: { inspect: (r) => (rec = r) } });
+  const decoded = decodeWithLibwebp(file);
+  assert.ok(rec, 'inspect hook was not called');
+  const { width, height } = image;
+  const cw = (width + 1) >> 1;
+  const ch = (height + 1) >> 1;
+  assert.equal(decoded.yuv.length, width * height + 2 * cw * ch);
+  let mismatches = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (decoded.yuv[y * width + x] !== rec.y[(y + 1) * rec.yStride + x + 1]) mismatches++;
+    }
+  }
+  const uOff = width * height;
+  const vOff = uOff + cw * ch;
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const p = (y + 1) * rec.uvStride + x + 1;
+      if (decoded.yuv[uOff + y * cw + x] !== rec.u[p]) mismatches++;
+      if (decoded.yuv[vOff + y * cw + x] !== rec.v[p]) mismatches++;
+    }
+  }
+  return { file, decoded, mismatches, db: psnr(toRgb(image), decoded.rgb) };
+}
+
+const cases: [Kind, number, number, number][] = [
+  ['scene', 320, 240, 75],
+  ['scene', 320, 240, 20],
+  ['scene', 320, 240, 100],
+  ['scene', 320, 240, 0],
+  ['gradient', 256, 256, 80],
+  ['noise', 96, 64, 95],
+  ['noise', 96, 64, 10],
+  ['noise', 64, 64, 100],
+  ['flat', 80, 48, 75],
+];
+
+for (const [kind, width, height, quality] of cases) {
+  test(`${kind} ${width}x${height} at quality ${quality} decodes to the encoder's own reconstruction`, { skip }, () => {
+    const { decoded, mismatches } = roundTrip(makeImage(kind, width, height), quality);
+    assert.equal(decoded.width, width);
+    assert.equal(decoded.height, height);
+    assert.equal(mismatches, 0);
+  });
+}
+
+// Sizes that are not a multiple of 16 exercise the padding; 1x1 is the smallest legal frame.
+const sizes: [number, number][] = [
+  [1, 1],
+  [2, 2],
+  [1, 300],
+  [255, 1],
+  [15, 17],
+  [16, 16],
+  [17, 33],
+  [33, 31],
+  [101, 67],
+];
+
+for (const [width, height] of sizes) {
+  test(`${width}x${height} (tiny or odd size) round-trips exactly`, { skip }, () => {
+    for (const kind of ['scene', 'noise'] as const) {
+      const { decoded, mismatches } = roundTrip(makeImage(kind, width, height, 3), 70);
+      assert.equal(decoded.width, width);
+      assert.equal(decoded.height, height);
+      assert.equal(mismatches, 0, kind);
+    }
+  });
+}
+
+test('a 12.6 megapixel image encodes and decodes', { skip }, () => {
+  const image = makeImage('scene', 4096, 3072);
+  const { decoded, mismatches, db } = roundTrip(image, 75);
+  assert.equal(decoded.width, 4096);
+  assert.equal(decoded.height, 3072);
+  assert.equal(mismatches, 0);
+  assert.ok(db > 30, `PSNR ${db.toFixed(1)} dB`);
+});
+
+test('the widest frame the format allows (16383 pixels) encodes and decodes', { skip }, () => {
+  const { decoded, mismatches } = roundTrip(makeImage('gradient', 16383, 40), 60);
+  assert.equal(decoded.width, 16383);
+  assert.equal(mismatches, 0);
+});
+
+test('higher quality means a bigger file and a closer image', { skip }, () => {
+  const image = makeImage('scene', 384, 256);
+  let lastSize = 0;
+  let lastDb = 0;
+  for (const quality of [10, 30, 50, 70, 85, 95]) {
+    const { file, db } = roundTrip(image, quality);
+    assert.ok(file.length > lastSize, `size at quality ${quality}`);
+    assert.ok(db > lastDb, `PSNR at quality ${quality}`);
+    lastSize = file.length;
+    lastDb = db;
+  }
+});
+
+test('flat and smooth images come out small and accurate', { skip }, () => {
+  const flat = roundTrip(makeImage('flat', 640, 480), 75);
+  // Mode bits use fixed probabilities, so even an empty frame costs ~4 bits per macroblock.
+  assert.ok(flat.file.length < 700, `flat 640x480 took ${flat.file.length} bytes`);
+  assert.ok(flat.db > 45, `flat PSNR ${flat.db.toFixed(1)} dB`);
+  const gradient = roundTrip(makeImage('gradient', 640, 480), 75);
+  assert.ok(gradient.file.length < 6000, `gradient took ${gradient.file.length} bytes`);
+  assert.ok(gradient.db > 38, `gradient PSNR ${gradient.db.toFixed(1)} dB`);
+});
+
+test('stays within reach of libwebp on a photo-like image', { skip }, () => {
+  // A regression guard, not a benchmark: see scripts/bench.ts for real numbers.
+  const image = makeImage('scene', 640, 480, 5);
+  for (const quality of [50, 75, 90]) {
+    const ours = roundTrip(image, quality);
+    const ref = encodeWithLibwebp(image.data, image.width, image.height, quality);
+    const refDb = psnr(toRgb(image), decodeWithLibwebp(ref).rgb);
+    assert.ok(ours.db > refDb - 1.5, `quality ${quality}: ${ours.db.toFixed(2)} dB vs ${refDb.toFixed(2)} dB`);
+    assert.ok(
+      ours.file.length < ref.length * 1.4,
+      `quality ${quality}: ${ours.file.length} bytes vs libwebp ${ref.length}`,
+    );
+  }
+});
+
+test('the container is a well-formed RIFF file', () => {
+  for (const [width, height] of [
+    [4, 4],
+    [5, 3],
+    [640, 1],
+  ]) {
+    const file = encodeWebp(makeImage('scene', width, height));
+    const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+    const tag = (at: number): string => String.fromCharCode(...file.subarray(at, at + 4));
+    assert.equal(tag(0), 'RIFF');
+    assert.equal(view.getUint32(4, true), file.length - 8);
+    assert.equal(tag(8), 'WEBP');
+    assert.equal(tag(12), 'VP8 ');
+    const chunk = view.getUint32(16, true);
+    assert.equal(file.length, 20 + chunk + (chunk & 1), 'chunk is padded to an even size');
+    assert.equal(file.length % 2, 0);
+    assert.equal(file[20] & 1, 0, 'key frame');
+    assert.deepEqual([...file.subarray(23, 26)], [0x9d, 0x01, 0x2a], 'start code');
+    assert.equal(view.getUint16(26, true) & 0x3fff, width);
+    assert.equal(view.getUint16(28, true) & 0x3fff, height);
+  }
+});
+
+test('the same input always gives the same bytes', () => {
+  const image = makeImage('scene', 64, 48);
+  assert.deepEqual(encodeWebp(image, { quality: 60 }), encodeWebp(image, { quality: 60 }));
+});
+
+test('impossible sizes are rejected', () => {
+  const px = new Uint8Array(4);
+  assert.throws(() => encodeWebp({ data: px, width: 0, height: 1 }), RangeError);
+  assert.throws(() => encodeWebp({ data: px, width: 1, height: 0 }), RangeError);
+  assert.throws(() => encodeWebp({ data: px, width: 16384, height: 1 }), RangeError);
+  assert.throws(() => encodeWebp({ data: px, width: 2, height: 2 }), RangeError, 'buffer too short');
+});
