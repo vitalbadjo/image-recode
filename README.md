@@ -18,6 +18,20 @@ encoder; // 'native' | 'own'
 warnings; // metadata that had to be left out; usually []
 ```
 
+Read and change single metadata fields without re-encoding:
+
+```ts
+import { editMetadata, readMetadata } from 'image-recode';
+
+await readMetadata(photo); // { author, description, copyright, takenAt, location, orientation }
+
+const { file } = await editMetadata(photo, {
+  author: 'Ann Author',
+  takenAt: '2024-05-06T07:08:09+02:00',
+  location: null, // null removes a field; fields you leave out stay as they are
+});
+```
+
 > **Status: work in progress.** The package is private and not published to npm.
 
 ## Why
@@ -32,6 +46,7 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 - A lossy WebP (VP8) encoder written in TypeScript from [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386) and [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649). No WebAssembly, no runtime dependencies.
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
 - EXIF and XMP carried from JPEG, PNG and WebP inputs to any of the three outputs, with or without the place the photo was taken.
+- `readMetadata(file)` and `editMetadata(file, edit)` for author, description, copyright, date, place and orientation in JPEG, PNG and WebP. The compressed image is copied byte for byte.
 - The encoder and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
 - Errors carry a stable `code`. You never get a file in a different format.
 
@@ -46,6 +61,7 @@ Not yet: AVIF and HEIC output, a React hook, metadata from HEIC inputs.
 | `maxWidth` | all | Downscale to this width, keeping the aspect ratio. Never upscales |
 | `background` | jpeg | CSS colour painted under transparent areas. Default `'#ffffff'` |
 | `metadata` | all | `'strip'` (default), `'keep'` or `'keep-with-gps'` |
+| `editMetadata` | all | Fields to set or remove in the result, as in `editMetadata()` but without `orientation`. See below |
 | `signal` | all | Aborts the conversion, also while the worker is encoding |
 
 ## Metadata
@@ -75,17 +91,50 @@ Metadata never costs you the image. If a block cannot be carried over, the conve
 | `metadata-source-unsupported` | The input is not JPEG, PNG or WebP |
 | `metadata-failed` | The result could not take metadata; it has none |
 
+## Editing metadata
+
+`editMetadata(file, edit)` returns `{ file }`: the same format, the same name, the same compressed image. `readMetadata(file)` returns the fields as they are now, for example to fill a form.
+
+| Field | Value | Where it is written |
+| --- | --- | --- |
+| `author` | string | EXIF `Artist`, XMP `dc:creator` |
+| `description` | string | EXIF `ImageDescription`, XMP `dc:description` |
+| `copyright` | string | EXIF `Copyright`, XMP `dc:rights` |
+| `takenAt` | `'2024-05-06T07:08:09+02:00'` | EXIF `DateTimeOriginal`, `OffsetTimeOriginal`, `SubSecTimeOriginal`; XMP `exif:DateTimeOriginal`, `photoshop:DateCreated` |
+| `location` | `{ latitude, longitude, altitude? }` | EXIF GPS directory, XMP `exif:GPS…` |
+| `orientation` | 1..8 | EXIF `Orientation`, XMP `tiff:Orientation`. JPEG and PNG only |
+
+A value sets the field, `null` removes it, a key you leave out is not touched. Text is stored as UTF-8.
+
+- **`takenAt` is a string, not a `Date`.** EXIF stores the wall-clock time and the UTC offset separately, and a `Date` would lose the first. The offset and fractional seconds are optional; `Z` is written as `+00:00`.
+- **Reading:** EXIF wins. XMP is used for a field that EXIF does not have.
+- **Writing:** always to EXIF, and to XMP if the file already has an XMP packet. XMP is never created. In XMP a changed field is first removed in every notation (attribute, element, the `tiff:` twin of a `dc:` property) and then written once.
+- **IPTC (JPEG):** this library does not write IPTC, but a changed field is removed from the IPTC record so that the old author, caption, date or place does not stay behind. Other IPTC fields stay.
+- **`location`** replaces the previous place entirely: the old GPS directory, every place property in XMP (the list under [Metadata](#metadata)), the IPTC city, state and country. The camera's `MakerNote` is removed with it, because cameras often repeat the position there in a format nobody documents. Any other edit leaves `MakerNote` alone, at the same offset.
+- **Nothing else changes.** Unknown tags, the thumbnail, the ICC profile and every other block of the file keep their bytes. Inside the EXIF block nothing moves: new values go to the end of the block or into the space of the value they replace, and replaced values are overwritten with zeros, so the old text cannot be recovered from the file.
+- **`orientation` is refused for WebP** (`invalid-options`): browsers do not turn a WebP by its EXIF tag, so the field would do nothing there. Chrome turns JPEG and PNG.
+- The byte order of an existing EXIF block is kept. A file without EXIF gets a little-endian block; a block that ends up empty is removed.
+
+With `convertImage`, `editMetadata: {...}` applies the same edit to the result. With `metadata: 'strip'` the result carries only the fields you give; with `'keep'` they replace the input's values. `orientation` is not accepted there, because the pixels are already upright.
+
+Not handled: XMP stored compressed in a PNG (the edit is refused, see below), the extended XMP of very large JPEG packets (left as it is), IPTC outside JPEG, and more than one author (the first is read, one is written).
+
 ## Errors
 
-`convertImage` rejects with an `ImageRecodeError` whose `code` is one of:
+`convertImage`, `editMetadata` and `readMetadata` reject with an `ImageRecodeError` whose `code` is one of:
 
 | Code | Meaning |
 | --- | --- |
-| `invalid-options` | Unknown format, quality outside 0..100, bad `maxWidth`, `background` that is not a CSS colour |
+| `invalid-options` | Unknown format, quality outside 0..100, bad `maxWidth`, `background` that is not a CSS colour, a metadata edit with an unknown field or a wrong value |
 | `aborted` | The `signal` was aborted |
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
 | `encode-failed` | No encoder produced the requested format |
+| `unsupported-format` | `editMetadata` and `readMetadata`: the file is not JPEG, PNG or WebP |
+| `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely |
+| `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB). JPEG only |
+
+`editMetadata` either returns a complete file or rejects; the input is never modified. `readMetadata` does not reject for damaged metadata, it returns the fields it could read.
 
 ## Measurements
 
@@ -95,9 +144,10 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 2.01 KB |
+| Core | Always | 2.29 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 8.97 KB |
-| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.29 KB |
+| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.54 KB |
+| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.47 KB (9.82 KB together with the row above; they share code) |
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same PSNR and compares file sizes. The set is 14 opaque photos and textures, 1600 px on the long side, which are not part of this repository.
 
@@ -145,8 +195,9 @@ npm run manual    # local page for checking a real browser
 
 - **Codec tests** need the libwebp tools (`cwebp`, `dwebp`) on `PATH`. Every encoded file is opened by `dwebp`. Decoded colour must equal the encoder's own reconstruction exactly, and decoded alpha must equal the input exactly. Covered: 1×1, odd sizes, noise, flat colour, soft and hard transparency, 12.6 megapixels and the 16383 px limit.
 - **Metadata tests** need Python with Pillow, and `webpmux`. Pillow and `webpmux` write some of the inputs and read every result, so nothing is checked only by this library's own reader. Covered: 96 combinations of input container, byte order, output and mode; rotation; GPS in EXIF and in XMP; ten thousand damaged EXIF blocks; oversized blocks.
+- **Editing tests** use the same tools. For 17 inputs (three containers, with and without EXIF and XMP, both byte orders, lossy, lossless and transparent WebP) every byte outside the metadata blocks must be the same before and after, and Pillow must decode the same pixels and the same ICC profile. Pillow reads the written fields; `webpmux` and `webpinfo` read the WebP results. Also covered: Cyrillic text, removing each field, old values wiped from the file, IPTC, EXIF and XMP that disagree, a field in two XMP notations, twenty edits in a row, damaged and oversized blocks, ten thousand damaged EXIF blocks.
 - Tests whose tools are missing are skipped, not failed.
-- **Browser check** is manual: `npm run manual` serves `test/browser/manual.html` on localhost.
+- **Browser check** is manual: `npm run manual` serves `test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes and offers the result for download.
 
 Test images and metadata are generated in code (`test/fixtures`), so the repository holds no binary fixtures.
 
