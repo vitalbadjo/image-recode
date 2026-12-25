@@ -17,11 +17,20 @@ interface CommonOptions {
   signal?: AbortSignal;
 }
 
+interface LossyOptions extends CommonOptions {
+  /** 0..100, higher is better. Default 80. */
+  quality?: number;
+}
+
 export type ConvertOptions =
-  | (CommonOptions & {
-      to: 'webp' | 'jpeg';
-      /** 0..100, higher is better. Default 80. */
-      quality?: number;
+  | (LossyOptions & { to: 'webp' })
+  | (LossyOptions & {
+      to: 'jpeg';
+      /**
+       * JPEG has no transparency: transparent areas are painted with this
+       * CSS colour. Default '#ffffff'.
+       */
+      background?: string;
     })
   | (CommonOptions & { to: 'png' });
 
@@ -48,6 +57,15 @@ function checkOptions(options: ConvertOptions): void {
   const quality = 'quality' in options ? options.quality : undefined;
   if (quality !== undefined && !(quality >= 0 && quality <= 100)) {
     throw new ImageRecodeError('invalid-options', '`quality` must be a number from 0 to 100.');
+  }
+  const background = 'background' in options ? options.background : undefined;
+  if (background !== undefined) {
+    if (options.to !== 'jpeg') {
+      throw new ImageRecodeError('invalid-options', "`background` only applies to `to: 'jpeg'`.");
+    }
+    if (typeof background !== 'string' || !background.trim()) {
+      throw new ImageRecodeError('invalid-options', '`background` must be a CSS colour string.');
+    }
   }
   const { maxWidth } = options;
   if (maxWidth !== undefined && !(Number.isInteger(maxWidth) && maxWidth > 0)) {
@@ -86,7 +104,8 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const quality = 'quality' in options && options.quality !== undefined ? options.quality : 80;
   throwIfAborted(signal);
 
-  const surface = await drawToCanvas(source, options.maxWidth);
+  const background = to === 'jpeg' ? (('background' in options && options.background) || '#ffffff') : undefined;
+  const surface = await drawToCanvas(source, options.maxWidth, background);
   throwIfAborted(signal);
 
   const name = outputName(source, to);
@@ -118,15 +137,6 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
     throw new ImageRecodeError('too-large', 'The browser could not read the pixels of this image.', {
       cause,
     });
-  }
-  for (let i = 3; i < pixels.length; i += 4) {
-    if (pixels[i] !== 255) {
-      throw new ImageRecodeError(
-        'alpha-unsupported',
-        'This image has transparent pixels, and this browser needs the built-in WebP encoder, ' +
-          "which does not support transparency yet. Convert it to 'png' instead.",
-      );
-    }
   }
   throwIfAborted(signal);
 

@@ -8,8 +8,6 @@ export type ImageRecodeErrorCode =
   | 'decode-failed'
   /** The image is larger than the browser or the target format allows. */
   | 'too-large'
-  /** The image has transparent pixels and this path cannot keep them yet. */
-  | 'alpha-unsupported'
   /** A metadata mode other than 'strip' was requested; not implemented yet. */
   | 'metadata-unsupported'
   /** No encoder produced a file in the requested format. */

@@ -20,8 +20,15 @@ export function fitWidth(
   return { width: maxWidth, height: Math.max(1, Math.round((height * maxWidth) / width)) };
 }
 
-/** Decode the input (rotated as its EXIF says) and draw it at the target size. */
-export async function drawToCanvas(source: Blob, maxWidth: number | undefined): Promise<Surface> {
+/**
+ * Decode the input (rotated as its EXIF says) and draw it at the target size.
+ * @param background CSS colour painted under the image; none keeps transparency
+ */
+export async function drawToCanvas(
+  source: Blob,
+  maxWidth: number | undefined,
+  background?: string,
+): Promise<Surface> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
@@ -41,6 +48,18 @@ export async function drawToCanvas(source: Blob, maxWidth: number | undefined): 
       throw new ImageRecodeError('too-large', `The browser could not create a ${width}x${height} canvas.`);
     }
     context.imageSmoothingQuality = 'high';
+    if (background !== undefined) {
+      // An unknown colour leaves fillStyle unchanged, which is how we detect it.
+      context.fillStyle = '#010203';
+      context.fillStyle = background;
+      const probe = context.fillStyle;
+      context.fillStyle = '#040506';
+      context.fillStyle = background;
+      if (probe !== context.fillStyle) {
+        throw new ImageRecodeError('invalid-options', `\`background\` is not a CSS colour: ${background}`);
+      }
+      context.fillRect(0, 0, width, height);
+    }
     context.drawImage(bitmap, 0, 0, width, height);
     return { canvas, context, width, height };
   } finally {

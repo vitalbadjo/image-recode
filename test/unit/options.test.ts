@@ -29,6 +29,13 @@ test('rejects unknown formats and bad numbers with invalid-options', async () =>
   assert.equal(await codeOf({ to: 'png', metadata: 'everything' }), 'invalid-options');
 });
 
+test('background is a colour string and only for JPEG', async () => {
+  assert.equal(await codeOf({ to: 'webp', background: '#fff' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'png', background: '#fff' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'jpeg', background: '' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'jpeg', background: 0xffffff }), 'invalid-options');
+});
+
 test('metadata modes other than strip are reported as not implemented', async () => {
   assert.equal(await codeOf({ to: 'webp', metadata: 'keep' }), 'metadata-unsupported');
   assert.equal(await codeOf({ to: 'webp', metadata: 'keep-with-gps' }), 'metadata-unsupported');
