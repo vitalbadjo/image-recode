@@ -60,6 +60,25 @@ export function decodeWithLibwebp(webp: Uint8Array): Decoded {
   }
 }
 
+/** Decode a WebP file to RGBA with dwebp (the alpha channel included). */
+export function decodeRgbaWithLibwebp(webp: Uint8Array): { width: number; height: number; rgba: Uint8Array } {
+  const dir = mkdtempSync(join(tmpdir(), 'image-recode-'));
+  try {
+    const file = join(dir, 'in.webp');
+    writeFileSync(file, webp);
+    execFileSync('dwebp', ['-quiet', file, '-pam', '-o', join(dir, 'out.pam')], { stdio: 'pipe' });
+    const pam = readFileSync(join(dir, 'out.pam'));
+    const end = pam.indexOf('ENDHDR\n') + 7;
+    const head = pam.subarray(0, end).toString('latin1');
+    const width = Number(/WIDTH (\d+)/.exec(head)?.[1]);
+    const height = Number(/HEIGHT (\d+)/.exec(head)?.[1]);
+    if (!/DEPTH 4/.test(head)) throw new Error('expected an RGBA PAM file');
+    return { width, height, rgba: Uint8Array.from(pam.subarray(end, end + width * height * 4)) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Encode RGBA pixels with cwebp at the given quality. */
 export function encodeWithLibwebp(
   rgba: Uint8Array,
