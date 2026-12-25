@@ -18,6 +18,7 @@
   .muted { color: #5b6470; }
   img { max-width: 100%; height: auto; border: 1px solid #e3e6ea; }
   code { font: 0.9em ui-monospace, Menlo, monospace; }
+  .checker { background: repeating-conic-gradient(#d0d4d9 0% 25%, #fff 0% 50%) 0 0 / 20px 20px; }
 </style>
 </head>
 <body>
@@ -38,20 +39,33 @@
   <input id="file" type="file" accept="image/*">
   <label>quality <input id="quality" type="number" min="0" max="100" value="80" style="width:70px"></label>
   <label>max width <input id="maxWidth" type="number" min="0" value="1600" style="width:90px"></label>
+  <label>metadata
+    <select id="metadata">
+      <option value="strip">strip</option>
+      <option value="keep">keep</option>
+      <option value="keep-with-gps">keep-with-gps</option>
+    </select>
+  </label>
 </p>
 <p id="own"></p>
+<p><a id="download" hidden>Download the result</a> <span class="muted">(open it in Preview or Photos to see what metadata it carries)</span></p>
 <img id="preview" alt="">
+
+<h2>3. Transparency, as our encoder writes it</h2>
+<p class="muted">Filled in by the automatic checks. The checkerboard should show through the corner and the right side should fade out smoothly, without a dark fringe.</p>
+<img id="alpha" alt="" class="checker">
 
 <script type="module">
 import { convertImage, ImageRecodeError } from '/dist/index.js';
 import { detectFormat } from '/dist/signature.js';
+import { sampleExif, sampleXmp } from '/test/fixtures/tiff.js';
 
 const $ = (id) => document.getElementById(id);
 $('ua').textContent = navigator.userAgent;
 
-/** Encoder modules fetched so far, to show that they load only on demand. */
-const encoderLoaded = () =>
-  performance.getEntriesByType('resource').some((e) => e.name.includes('/dist/webp/'));
+/** Lazy modules fetched so far, to show that they load only on demand. */
+const loaded = (folder) =>
+  performance.getEntriesByType('resource').some((e) => e.name.includes(`/dist/${folder}/`));
 
 function row(name, ok, details) {
   const tr = document.createElement('tr');
@@ -66,8 +80,7 @@ function row(name, ok, details) {
   return ok !== false;
 }
 
-/** A generated photo-like PNG, optionally with a transparent corner. */
-async function testPng(width, height, transparent) {
+function drawTestImage(width, height, transparent) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -85,117 +98,268 @@ async function testPng(width, height, transparent) {
   ctx.fillStyle = '#111';
   ctx.font = `${Math.round(height / 8)}px sans-serif`;
   ctx.fillText('image-recode', width * 0.08, height * 0.55);
-  if (transparent) ctx.clearRect(0, 0, width / 3, height / 3);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (transparent) {
+    // A hard hole in the corner and a soft, half-transparent fade on the right.
+    ctx.clearRect(0, 0, width / 3, height / 3);
+    ctx.globalCompositeOperation = 'destination-out';
+    const fade = ctx.createLinearGradient(width * 0.6, 0, width, 0);
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(width * 0.6, 0, width * 0.4, height);
+  }
+  return canvas;
+}
+
+const canvasBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+
+/** A generated photo-like PNG, optionally with transparency. */
+async function testPng(width, height, transparent) {
+  const blob = await canvasBlob(drawTestImage(width, height, transparent), 'image/png');
   return new File([blob], transparent ? 'transparent.png' : 'photo.png', { type: 'image/png' });
+}
+
+/**
+ * A JPEG as a phone writes it: stored sideways (300x200) with EXIF
+ * orientation 6, a GPS position, a MakerNote, a thumbnail and an XMP packet.
+ */
+async function testJpegWithMetadata(exif = sampleExif(), xmp = sampleXmp()) {
+  const jpeg = new Uint8Array(await (await canvasBlob(drawTestImage(300, 200, false), 'image/jpeg', 0.9)).arrayBuffer());
+  const text = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const segment = (prefix, data) => {
+    const length = 2 + prefix.length + data.length;
+    return [Uint8Array.of(0xff, 0xe1, length >> 8, length & 255), prefix, data];
+  };
+  return new File(
+    [jpeg.subarray(0, 2), ...segment(text('Exif\0\0'), exif), ...segment(text('http://ns.adobe.com/xap/1.0/\0'), xmp), jpeg.subarray(2)],
+    'phone.jpg',
+    { type: 'image/jpeg' },
+  );
 }
 
 const head = async (blob) => new Uint8Array(await blob.slice(0, 12).arrayBuffer());
 
-/** Let the browser itself decode a file; resolves with its size. */
+/** True if the file contains the text anywhere (as bytes). */
+async function contains(file, text) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const needle = Uint8Array.from(text, (c) => c.charCodeAt(0));
+  outer: for (let i = 0; i <= bytes.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/** Let the browser itself decode a file (honouring EXIF orientation). */
 async function browserDecodes(file) {
   const bitmap = await createImageBitmap(file);
-  const size = { width: bitmap.width, height: bitmap.height };
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
   bitmap.close();
-  return size;
+  return { width: canvas.width, height: canvas.height, data: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
 }
 
 async function runAll() {
   $('rows').textContent = '';
   let ok = true;
+  const check = (name, pass, details) => (ok = row(name, pass, details) && ok);
+  const failure = (error) => `${error.code ?? ''} ${error.message}`;
   const source = await testPng(1200, 800, false);
 
   // What does this browser's canvas return when asked for WebP?
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 8;
-  canvas.getContext('2d').fillRect(0, 0, 8, 8);
-  const nativeBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.8));
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 8;
+  probe.getContext('2d').fillRect(0, 0, 8, 8);
+  const nativeBlob = await canvasBlob(probe, 'image/webp', 0.8);
   const nativeFormat = nativeBlob ? detectFormat(await head(nativeBlob)) : null;
   const nativeWebp = nativeFormat === 'webp';
   row('Browser canvas asked for image/webp', null,
     `returned ${nativeFormat ?? 'nothing'} (reported type: ${nativeBlob?.type || 'none'})` +
     (nativeWebp ? '. This browser writes WebP itself.' : '. This browser cannot write WebP: the library must use its own encoder.'));
 
-  ok = row('Encoder not downloaded before it is needed', !encoderLoaded(), encoderLoaded() ? 'encoder modules were already fetched' : 'no /dist/webp/ requests yet') && ok;
+  check('Nothing lazy downloaded before it is needed', !loaded('webp') && !loaded('metadata'),
+    `encoder: ${loaded('webp') ? 'fetched' : 'not fetched'}, metadata: ${loaded('metadata') ? 'fetched' : 'not fetched'}`);
 
   // The promise of the library.
   try {
     const t0 = performance.now();
-    const { file, encoder } = await convertImage(source, { to: 'webp', quality: 80 });
+    const { file, encoder, warnings } = await convertImage(source, { to: 'webp', quality: 80 });
     const ms = Math.round(performance.now() - t0);
     const real = detectFormat(await head(file));
     const size = await browserDecodes(file);
-    ok = row('convertImage(..., { to: "webp" }) returns a real WebP', real === 'webp' && file.type === 'image/webp',
-      `first bytes: ${real}, file.type: ${file.type}, name: ${file.name}, ${file.size} bytes, ${ms} ms`) && ok;
-    ok = row('The result opens in this browser at the right size', size.width === 1200 && size.height === 800, `${size.width}x${size.height}`) && ok;
+    check('convertImage(..., { to: "webp" }) returns a real WebP', real === 'webp' && file.type === 'image/webp' && warnings.length === 0,
+      `first bytes: ${real}, file.type: ${file.type}, name: ${file.name}, ${file.size} bytes, ${ms} ms`);
+    check('The result opens in this browser at the right size', size.width === 1200 && size.height === 800, `${size.width}x${size.height}`);
     const expected = nativeWebp ? 'native' : 'own';
-    ok = row('The right encoder was used', encoder === expected, `encoder: ${encoder}, expected: ${expected}`) && ok;
-    ok = row('Encoder downloaded only if needed', encoderLoaded() === !nativeWebp,
-      encoderLoaded() ? 'encoder modules fetched' : 'encoder modules not fetched') && ok;
+    check('The right encoder was used', encoder === expected, `encoder: ${encoder}, expected: ${expected}`);
+    check('Encoder downloaded only if needed', loaded('webp') === !nativeWebp, loaded('webp') ? 'encoder modules fetched' : 'encoder modules not fetched');
+    check('Metadata code not downloaded for the default "strip"', !loaded('metadata'), loaded('metadata') ? 'fetched' : 'not fetched');
     $('preview').src = URL.createObjectURL(file);
   } catch (error) {
-    ok = row('convertImage(..., { to: "webp" }) returns a real WebP', false, `${error.code ?? ''} ${error.message}`) && ok;
+    check('convertImage(..., { to: "webp" }) returns a real WebP', false, failure(error));
   }
 
-  // JPEG and PNG come from the browser everywhere.
-  for (const to of ['jpeg', 'png']) {
+  // Resizing, in every format.
+  for (const to of ['jpeg', 'png', 'webp']) {
     try {
       const { file, encoder } = await convertImage(source, { to, maxWidth: 600 });
       const real = detectFormat(await head(file));
       const size = await browserDecodes(file);
-      ok = row(`to: "${to}" with maxWidth 600`, real === to && encoder === 'native' && size.width === 600 && size.height === 400,
-        `first bytes: ${real}, encoder: ${encoder}, ${size.width}x${size.height}, ${file.size} bytes`) && ok;
+      const small = await convertImage(source, { to, maxWidth: 5000 });
+      const kept = await browserDecodes(small.file);
+      check(`to: "${to}" with maxWidth`, real === to && size.width === 600 && size.height === 400 && kept.width === 1200,
+        `maxWidth 600: ${size.width}x${size.height}, ${file.size} bytes, encoder: ${encoder}; maxWidth 5000 (no upscaling): ${kept.width}x${kept.height}`);
     } catch (error) {
-      ok = row(`to: "${to}" with maxWidth 600`, false, `${error.code ?? ''} ${error.message}`) && ok;
+      check(`to: "${to}" with maxWidth`, false, failure(error));
     }
   }
 
   // Our encoder, forced, so that it is exercised in every browser.
+  const { encodeOffThread } = await import('/dist/webp/client.js');
+  const pixelsOf = async (file) => (await browserDecodes(file)).data;
   try {
-    const { encodeOffThread } = await import('/dist/webp/client.js');
-    const c = document.createElement('canvas');
-    c.width = 1200;
-    c.height = 800;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(await createImageBitmap(source), 0, 0);
-    const pixels = ctx.getImageData(0, 0, 1200, 800).data;
+    const pixels = await pixelsOf(source);
     const t0 = performance.now();
     const bytes = await encodeOffThread(pixels, 1200, 800, 80, undefined);
     const ms = Math.round(performance.now() - t0);
-    const file = new File([bytes], 'forced.webp', { type: 'image/webp' });
-    const size = await browserDecodes(file);
-    ok = row('Own encoder (forced) makes a file this browser can open', detectFormat(bytes) === 'webp' && size.width === 1200 && size.height === 800,
-      `${bytes.length} bytes, ${size.width}x${size.height}, ${ms} ms`) && ok;
+    const size = await browserDecodes(new File([bytes], 'forced.webp', { type: 'image/webp' }));
+    check('Own encoder (forced) makes a file this browser can open', detectFormat(bytes) === 'webp' && size.width === 1200 && size.height === 800,
+      `${bytes.length} bytes, ${size.width}x${size.height}, ${ms} ms`);
   } catch (error) {
-    ok = row('Own encoder (forced) makes a file this browser can open', false, `${error.code ?? ''} ${error.message}`) && ok;
+    check('Own encoder (forced) makes a file this browser can open', false, failure(error));
   }
 
-  // Transparency: fine where the browser writes WebP, a clear error elsewhere.
+  // Transparency through the public API and through our encoder.
+  const transparent = await testPng(600, 400, true);
+  const original = await pixelsOf(transparent);
+  const alphaReport = (decoded) => {
+    let differ = 0;
+    let partial = 0;
+    for (let i = 3; i < original.length; i += 4) {
+      if (decoded.data[i] !== original[i]) differ++;
+      if (original[i] > 0 && original[i] < 255) partial++;
+    }
+    return { differ, partial };
+  };
   try {
-    const { file, encoder } = await convertImage(await testPng(300, 200, true), { to: 'webp' });
-    ok = row('Transparent image', nativeWebp && encoder === 'native', `converted by the ${encoder} encoder, ${file.size} bytes`) && ok;
+    const { file, encoder } = await convertImage(transparent, { to: 'webp' });
+    const decoded = await browserDecodes(file);
+    const { differ, partial } = alphaReport(decoded);
+    // The browser's own lossy encoder may round alpha; ours stores it exactly.
+    const limit = encoder === 'own' ? 0 : original.length / 4;
+    check('Transparent image to WebP keeps its transparency', detectFormat(await head(file)) === 'webp' && decoded.data[3] === 0 && differ <= limit,
+      `encoder: ${encoder}, ${file.size} bytes, corner alpha: ${decoded.data[3]}, half-transparent pixels in source: ${partial}, alpha values that differ: ${differ}`);
   } catch (error) {
-    ok = row('Transparent image', !nativeWebp && error instanceof ImageRecodeError && error.code === 'alpha-unsupported',
-      `error code: ${error.code ?? 'none'}: ${error.message}`) && ok;
+    check('Transparent image to WebP keeps its transparency', false, failure(error));
+  }
+  try {
+    const bytes = await encodeOffThread(new Uint8ClampedArray(original), 600, 400, 80, undefined);
+    const decoded = await browserDecodes(new File([bytes], 'alpha.webp', { type: 'image/webp' }));
+    const { differ, partial } = alphaReport(decoded);
+    check('Own encoder (forced): transparency is exact, soft edges included', differ === 0 && partial > 1000 && decoded.data[3] === 0,
+      `${bytes.length} bytes, half-transparent pixels: ${partial}, alpha values that differ: ${differ}`);
+    $('alpha').src = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+  } catch (error) {
+    check('Own encoder (forced): transparency is exact, soft edges included', false, failure(error));
+  }
+
+  // JPEG has no transparency: the background option decides what shows through.
+  try {
+    const white = await browserDecodes((await convertImage(transparent, { to: 'jpeg' })).file);
+    const red = await browserDecodes((await convertImage(transparent, { to: 'jpeg', background: '#ff0000' })).file);
+    const near = (d, r, g, b) => Math.abs(d.data[0] - r) < 12 && Math.abs(d.data[1] - g) < 12 && Math.abs(d.data[2] - b) < 12;
+    check('JPEG background colour', near(white, 255, 255, 255) && near(red, 255, 0, 0),
+      `default: rgb(${white.data[0]},${white.data[1]},${white.data[2]}), background "#ff0000": rgb(${red.data[0]},${red.data[1]},${red.data[2]})`);
+  } catch (error) {
+    check('JPEG background colour', false, failure(error));
+  }
+  try {
+    await convertImage(transparent, { to: 'jpeg', background: 'not-a-colour' });
+    check('JPEG background: a wrong colour is rejected', false, 'resolved, but should have rejected');
+  } catch (error) {
+    check('JPEG background: a wrong colour is rejected', error.code === 'invalid-options', `error code: ${error.code ?? 'none'}`);
+  }
+
+  // Metadata. The input is stored sideways with orientation 6, so a correct
+  // result is 200x300, and it must stay 200x300 when a viewer applies the
+  // orientation tag of the result (which therefore has to say "upright").
+  const phone = await testJpegWithMetadata();
+  for (const to of ['webp', 'jpeg', 'png']) {
+    try {
+      const strip = await convertImage(phone, { to });
+      const keep = await convertImage(phone, { to, metadata: 'keep' });
+      const gps = await convertImage(phone, { to, metadata: 'keep-with-gps' });
+      const sizes = await Promise.all([strip, keep, gps].map(async (r) => browserDecodes(r.file)));
+      const upright = sizes.every((s) => s.width === 200 && s.height === 300);
+      const formats = await Promise.all([strip, keep, gps].map(async (r) => detectFormat(await head(r.file))));
+      const has = async (r, text) => contains(r.file, text);
+      const stripClean = !(await has(strip, 'TestCam')) && !(await has(strip, 'FixtureTool')) && !(await has(strip, 'Testville'));
+      const keepHas = (await has(keep, 'TestCam')) && (await has(keep, 'FixtureTool')) && (await has(keep, '2024:05:06'));
+      const keepNoPlace = !(await has(keep, 'Testville')) && !(await has(keep, 'GPS')) && !(await has(keep, '44,49.2056N'));
+      const noExtras = !(await has(keep, 'MAKERNOTE')) && !(await has(keep, 'THUMBNAIL-PIXELS')) && !(await has(gps, 'MAKERNOTE')) && !(await has(gps, 'xmp:Thumbnails'));
+      const gpsHas = (await has(gps, 'Testville')) && (await has(gps, 'exif:GPSLatitude')) && (await has(gps, 'TestCam'));
+      const noWarnings = [strip, keep, gps].every((r) => r.warnings.length === 0);
+      check(`Metadata to ${to}: strip, keep, keep-with-gps`,
+        upright && formats.every((f) => f === to) && stripClean && keepHas && keepNoPlace && noExtras && gpsHas && noWarnings,
+        `rotated upright and still upright when reopened: ${upright} (${sizes.map((s) => `${s.width}x${s.height}`).join(', ')}); ` +
+        `strip has no metadata: ${stripClean}; keep has camera data: ${keepHas}, no place: ${keepNoPlace}; ` +
+        `no MakerNote or thumbnail: ${noExtras}; keep-with-gps has the place: ${gpsHas}; ` +
+        `sizes ${strip.file.size} / ${keep.file.size} / ${gps.file.size} bytes; encoder: ${keep.encoder}`);
+    } catch (error) {
+      check(`Metadata to ${to}: strip, keep, keep-with-gps`, false, failure(error));
+    }
+  }
+  try {
+    const damaged = await testJpegWithMetadata(Uint8Array.from({ length: 200 }, (_, i) => (i * 31) & 255));
+    const { file, warnings } = await convertImage(damaged, { to: 'webp', metadata: 'keep' });
+    const size = await browserDecodes(file);
+    check('Damaged EXIF does not break the conversion', size.width === 300 && warnings.length === 1 && warnings[0] === 'exif-invalid' && (await contains(file, 'FixtureTool')),
+      `${size.width}x${size.height}, warnings: ${JSON.stringify(warnings)}, XMP still kept: ${await contains(file, 'FixtureTool')}`);
+  } catch (error) {
+    check('Damaged EXIF does not break the conversion', false, failure(error));
   }
 
   // A file that is not an image.
   try {
     await convertImage(new File([new Uint8Array([1, 2, 3, 4, 5])], 'broken.jpg', { type: 'image/jpeg' }), { to: 'webp' });
-    ok = row('Broken file', false, 'resolved, but should have rejected') && ok;
+    check('Broken file', false, 'resolved, but should have rejected');
   } catch (error) {
-    ok = row('Broken file', error instanceof ImageRecodeError && error.code === 'decode-failed', `error code: ${error.code ?? 'none'}`) && ok;
+    check('Broken file', error instanceof ImageRecodeError && error.code === 'decode-failed', `error code: ${error.code ?? 'none'}`);
   }
 
-  // Abort.
+  // Abort before anything started, and abort while the worker is encoding.
   try {
     const controller = new AbortController();
     const pending = convertImage(source, { to: 'webp', signal: controller.signal });
     controller.abort();
     await pending;
-    ok = row('Abort', false, 'resolved, but should have rejected') && ok;
+    check('Abort at the start', false, 'resolved, but should have rejected');
   } catch (error) {
-    ok = row('Abort', error instanceof ImageRecodeError && error.code === 'aborted', `error code: ${error.code ?? 'none'}`) && ok;
+    check('Abort at the start', error instanceof ImageRecodeError && error.code === 'aborted', `error code: ${error.code ?? 'none'}`);
+  }
+  try {
+    const big = drawTestImage(4000, 3000, false).getContext('2d').getImageData(0, 0, 4000, 3000).data;
+    const full = performance.now();
+    await encodeOffThread(new Uint8ClampedArray(big), 4000, 3000, 80, undefined);
+    const fullMs = Math.round(performance.now() - full);
+    const controller = new AbortController();
+    const started = performance.now();
+    const pending = encodeOffThread(big, 4000, 3000, 80, controller.signal);
+    setTimeout(() => controller.abort(), Math.max(60, fullMs / 3));
+    let code = 'resolved';
+    try {
+      await pending;
+    } catch (error) {
+      code = error.code;
+    }
+    const abortedMs = Math.round(performance.now() - started);
+    check('Abort while the worker is encoding 12 megapixels', code === 'aborted' && abortedMs < fullMs * 0.8,
+      `full encode: ${fullMs} ms; aborted run ended with "${code}" after ${abortedMs} ms`);
+  } catch (error) {
+    check('Abort while the worker is encoding 12 megapixels', false, failure(error));
   }
 
   $('verdict').textContent = ok ? 'All checks passed.' : 'Some checks failed.';
@@ -212,12 +376,21 @@ $('file').addEventListener('change', async () => {
   try {
     const maxWidth = Number($('maxWidth').value) || undefined;
     const t0 = performance.now();
-    const { file, encoder } = await convertImage(input, { to: 'webp', quality: Number($('quality').value), maxWidth });
+    const { file, encoder, warnings } = await convertImage(input, {
+      to: 'webp',
+      quality: Number($('quality').value),
+      maxWidth,
+      metadata: $('metadata').value,
+    });
     const ms = Math.round(performance.now() - t0);
     const size = await browserDecodes(file);
     $('own').textContent = `${input.name}: ${input.size} bytes → ${file.name}: ${file.size} bytes, ${size.width}x${size.height}, ` +
-      `first bytes: ${detectFormat(await head(file))}, encoder: ${encoder}, ${ms} ms`;
-    $('preview').src = URL.createObjectURL(file);
+      `first bytes: ${detectFormat(await head(file))}, encoder: ${encoder}, warnings: ${JSON.stringify(warnings)}, ${ms} ms`;
+    const url = URL.createObjectURL(file);
+    $('preview').src = url;
+    $('download').href = url;
+    $('download').download = file.name;
+    $('download').hidden = false;
   } catch (error) {
     $('own').textContent = `Failed: ${error.code ?? ''} ${error.message}`;
   }
