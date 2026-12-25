@@ -26,6 +26,7 @@
     "bench": "node scripts/bench.ts",
     "tables": "node scripts/gen-tables.mjs",
     "manual": "npm run build && node scripts/serve.mjs",
+    "manual:lan": "npm run build && node scripts/serve.mjs --lan",
     "consumers": "node scripts/consumers.mjs"
   },
   "devDependencies": {

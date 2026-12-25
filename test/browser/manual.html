@@ -88,7 +88,13 @@
 <p><a id="editDownload" hidden>Download the edited file</a></p>
 <img id="editPreview" alt="">
 
-<h2>4. Transparency, as our encoder writes it</h2>
+<h2>4. Speed of our encoder</h2>
+<p class="muted">Encodes pictures generated on this page with the library's own WebP encoder at quality 80. Every run starts a new worker, as <code>convertImage</code> does. Keep the page in front and the phone unlocked while it runs; on a phone it takes about a minute.</p>
+<p><button id="speedRun">Measure speed</button> <button id="speedCopy" hidden>Copy result</button> <span id="speedCopied" class="muted"></span></p>
+<p id="speedStatus" class="muted"></p>
+<textarea id="speedResult" readonly hidden style="width:100%;height:190px;font:13px/1.4 ui-monospace,Menlo,monospace;box-sizing:border-box"></textarea>
+
+<h2>5. Transparency, as our encoder writes it</h2>
 <p class="muted">Filled in by the automatic checks. The checkerboard should show through the corner and the right side should fade out smoothly, without a dark fringe.</p>
 <img id="alpha" alt="" class="checker">
 
@@ -149,6 +155,63 @@ function drawTestImage(width, height, transparent) {
     ctx.fillRect(width * 0.6, 0, width * 0.4, height);
   }
   return canvas;
+}
+
+/**
+ * A picture with the kind of detail a photo has: soft shapes of many colours
+ * and fine grain. Always the same for the same size, so runs can be compared.
+ */
+function drawPhotoLike(width, height, transparent) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let seed = 12345;
+  const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, '#6fa3d8');
+  sky.addColorStop(0.55, '#d9c9a3');
+  sky.addColorStop(1, '#4b5a32');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+  const unit = Math.sqrt(width * height) / 100;
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * width;
+    const y = rnd() * height;
+    const r = unit * (0.4 + rnd() * rnd() * 9);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const colour = `hsla(${Math.round(rnd() * 360)}, ${30 + Math.round(rnd() * 50)}%, ${20 + Math.round(rnd() * 60)}%,`;
+    g.addColorStop(0, `${colour} 0.9)`);
+    g.addColorStop(rnd() < 0.5 ? 0.9 : 0.4, `${colour} 0.6)`);
+    g.addColorStop(1, `${colour} 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  ctx.lineWidth = Math.max(1, unit / 6);
+  for (let i = 0; i < 120; i++) {
+    ctx.strokeStyle = `hsl(${Math.round(rnd() * 360)}, 20%, ${Math.round(rnd() * 100)}%)`;
+    ctx.beginPath();
+    ctx.moveTo(rnd() * width, rnd() * height);
+    ctx.lineTo(rnd() * width, rnd() * height);
+    ctx.stroke();
+  }
+  // Grain, as a sensor adds it.
+  const image = ctx.getImageData(0, 0, width, height);
+  const px = image.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const n = ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >> 16) % 9 - 4;
+    px[i] += n;
+    px[i + 1] += n;
+    px[i + 2] += n;
+    if (transparent) {
+      // A soft oval: opaque in the middle, clear at the corners.
+      const x = ((i >> 2) % width) / width - 0.5;
+      const y = Math.floor((i >> 2) / width) / height - 0.5;
+      const d = Math.sqrt(x * x + y * y) * 2.2;
+      px[i + 3] = d < 0.8 ? 255 : d > 1 ? 0 : Math.round((1 - d) * 5 * 255);
+    }
+  }
+  return image;
 }
 
 const canvasBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
@@ -286,8 +349,10 @@ async function runAll() {
     `returned ${nativeFormat ?? 'nothing'} (reported type: ${nativeBlob?.type || 'none'})` +
     (nativeWebp ? '. This browser writes WebP itself.' : '. This browser cannot write WebP: the library must use its own encoder.'));
 
-  check('Nothing lazy downloaded before it is needed', !loaded('webp') && !loaded('metadata'),
-    `encoder: ${loaded('webp') ? 'fetched' : 'not fetched'}, metadata: ${loaded('metadata') ? 'fetched' : 'not fetched'}`);
+  // The speed measurement of section 4 downloads the encoder itself.
+  const speedNote = speedRan ? ' (the speed measurement on this page had already downloaded the encoder; reload to check this)' : '';
+  check('Nothing lazy downloaded before it is needed', (speedRan || !loaded('webp')) && !loaded('metadata'),
+    `encoder: ${loaded('webp') ? 'fetched' : 'not fetched'}, metadata: ${loaded('metadata') ? 'fetched' : 'not fetched'}${speedNote}`);
 
   // The promise of the library.
   try {
@@ -301,7 +366,7 @@ async function runAll() {
     check('The result opens in this browser at the right size', size.width === 1200 && size.height === 800, `${size.width}x${size.height}`);
     const expected = nativeWebp ? 'native' : 'own';
     check('The right encoder was used', encoder === expected, `encoder: ${encoder}, expected: ${expected}`);
-    check('Encoder downloaded only if needed', loaded('webp') === !nativeWebp, loaded('webp') ? 'encoder modules fetched' : 'encoder modules not fetched');
+    check('Encoder downloaded only if needed', speedRan || loaded('webp') === !nativeWebp, (loaded('webp') ? 'encoder modules fetched' : 'encoder modules not fetched') + speedNote);
     check('Metadata code not downloaded for the default "strip"', !loaded('metadata'), loaded('metadata') ? 'fetched' : 'not fetched');
     $('preview').src = URL.createObjectURL(file);
   } catch (error) {
@@ -639,6 +704,75 @@ $('file').addEventListener('change', async () => {
   } catch (error) {
     $('own').textContent = `Failed: ${error.code ?? ''} ${error.message}`;
   }
+});
+
+// Section 4: how fast the library's own encoder is on this device.
+let speedRan = false;
+$('speedRun').addEventListener('click', async () => {
+  speedRan = true;
+  const status = $('speedStatus');
+  $('speedRun').disabled = true;
+  $('speedCopy').hidden = true;
+  $('speedCopied').textContent = '';
+  const lines = [`image-recode encoder speed, ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, navigator.userAgent, 'Quality 80. Every run starts a new worker, as convertImage does, so the time includes starting it.', ''];
+  try {
+    const { encodeOffThread } = await import('/dist/webp/client.js');
+    const cases = [
+      ['1 MP', 1152, 864, false, 5],
+      ['3 MP', 2048, 1536, false, 5],
+      ['3 MP with transparency', 2048, 1536, true, 5],
+      ['12 MP', 4000, 3000, false, 3],
+    ];
+    // The first encode also downloads and compiles the encoder; leave that out.
+    await encodeOffThread(new Uint8ClampedArray(drawPhotoLike(320, 240, false).data), 320, 240, 80, undefined);
+    for (const [label, width, height, transparent, runs] of cases) {
+      status.textContent = `${label}: drawing the picture…`;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const source = drawPhotoLike(width, height, transparent).data;
+      const times = [];
+      let size = 0;
+      for (let run = 0; run < runs; run++) {
+        status.textContent = `${label}: run ${run + 1} of ${runs}…`;
+        const pixels = new Uint8ClampedArray(source);
+        const started = performance.now();
+        const bytes = await encodeOffThread(pixels, width, height, 80, undefined);
+        times.push(performance.now() - started);
+        size = bytes.length;
+      }
+      times.sort((a, b) => a - b);
+      const median = times[(times.length - 1) >> 1];
+      const megapixels = (width * height) / 1e6;
+      lines.push(
+        `${label} (${width}x${height}): median ${Math.round(median)} ms of ${runs} runs ` +
+          `(${Math.round(times[0])}..${Math.round(times[times.length - 1])}), ` +
+          `${(megapixels / (median / 1000)).toFixed(1)} MP/s, file ${Math.round(size / 1024)} KB`,
+      );
+    }
+    status.textContent = 'Done. Copy the result below and send it.';
+  } catch (error) {
+    lines.push(`Failed: ${error.code ?? ''} ${error.message}`);
+    status.textContent = 'The measurement failed; the reason is in the result below.';
+  }
+  $('speedResult').value = lines.join('\n');
+  $('speedResult').hidden = false;
+  $('speedCopy').hidden = false;
+  $('speedRun').disabled = false;
+});
+
+$('speedCopy').addEventListener('click', async () => {
+  const box = $('speedResult');
+  let copied = false;
+  // The clipboard API needs https or localhost; a phone on Wi-Fi gets plain http.
+  try {
+    await navigator.clipboard.writeText(box.value);
+    copied = true;
+  } catch {
+    box.focus();
+    box.select();
+    box.setSelectionRange(0, box.value.length);
+    copied = document.execCommand('copy');
+  }
+  $('speedCopied').textContent = copied ? 'Copied.' : 'Could not copy: select the text below by hand.';
 });
 
 // Section 3: a form with the current values of a file.
