@@ -1,0 +1,7 @@
+{
+  "name": "consumer-webpack",
+  "private": true,
+  "scripts": { "build": "webpack --mode production" },
+  "dependencies": { "image-recode": "file:../image-recode.tgz" },
+  "devDependencies": { "webpack": "^5.114.4", "webpack-cli": "^8.0.0" }
+}

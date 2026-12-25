@@ -25,7 +25,8 @@
     "size": "npm run build && node scripts/size.mjs",
     "bench": "node scripts/bench.ts",
     "tables": "node scripts/gen-tables.mjs",
-    "manual": "npm run build && node scripts/serve.mjs"
+    "manual": "npm run build && node scripts/serve.mjs",
+    "consumers": "node scripts/consumers.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
