@@ -24,7 +24,8 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "size": "npm run build && node scripts/size.mjs",
     "bench": "node scripts/bench.ts",
-    "tables": "node scripts/gen-tables.mjs"
+    "tables": "node scripts/gen-tables.mjs",
+    "manual": "npm run build && node scripts/serve.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
