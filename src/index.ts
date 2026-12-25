@@ -113,7 +113,7 @@ function checkOptions(options: ConvertOptions): void {
     ) {
       throw new ImageRecodeError(
         'invalid-options',
-        "`resize` must be { width, height, fit, upscale }: whole pixels above 0; fit 'inside' needs one side, 'cover' and 'contain' both.",
+        "`resize` needs whole pixel sizes above 0: one side for fit 'inside', both for 'cover' and 'contain'.",
       );
     }
   }
@@ -123,17 +123,17 @@ function checkOptions(options: ConvertOptions): void {
   const { background } = options;
   if (background !== undefined) {
     if (options.to !== 'jpeg' && resize?.fit !== 'contain') {
-      throw new ImageRecodeError('invalid-options', "`background` only applies to `to: 'jpeg'` and `fit: 'contain'`.");
+      throw new ImageRecodeError('invalid-options', "`background` is for `to: 'jpeg'` or `fit: 'contain'`.");
     }
     if (typeof background !== 'string' || !background.trim()) {
-      throw new ImageRecodeError('invalid-options', '`background` must be a CSS colour string.');
+      throw new ImageRecodeError('invalid-options', '`background` must be a CSS colour.');
     }
   }
   const edit: unknown = options.editMetadata;
   if (edit !== undefined && (typeof edit !== 'object' || edit === null || 'orientation' in edit)) {
     throw new ImageRecodeError(
       'invalid-options',
-      '`editMetadata` must be an object without `orientation`: the converted pixels are already upright.',
+      '`editMetadata` must be an object without `orientation`: the pixels are already upright.',
     );
   }
   const { metadata } = options;
@@ -142,7 +142,7 @@ function checkOptions(options: ConvertOptions): void {
   }
   const signal = options.signal as Partial<AbortSignal> | null | undefined;
   if (signal !== undefined && (!signal || typeof signal.addEventListener !== 'function' || typeof signal.aborted !== 'boolean')) {
-    throw new ImageRecodeError('invalid-options', '`signal` must be an AbortSignal, as in `new AbortController().signal`.');
+    throw new ImageRecodeError('invalid-options', '`signal` must be an AbortSignal.');
   }
 }
 
@@ -172,7 +172,7 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const edit = editor && options.editMetadata ? editor.checkEdit(options.editMetadata) : undefined;
 
   const background = options.background || (to === 'jpeg' ? '#ffffff' : undefined);
-  const surface = await drawToCanvas(source, options.resize, background, to === 'jpeg');
+  const surface = await drawToCanvas(source, options.resize, background, to === 'jpeg', signal);
   throwIfAborted(signal);
 
   const { width, height } = surface;

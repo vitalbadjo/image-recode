@@ -59,6 +59,11 @@ export function place(w: number, h: number, resize: ResizeOptions | undefined): 
   return { width: cw, height: ch, sx: (w - sw) / 2, sy: (h - sh) / 2, sw, sh, dx: (cw - dw) >> 1, dy: (ch - dh) >> 1, dw, dh, limited };
 }
 
+const newCanvas = (width: number, height: number): Surface['canvas'] =>
+  typeof OffscreenCanvas === 'function'
+    ? new OffscreenCanvas(width, height)
+    : Object.assign(document.createElement('canvas'), { width, height });
+
 /**
  * Decode the input (rotated as its EXIF says) and draw it at the target size.
  * @param background CSS colour; none keeps transparency
@@ -69,6 +74,7 @@ export async function drawToCanvas(
   resize: ResizeOptions | undefined,
   background: string | undefined,
   under: boolean,
+  signal?: AbortSignal,
 ): Promise<Surface> {
   let bitmap: ImageBitmap;
   try {
@@ -81,10 +87,7 @@ export async function drawToCanvas(
   try {
     const spot = place(bitmap.width, bitmap.height, resize);
     const { width, height } = spot;
-    const canvas =
-      typeof OffscreenCanvas === 'function'
-        ? new OffscreenCanvas(width, height)
-        : Object.assign(document.createElement('canvas'), { width, height });
+    const canvas = newCanvas(width, height);
     const context = canvas.getContext('2d') as Surface['context'] | null;
     if (!context) {
       throw new ImageRecodeError('too-large', `The browser could not create a ${width}x${height} canvas.`);
@@ -98,15 +101,22 @@ export async function drawToCanvas(
       context.fillStyle = '#040506';
       context.fillStyle = background;
       if (probe !== context.fillStyle) {
-        throw new ImageRecodeError('invalid-options', `\`background\` is not a CSS colour: ${background}`);
+        throw new ImageRecodeError('invalid-options', '`background` must be a CSS colour.');
       }
       context.fillRect(0, 0, width, height);
       // Around the image only: its own transparency stays.
       if (!under) context.clearRect(spot.dx, spot.dy, spot.dw, spot.dh);
     }
-    context.drawImage(bitmap, spot.sx, spot.sy, spot.sw, spot.sh, spot.dx, spot.dy, spot.dw, spot.dh);
+    // Less than half the size: browsers that skip pixels there get our own filter.
+    if (!(spot.dw * 2 < spot.sw && (await (await import('./resize/probe.ts')).shrink(bitmap, spot, context, signal, newCanvas)))) {
+      context.drawImage(bitmap, spot.sx, spot.sy, spot.sw, spot.sh, spot.dx, spot.dy, spot.dw, spot.dh);
+    }
     return { canvas, context, width, height, limited: spot.limited };
   } finally {
+    // Closed before the canvas is read or encoded, and not only to free memory:
+    // Safari then scales the pending drawing with a careful filter, and skips
+    // pixels if the bitmap is still open when the canvas is read (measured in
+    // Safari 27.2). The check in resize/probe.ts keeps the same order.
     bitmap.close();
   }
 }
