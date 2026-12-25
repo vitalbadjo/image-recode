@@ -172,35 +172,38 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | Part | When it loads | Size |
 | --- | --- | --- |
 | Core | Always | 2.35 KB |
-| WebP encoder and worker | Only when the browser cannot write WebP | 8.97 KB |
+| WebP encoder and worker | Only when the browser cannot write WebP | 12.24 KB |
 | Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.68 KB |
 | Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.28 KB |
 | Removing metadata | Only for `stripMetadata` | 4.68 KB |
 
 The three metadata rows share code: a page that uses all of them downloads 12.00 KB.
 
-**File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same PSNR and compares file sizes. The set is 14 opaque photos and textures, 1600 px on the long side, which are not part of this repository.
+**File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same accuracy and compares file sizes. Accuracy is measured twice, so that a gain in one measure is not bought with a loss in the other: PSNR over R, G and B, and SSIM of the luma. The set is 14 opaque photos and textures, 1600 px on the long side, and 5 images with transparency made from them (soft and hard masks, a fade, a flat graphic); none are part of this repository.
 
-| Quality | Mean | Best | Worst |
-| --- | --- | --- | --- |
-| 75 | +5.8% | −25.3% | +15.9% |
-| 30, 50 and 90 | +6.9% | −27.6% | +20.5% |
+| Images | Quality | At equal PSNR: mean | Best | Worst | At equal SSIM: mean |
+| --- | --- | --- | --- | --- | --- |
+| 14 opaque | 75 | −2.8% | −33.2% | +2.7% | +8.1% |
+| 14 opaque | 30, 50 and 90 | −1.8% | −34.0% | +7.9% | +8.3% |
+| 5 transparent | 75 | +13.9% | −2.5% | +39.2% | +17.5% |
 
-PSNR is a blunt metric, and libwebp tunes for how images look rather than for PSNR. Read these numbers as "about the same size at the same numeric error", not as a claim about visual quality.
+Before 4×4 prediction the first row read +5.8% (worst +15.9%) at equal PSNR and about +19% at equal SSIM. libwebp tunes for how images look, which SSIM follows more closely than PSNR; read the table as "about the same size at the same numeric error, somewhat larger at the same structural similarity".
 
-**Speed:** about 16 megapixels per second in Node on the same set. Not yet measured in Safari, on a phone, or for transparent images.
+On transparent images the colour part is as close to libwebp as on opaque ones. The difference is the alpha channel: both encoders store it without loss, but this one uses a much simpler lossless coder, so a large soft mask (a blurred vignette) takes about twice the bytes; hard-edged masks and plain fades cost about the same as in libwebp.
+
+**Speed:** about 14 megapixels per second in Node on the opaque set at quality 75, 13 on the transparent one (17 and 15 before 4×4 prediction). In a browser every conversion starts a new worker, which adds its start-up and a cold JIT; the manual page measures that on the device in front of you.
 
 ## How the encoder works
 
 `src/webp/vp8.ts` is one pass over 16×16 macroblocks:
 
 1. RGB to YUV 4:2:0 (BT.601), padded to whole macroblocks.
-2. For each macroblock, try the four 16×16 intra modes and keep the one with the smallest residual.
-3. Transform the residual (4×4 DCT, then a Walsh–Hadamard transform over the 16 luma DCs) and quantize.
+2. For each macroblock, predict the luma in two ways and keep the cheaper one, counting both the error and an estimate of the bits: as one 16×16 block (four modes), or as sixteen 4×4 blocks with ten modes each, where every block predicts from the ones already rebuilt. Flat macroblocks skip the 4×4 search, and the 16×16 version is tried only where its prediction is not clearly worse. Chroma always uses one of four 8×8 modes.
+3. Transform the residual (4×4 DCT; for 16×16 macroblocks also a Walsh–Hadamard transform over the 16 luma DCs, with a slightly coarser step than the format's default) and quantize.
 4. Rebuild the pixels with the exact inverse transforms from the RFC, because the next macroblock predicts from them.
 5. Count how often each branch of the token tree is taken, send better probabilities where that saves bits, then write the tokens through the boolean entropy coder.
 
-Left out on purpose for now: 4×4 luma prediction, segments, rate-distortion optimisation. The files are valid; they are a few percent larger than a tuned encoder's.
+Left out on purpose for now: segments, several token partitions and a rate-distortion search over coefficients.
 
 `src/webp/alpha.ts` stores transparency as a lossless image stream in an `ALPH` chunk: one of four prediction filters, then literals and copies from the pixel on the left or above, then prefix codes. Colour under fully transparent pixels is replaced with the nearest visible colour of the row, so that soft edges do not pick up a dark fringe.
 
@@ -221,14 +224,15 @@ npm run size      # bundle size with budgets
 npm run bench -- path/to/images 50 75 90
 npm run consumers # build the Vite, webpack and Next apps in test/consumers
 npm run manual    # local page for checking a real browser
+npm run manual:lan # the same page, also reachable from a phone on the same Wi-Fi
 ```
 
-- **Codec tests** need the libwebp tools (`cwebp`, `dwebp`) on `PATH`. Every encoded file is opened by `dwebp`. Decoded colour must equal the encoder's own reconstruction exactly, and decoded alpha must equal the input exactly. Covered: 1×1, odd sizes, noise, flat colour, soft and hard transparency, 12.6 megapixels and the 16383 px limit.
+- **Codec tests** need the libwebp tools (`cwebp`, `dwebp`) on `PATH`. Every encoded file is opened by `dwebp`. Decoded colour must equal the encoder's own reconstruction exactly, and decoded alpha must equal the input exactly. Covered: 1×1, odd sizes, noise, flat colour, soft and hard transparency, 12.6 megapixels, the 16383 px limit, and every one of the ten 4×4 prediction modes.
 - **Metadata tests** need Python with Pillow, and `webpmux`. Pillow and `webpmux` write some of the inputs and read every result, so nothing is checked only by this library's own reader. Covered: 96 combinations of input container, byte order, output and mode; rotation; GPS in EXIF and in XMP; ten thousand damaged EXIF blocks; oversized blocks.
 - **Editing tests** use the same tools. For 17 inputs (three containers, with and without EXIF and XMP, both byte orders, lossy, lossless and transparent WebP) every byte outside the metadata blocks must be the same before and after, and Pillow must decode the same pixels and the same ICC profile. Pillow reads the written fields; `webpmux` and `webpinfo` read the WebP results. Also covered: Cyrillic text, removing each field, old values wiped from the file, IPTC, EXIF and XMP that disagree, a field in two XMP notations, twenty edits in a row, damaged and oversized blocks, ten thousand damaged EXIF blocks.
 - **Stripping tests**: 20 inputs with EXIF in both byte orders, XMP, extended XMP, IPTC, comments, PNG text chunks and unknown chunks. Nothing a viewer needs may change by a byte, none of the metadata strings may remain in the file, and Pillow must decode the same pixels with the same ICC profile and find no EXIF, XMP or IPTC except the orientation. `webpmux`, `webpinfo` and `dwebp` check the WebP results.
 - Tests whose tools are missing are skipped, not failed.
-- **Browser check** is manual: `npm run manual` serves `test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes or removes all metadata, and offers the result for download.
+- **Browser check** is manual: `npm run manual` serves `test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes or removes all metadata, and offers the result for download, and a button that measures the encoder's speed on generated pictures of 1, 3 and 12 megapixels and gives a result to copy. `npm run manual:lan` serves the same page to the local network and prints the address to open on a phone; while it runs, anyone on that network can open the page and the built library, nothing else; stop it with Ctrl+C when done.
 
 Test images and metadata are generated in code (`test/fixtures`), so the repository holds no binary fixtures.
 
