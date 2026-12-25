@@ -7,7 +7,7 @@ import { convertImage } from 'image-recode';
 
 const { file, encoder, warnings } = await convertImage(photo, {
   to: 'webp', // 'webp' | 'jpeg' | 'png'
-  quality: 80, // 0..100; not accepted for 'png'
+  quality: 80, // 0..100; ignored for 'png'
   resize: { width: 1600 }, // keeps the proportions, never enlarges; see Resizing
   metadata: 'keep', // 'strip' (default) | 'keep' | 'keep-with-gps'
   signal, // optional AbortSignal
@@ -53,7 +53,13 @@ const { file } = await stripMetadata(photo); // keeps the colour profile and the
 
 The examples are plain JavaScript and work as they are; TypeScript projects get the types from the same package.
 
-> **Status: work in progress.** The package is private and not published to npm.
+## Install
+
+```sh
+npm install image-recode
+```
+
+ES modules with type declarations, no runtime dependencies. It runs in the browser; see [Requirements](#requirements) and [what was and was not tested](#browsers).
 
 ## Why
 
@@ -110,9 +116,8 @@ await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'c
 - **`'cover'` and `'contain'` need both sides**, `'inside'` at least one. Sizes are whole pixels above zero. Anything else is `invalid-options`.
 - **Sizes are counted after the picture is turned** as its EXIF orientation says: a phone photo stored sideways is resized by the size you see. With `metadata: 'keep'` the size tags in EXIF get the new size.
 - **`background` with `'contain'` fills only the margins** in WebP and PNG; transparent parts of the picture itself stay transparent. JPEG has no transparency, so there the colour is under the whole picture, as without resizing.
-- `maxWidth` from earlier versions is gone: `resize: { width }` does the same.
 
-The browser does the scaling where it does it well. Some browsers skip pixels when they shrink a picture to less than half its size, and thin lines and fine textures then shimmer. So on the first such reduction the library checks the browser (it shrinks a small striped pattern and looks at the result, 0.47 KB of lazy code), and only where pixels are skipped it loads its own filter (Lanczos, in a worker, 1.78 KB more) and uses that. Figures for both are in [Measurements](#measurements).
+The browser does the scaling where it does it well. Some browsers skip pixels when they shrink a picture to less than half its size, and thin lines and fine textures then shimmer. So on the first such reduction the library checks the browser (it shrinks a small striped pattern and looks at the result, 0.48 KB of lazy code), and only where pixels are skipped it loads its own filter (Lanczos, in a worker, 1.83 KB more) and uses that. Figures for both are in [Measurements](#measurements).
 
 ## Several files
 
@@ -154,7 +159,11 @@ function Upload() {
         onChange={(event) => convert(event.target.files[0], { to: 'webp', resize: { width: 1600 } })}
       />
       {status === 'converting' && <button onClick={cancel}>Cancel</button>}
-      {status === 'done' && <img src={URL.createObjectURL(result.file)} alt="" />}
+      {status === 'done' && (
+        <p>
+          {result.file.name}: {result.file.size} bytes
+        </p>
+      )}
       {status === 'error' && <p>Could not convert: {error.code}</p>}
     </>
   );
@@ -174,6 +183,7 @@ function Upload() {
 - Leaving the component (unmount) cancels the running conversion.
 - A `signal` of your own in the options still works and counts as a cancel, not as an error.
 - In Next's App Router use it in a client component (`'use client'`).
+- To show the result, make the address once per result and release it: `useEffect(() => { const url = URL.createObjectURL(result.file); setUrl(url); return () => URL.revokeObjectURL(url); }, [result])`. `URL.createObjectURL` written straight into the JSX makes a new address on every render and never frees it.
 
 ### Several files
 
@@ -245,9 +255,11 @@ Metadata never costs you the image. If a block cannot be carried over, the conve
 | --- | --- |
 | `exif-invalid` | The EXIF block could not be read. Single unreadable entries are skipped silently |
 | `xmp-invalid` | The XMP packet is not UTF-8 XMP |
-| `exif-too-large`, `xmp-too-large` | The block does not fit into a JPEG segment (64 KB). JPEG output only |
+| `exif-too-large`, `xmp-too-large` | The block does not fit into a JPEG segment (64 KB, JPEG output only), or the XMP packet is larger than 256 KB (any output) |
 | `metadata-source-unsupported` | The input is not JPEG, PNG or WebP |
 | `metadata-failed` | The result could not take metadata; it has none |
+
+The one exception is the `editMetadata` option together with `'keep'` or `'keep-with-gps'`: the edit is made on the carried blocks, and if it cannot be made safely the conversion rejects with `metadata-invalid` or `metadata-too-large`, as `editMetadata` would.
 
 One warning is about the size, not about metadata: `resize-limited` (see [Resizing](#resizing)).
 
@@ -279,7 +291,15 @@ A value sets the field, `null` removes it, a key you leave out is not touched. T
 
 With `convertImage`, `editMetadata: {...}` applies the same edit to the result. With `metadata: 'strip'` the result carries only the fields you give; with `'keep'` they replace the input's values. `orientation` is not accepted there, because the pixels are already upright.
 
-Not handled: XMP stored compressed in a PNG (the edit is refused, see below), the extended XMP of very large JPEG packets (left as it is), IPTC outside JPEG, and more than one author (the first is read, one is written).
+Not handled, so an edit leaves these as they are, old values included:
+
+- a second XMP packet in the same JPEG and the extended XMP of very large packets;
+- XMP or EXIF that a PNG keeps in text chunks (`tEXt`, `zTXt`, the "Raw profile" chunks ImageMagick writes); XMP in a compressed `iTXt` chunk is noticed and the edit is refused, see below;
+- XMP stored inside the EXIF block (tag 0x02bc);
+- place properties in XMP written with a namespace prefix other than the usual one (`photoshop:`, `Iptc4xmpCore:`, `Iptc4xmpExt:`); GPS properties are found under any prefix;
+- IPTC outside JPEG, and more than one author (the first is read, one is written).
+
+If the place must be gone for certain, use `stripMetadata` or convert with `metadata: 'strip'`: both drop these blocks whole. An XMP packet above 256 KB is not edited (`metadata-too-large`).
 
 ## Removing all metadata
 
@@ -295,6 +315,8 @@ Not handled: XMP stored compressed in a PNG (the edit is refused, see below), th
 - **The colour profile stays**, because without it the colours change.
 - **Damaged metadata is not an error here.** Blocks are removed whole, so an EXIF block that `editMetadata` refuses, or XMP stored compressed in a PNG, simply goes.
 - A file that has nothing to remove comes back unchanged.
+- **What comes after the picture stays.** Bytes behind the end of a JPEG (the video of a motion photo, vendor data) or of a PNG are copied as they are, and so are segments between the scans of a progressive JPEG. Text inside the colour profile stays with the profile.
+- A WebP file that is cut short or has no image data is refused with `metadata-invalid`, by `editMetadata` too: copying the readable part would lose the rest.
 - **Multi-picture JPEGs** (a gain map or a depth map stored after the main picture): the pictures behind the first one are not touched, metadata inside them included. Segments behind the multi-picture index are blanked in place, not cut, because the index counts bytes from its own position. An HDR photo whose gain map is described in XMP loses that description and shows as a normal picture.
 
 ## Errors
@@ -307,10 +329,10 @@ Not handled: XMP stored compressed in a PNG (the edit is refused, see below), th
 | `aborted` | The `signal` was aborted |
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
-| `encode-failed` | No encoder produced the requested format |
+| `encode-failed` | No encoder produced the requested format. Some browsers report a canvas that is too large this way too |
 | `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP |
-| `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely |
-| `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB). JPEG only |
+| `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely. `editMetadata` and `stripMetadata`: a WebP file that is cut short or has no image data |
+| `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB, JPEG only), or the XMP packet is larger than 256 KB |
 
 `editMetadata` either returns a complete file or rejects; the input is never modified. `readMetadata` does not reject for damaged metadata, it returns the fields it could read.
 
@@ -323,15 +345,15 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | Part | When it loads | Size |
 | --- | --- | --- |
 | Core | Always | 3.00 KB |
-| WebP encoder and worker | Only when the browser cannot write WebP | 12.69 KB |
-| Check of how the browser shrinks | On the first reduction to less than half the size | 0.47 KB |
-| Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.78 KB |
-| React hooks | Only if you import `image-recode/react` | 0.99 KB |
-| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.68 KB |
-| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.28 KB |
-| Removing metadata | Only for `stripMetadata` | 4.68 KB |
+| WebP encoder and worker | Only when the browser cannot write WebP | 12.78 KB |
+| Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
+| Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
+| React hooks | Only if you import `image-recode/react` | 1.00 KB |
+| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.85 KB |
+| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.54 KB |
+| Removing metadata | Only for `stripMetadata` | 4.89 KB |
 
-The three metadata rows share code: a page that uses all of them downloads 12.00 KB.
+The three metadata rows share code: a page that uses all of them downloads 12.38 KB.
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same accuracy and compares file sizes. Accuracy is measured twice, so that a gain in one measure is not bought with a loss in the other: PSNR over R, G and B, and SSIM of the luma. The set is 14 opaque photos and textures, 1600 px on the long side, and 5 images with transparency made from them (soft and hard masks, a fade, a flat graphic); none are part of this repository.
 
@@ -386,7 +408,7 @@ The package ships compiled JavaScript (ES modules) with type declarations next t
 - **A bundler without TypeScript** (Vite, webpack, Next): `import { convertImage } from 'image-recode'`.
 - **No bundler:** a page with `<script type="module">` can import `node_modules/image-recode/dist/index.js` directly, or by name through an import map. The encoder, its worker and the metadata code are still loaded only when needed.
 - **CommonJS:** the package is ES modules only. `require('image-recode')` works in bundlers, and in Node 22.12 or newer (also 20.19), where `require` can load ES modules. Older Node and tools that turn `import` into `require` without that support (some Jest setups) need `await import('image-recode')`.
-- **Without type checking** the library checks its arguments itself: a path, a URL, an `ArrayBuffer` or an `<img>` in place of the `File`, a misspelt option or a quality given as a string all reject with `invalid-options` and a message that says what was expected.
+- **Without type checking** the library checks its arguments itself: a path, a URL, an `ArrayBuffer` or an `<img>` in place of the `File`, an unknown format or a quality given as a string all reject with `invalid-options` and a message that says what was expected. An option with a misspelt name is not noticed: it is ignored, like any unknown key.
 
 `test/consumers` holds a plain JavaScript app for each of these, built against the packed package.
 
@@ -400,6 +422,7 @@ The worker file comes from your own origin, so `worker-src 'self'` is enough. A 
 
 ```sh
 npm test          # unit, codec and metadata tests (Node)
+npm run lint      # oxlint
 npm run typecheck
 npm run size      # bundle size with budgets
 npm run bench -- path/to/images 50 75 90
@@ -418,9 +441,31 @@ npm run manual:lan # the same page, also reachable from a phone on the same Wi-F
 
 Test images and metadata are generated in code (`test/fixtures`), so the repository holds no binary fixtures.
 
+## Browsers
+
+What was run where, for this version:
+
+| Browser | Checked | Not checked |
+| --- | --- | --- |
+| Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks | |
+| Safari 27.2, macOS | The own WebP encoder, transparency and metadata on the manual page at earlier stages of the work; quality and speed of shrinking | The current manual page as a whole, the React hooks |
+| Firefox | | Everything. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
+| Safari on iPhone and iPad, Chrome on Android | | Everything, speed and memory with large photos included |
+
+`npm run manual` serves the page that runs these checks in the browser in front of you.
+
+## Limitations
+
+- **Formats.** Output is WebP, JPEG and PNG. Input is whatever the browser's `createImageBitmap` can decode. No AVIF or HEIC output, and no animation: one still picture comes out.
+- **The own WebP encoder is lossy only**; how it compares with libwebp is under [Measurements](#measurements). It is used only where the browser cannot write WebP. A very large detailed picture (tens of megapixels at high quality) is coded with simpler prediction, so that it fits the format, and comes out larger.
+- **One picture is decoded in memory at a time**, at full size: about 4 bytes per pixel, more while the own encoder or the own shrinking filter works. Phones limit canvas memory; a photo they cannot hold ends as `too-large` or `encode-failed`.
+- **Colour.** Pixels go through a canvas, so the result is 8 bits per channel in sRGB; wide-gamut and HDR pictures lose that.
+- **Metadata** is carried, edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach is listed under [Editing metadata](#editing-metadata).
+- **Options are not checked for unknown names**; TypeScript catches a misspelt option, plain JavaScript does not.
+
 ## Requirements
 
-Browsers with `createImageBitmap`, module workers and `OffscreenCanvas` or `<canvas>`.
+Browsers with `createImageBitmap` (with `imageOrientation: 'from-image'`), module workers and `OffscreenCanvas` or `<canvas>`. For development: Node 22.18 or newer.
 
 ## License
 
