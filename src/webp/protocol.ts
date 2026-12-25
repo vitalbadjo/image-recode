@@ -8,8 +8,4 @@ export interface EncodeRequest {
   quality: number;
 }
 
-export type WorkerMessage =
-  /** Sent once when the worker script has loaded. */
-  | { type: 'ready' }
-  | { type: 'done'; buffer: ArrayBuffer }
-  | { type: 'error'; message: string };
+export type { WorkerMessage } from '../offthread.ts';
