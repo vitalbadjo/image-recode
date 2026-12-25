@@ -230,7 +230,77 @@ export class Tiff {
     return this.append(table);
   }
 
-  finish(): Uint8Array {
+  /** The block as it stands, without trimming. */
+  finishWhole(): Uint8Array {
     return this.bytes.slice(0, this.size);
   }
+
+  finish(): Uint8Array {
+    return trim(this.bytes.subarray(0, this.size));
+  }
+}
+
+/** Tags that point to another directory. */
+const POINTERS = [0x8769, 0x8825, 0xa005];
+/** Pairs of tags that give offsets and lengths of image data: strips and the thumbnail. */
+const DATA_PAIRS = [
+  [0x0111, 0x0117],
+  [0x0201, 0x0202],
+];
+
+/**
+ * Cut the blanked tail that removed values leave behind, so that a block
+ * shrinks again when fields are removed. Only zero bytes that nothing in the
+ * block refers to are cut; a block that cannot be walked is returned whole.
+ */
+function trim(bytes: Uint8Array): Uint8Array {
+  let tiff: Tiff;
+  try {
+    tiff = new Tiff(bytes);
+  } catch {
+    return bytes.slice();
+  }
+  const whole = tiff.finishWhole();
+  let used = 8;
+  const seen = new Set<number>();
+  const numbers = (entry: Entry | undefined): number[] | null => {
+    const value = entry && (entry.type === 3 || entry.type === 4) ? tiff.value(entry) : null;
+    if (!value) return null;
+    const step = entry?.type === 3 ? 2 : 4;
+    const view = new DataView(value.buffer, value.byteOffset, value.length);
+    const list: number[] = [];
+    for (let at = 0; at < value.length; at += step) {
+      list.push(step === 2 ? view.getUint16(at, tiff.little) : view.getUint32(at, tiff.little));
+    }
+    return list;
+  };
+  const walk = (offset: number): boolean => {
+    if (seen.has(offset)) return true;
+    if (seen.size > 64) return false;
+    seen.add(offset);
+    const directory = tiff.read(offset);
+    if (!directory) return false;
+    used = Math.max(used, offset + directory.size);
+    for (const entry of directory.entries) {
+      const length = (TYPE_SIZE[entry.type] ?? 0) * entry.count;
+      if (length <= 4) continue;
+      const start = new DataView(entry.field.buffer).getUint32(0, tiff.little);
+      if (start + length > whole.length) return false;
+      used = Math.max(used, start + length);
+    }
+    for (const [offsets, lengths] of DATA_PAIRS) {
+      const starts = numbers(directory.entries.find((e) => e.tag === offsets));
+      const sizes = numbers(directory.entries.find((e) => e.tag === lengths));
+      if (!starts && !sizes) continue;
+      if (!starts || !sizes || starts.length !== sizes.length) return false;
+      for (let i = 0; i < starts.length; i++) used = Math.max(used, starts[i] + sizes[i]);
+    }
+    for (const tag of POINTERS) {
+      const pointer = numbers(directory.entries.find((e) => e.tag === tag));
+      if (pointer && !(pointer.length === 1 && walk(pointer[0]))) return false;
+    }
+    return directory.next === 0 || walk(directory.next);
+  };
+  if (!walk(tiff.root) || used >= whole.length) return whole;
+  return whole.subarray(used).every((b) => b === 0) ? whole.slice(0, used) : whole;
 }
