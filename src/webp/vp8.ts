@@ -58,6 +58,8 @@ export interface Vp8Tuning {
   filterLevel?: number;
   /** Benchmarks only: code every macroblock with 16x16 prediction, as the first version did. */
   only16x16?: boolean;
+  /** Tests only: the size the first partition has to stay under; the format's limit by default. */
+  firstPartitionLimit?: number;
   /**
    * Receives the encoder's own reconstruction, before the loop filter. Tests
    * compare it with what a reference decoder produces from the same file.
@@ -1072,7 +1074,13 @@ export function encodeVp8(
     }
   }
   const first = head.finish();
-  if (first.length >= 1 << 19) throw new RangeError('image is too large for one VP8 frame');
+  if (first.length >= (tuning.firstPartitionLimit ?? 1 << 19)) {
+    // The frame header has 19 bits for the size of this partition, and it holds
+    // the prediction mode of every block. With 4x4 prediction a detailed
+    // picture of some tens of megapixels does not fit; one mode per macroblock does.
+    if (tuning.only16x16) throw new RangeError('image is too large for one VP8 frame');
+    return encodeVp8(rgba, width, height, quality, { ...tuning, only16x16: true });
+  }
 
   // Pass 2: the tokens themselves.
   const tokens = new BoolEncoder(Math.max(4096, (mbCount * 64) | 0));

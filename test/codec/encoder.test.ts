@@ -217,3 +217,23 @@ test('impossible sizes are rejected', () => {
   assert.throws(() => encodeWebp({ data: px, width: 16384, height: 1 }), RangeError);
   assert.throws(() => encodeWebp({ data: px, width: 2, height: 2 }), RangeError, 'buffer too short');
 });
+
+test('when the block modes do not fit the first partition, the frame is coded with one mode per macroblock', { skip }, () => {
+  // The format gives the first partition 19 bits of size. A detailed picture
+  // of some tens of megapixels overflows it with 4x4 prediction; here the
+  // limit is lowered so that a small picture does.
+  const image = makeImage('noise', 160, 120);
+  const normal = encodeWebp(image, { quality: 90 });
+  // Bytes 20..22 of a simple file are the frame tag; its upper 19 bits are the size of the first partition.
+  const partition = (file: Uint8Array): number => (file[20] | (file[21] << 8) | (file[22] << 16)) >> 5;
+  const limited = encodeWebp(image, { quality: 90, tuning: { firstPartitionLimit: partition(normal) } });
+  const coarse = encodeWebp(image, { quality: 90, tuning: { only16x16: true } });
+  assert.ok(partition(coarse) < partition(normal));
+  assert.notDeepEqual(limited, normal);
+  assert.deepEqual(limited, coarse);
+  const decoded = decodeWithLibwebp(limited);
+  assert.equal(decoded.width, 160);
+  assert.equal(decoded.height, 120);
+  // If even that does not fit, the encoder says so.
+  assert.throws(() => encodeWebp(image, { quality: 90, tuning: { firstPartitionLimit: 10 } }), RangeError);
+});

@@ -24,11 +24,29 @@ export function offThread(
   what: string,
 ): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
+    const aborted = (): ImageRecodeError =>
+      new ImageRecodeError('aborted', 'The conversion was aborted.', { cause: signal?.reason });
+    // The main thread cannot be interrupted, so an abort during this shows when it ends.
+    const fallback = (): void => {
+      Promise.resolve()
+        .then(here)
+        .then(
+          (bytes) => (signal?.aborted ? reject(aborted()) : resolve(bytes)),
+          (cause: unknown) =>
+            reject(
+              signal?.aborted
+                ? aborted()
+                : cause instanceof ImageRecodeError
+                  ? cause
+                  : new ImageRecodeError('encode-failed', `The ${what} failed.`, { cause }),
+            ),
+        );
+    };
     let worker: Worker;
     try {
       worker = start();
     } catch {
-      resolve(here());
+      fallback();
       return;
     }
 
@@ -41,7 +59,7 @@ export function offThread(
     };
     const onAbort = (): void => {
       stop();
-      reject(new ImageRecodeError('aborted', 'The conversion was aborted.', { cause: signal?.reason }));
+      reject(aborted());
     };
     signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -66,7 +84,7 @@ export function offThread(
       if (ready) {
         reject(new ImageRecodeError('encode-failed', `The ${what} worker crashed.`));
       } else {
-        here().then(resolve, (cause: unknown) => reject(new ImageRecodeError('encode-failed', `The ${what} failed.`, { cause })));
+        fallback();
       }
     };
   });

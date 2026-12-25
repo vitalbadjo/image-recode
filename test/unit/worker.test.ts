@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { ImageRecodeError } from '../../src/errors.ts';
+import { offThread } from '../../src/offthread.ts';
 import { detectFormat } from '../../src/signature.ts';
 import { encodeOffThread } from '../../src/webp/client.ts';
 import { encodeWebp } from '../../src/webp/encode.ts';
@@ -166,4 +167,46 @@ test('a crash or an error after the pixels were handed over is encode-failed', a
   FakeWorker.instances[1].send({ type: 'error', message: 'out of memory' });
   assert.equal(await codeOf(failed), 'encode-failed');
   await tick();
+});
+
+// --- The main-thread path of the shared helper.
+
+const noWorker = (): Worker => {
+  throw new Error('blocked by Content-Security-Policy');
+};
+const request = (): { buffer: ArrayBuffer } => ({ buffer: new ArrayBuffer(4) });
+
+test('an abort while the job runs on the main thread ends as aborted, not as a file', async () => {
+  const controller = new AbortController();
+  const slow = async (): Promise<Uint8Array> => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return Uint8Array.of(1, 2, 3);
+  };
+  setTimeout(() => controller.abort(), 5);
+  await assert.rejects(offThread(noWorker, request(), slow, controller.signal, 'job'), (error: unknown) => {
+    assert.ok(error instanceof ImageRecodeError);
+    assert.equal(error.code, 'aborted');
+    return true;
+  });
+  // Without an abort the same job gives its result.
+  assert.deepEqual(await offThread(noWorker, request(), slow, undefined, 'job'), Uint8Array.of(1, 2, 3));
+});
+
+test('a failure on the main thread is the library error whichever way the worker was lost', async () => {
+  const broken = (): Promise<Uint8Array> => {
+    throw new TypeError('boom');
+  };
+  await assert.rejects(offThread(noWorker, request(), broken, undefined, 'job'), (error: unknown) => {
+    assert.ok(error instanceof ImageRecodeError, String(error));
+    assert.equal(error.code, 'encode-failed');
+    assert.ok(error.cause instanceof TypeError);
+    return true;
+  });
+  // An error of the library's own keeps its code.
+  const own = (): Promise<Uint8Array> => Promise.reject(new ImageRecodeError('too-large', 'too large'));
+  await assert.rejects(offThread(noWorker, request(), own, undefined, 'job'), (error: unknown) => {
+    assert.ok(error instanceof ImageRecodeError);
+    assert.equal(error.code, 'too-large');
+    return true;
+  });
 });

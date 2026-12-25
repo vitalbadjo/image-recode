@@ -26,11 +26,15 @@ export async function skipsPixels(newCanvas: NewCanvas): Promise<boolean> {
     'convertToBlob' in stripes ? await stripes.convertToBlob() : await new Promise<Blob | null>((resolve) => stripes.toBlob(resolve));
   if (!file) return false;
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const context = newCanvas(TO, TO).getContext('2d') as Surface['context'];
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(bitmap, 0, 0, TO, TO);
-  // Closed before the pixels are read, as `drawToCanvas` does: in Safari the result depends on it.
-  bitmap.close();
+  let context: Surface['context'];
+  try {
+    context = newCanvas(TO, TO).getContext('2d') as Surface['context'];
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, TO, TO);
+  } finally {
+    // Closed before the pixels are read, as `drawToCanvas` does: in Safari the result depends on it.
+    bitmap.close();
+  }
   // The middle row, without the edge pixels.
   const row = context.getImageData(2, TO >> 1, TO - 4, 1).data;
   let low = 255;
