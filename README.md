@@ -65,7 +65,7 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 
 - `convertImage(file, options)` for WebP, JPEG and PNG, with resizing to a width, a box or an exact size (`inside`, `cover`, `contain`).
 - `convertImages(files, options)` for several files, one at a time.
-- `useConvertImage()` for React, from `image-recode/react`.
+- `useConvertImage()` and `useConvertImages()` for React, from `image-recode/react`.
 - Shrinking with the library's own filter in browsers whose canvas skips pixels, found out by a check of the browser, not by its name.
 - A lossy WebP (VP8) encoder written in TypeScript from [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386) and [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649). No WebAssembly, no runtime dependencies.
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
@@ -75,7 +75,7 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 - The encoder and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
 - Errors carry a stable `code`. You never get a file in a different format.
 
-Not yet: AVIF and HEIC output, a React hook for several files, metadata from HEIC inputs.
+Not yet: AVIF and HEIC output, metadata from HEIC inputs.
 
 ## Options
 
@@ -139,7 +139,7 @@ try {
 
 ## React
 
-`image-recode/react` has a hook for one image at a time. React is an optional peer dependency: the main entry does not need it.
+`image-recode/react` has a hook for one image at a time and a hook for several files. React is an optional peer dependency: the main entry does not need it.
 
 ```jsx
 import { useConvertImage } from 'image-recode/react';
@@ -174,6 +174,53 @@ function Upload() {
 - Leaving the component (unmount) cancels the running conversion.
 - A `signal` of your own in the options still works and counts as a cancel, not as an error.
 - In Next's App Router use it in a client component (`'use client'`).
+
+### Several files
+
+`useConvertImages` runs `convertImages` and keeps the progress: one file at a time, in the order given.
+
+```jsx
+import { useConvertImages } from 'image-recode/react';
+
+function UploadMany() {
+  const { convert, cancel, status, items, done, total } = useConvertImages();
+  return (
+    <>
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={(event) => convert(event.target.files, { to: 'webp', resize: { width: 1600 } })}
+      />
+      {status === 'converting' && (
+        <p>
+          {done} of {total} <button onClick={cancel}>Cancel</button>
+        </p>
+      )}
+      <ul>
+        {items.map((item, index) => (
+          <li key={index}>
+            {item.source.name}: {item.file ? `${item.file.size} bytes` : `failed (${item.error.code})`}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+```
+
+| Returned | |
+| --- | --- |
+| `convert(files, options)` | Starts a batch: an array or a `FileList`, and the options of `convertImages`. A batch that is still running is cancelled first, and the list starts empty again. Resolves with the items when every file was tried, or with `undefined` if the batch could not run, was cancelled or was replaced; it never rejects |
+| `cancel()` | Stops the running batch. The files already converted stay in `items`; `status` goes back to `'idle'` |
+| `status` | `'idle'`, `'converting'`, `'done'` or `'error'` |
+| `items` | One entry per file tried so far, in the order given: `{ source, file, error, warnings, … }`, the same as `convertImages` yields. It is a new array each time a file is finished |
+| `done`, `total` | How many files were tried so far, and how many the batch has |
+| `error` | Only when the batch itself could not run (`status` is `'error'`): wrong options or a wrong list |
+
+- **A file that fails does not stop the others.** Its item has `error` and no `file`, and the batch still ends as `'done'`; look at the items to see whether all of them worked.
+- `'done'` after a cancel never happens: a cancelled batch is `'idle'` with `done` below `total`. The file that was being converted at that moment is dropped.
+- Nothing runs until `convert` is called, `convert` and `cancel` are the same functions on every render, unmount cancels the batch, and your own `signal` counts as a cancel: the same as in `useConvertImage`.
 
 ## Metadata
 
@@ -279,7 +326,7 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | WebP encoder and worker | Only when the browser cannot write WebP | 12.69 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.47 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.78 KB |
-| React hook | Only if you import `image-recode/react` | 0.70 KB |
+| React hooks | Only if you import `image-recode/react` | 0.99 KB |
 | Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.68 KB |
 | Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.28 KB |
 | Removing metadata | Only for `stripMetadata` | 4.68 KB |
@@ -345,7 +392,7 @@ The package ships compiled JavaScript (ES modules) with type declarations next t
 
 ## Bundlers and Content-Security-Policy
 
-The worker is loaded with `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next (Turbopack) all recognise this and emit the worker as a separate file; `test/consumers` builds an app with each and runs it in a browser. The Next app also uses the React hook.
+The worker is loaded with `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next (Turbopack) all recognise this and emit the worker as a separate file; `test/consumers` builds an app with each and runs it in a browser. The Next app also uses both React hooks.
 
 The worker file comes from your own origin, so `worker-src 'self'` is enough. A worker built from a `blob:` URL would need `worker-src blob:`, which strict policies do not allow. If the worker cannot start at all, the encoder runs on the main thread instead.
 
@@ -361,7 +408,7 @@ npm run manual    # local page for checking a real browser
 npm run manual:lan # the same page, also reachable from a phone on the same Wi-Fi
 ```
 
-- **Unit tests** include the own shrinking filter (flat colour, stripes, soft transparent edges, closeness to an area average), its page side and the check of the browser with a canvas made of plain objects, and the state behind the React hook in every order of finishing, failing, cancelling and replacing.
+- **Unit tests** include the own shrinking filter (flat colour, stripes, soft transparent edges, closeness to an area average), its page side and the check of the browser with a canvas made of plain objects, and the state behind both React hooks in every order of finishing, failing, cancelling and replacing.
 - **Codec tests** need the libwebp tools (`cwebp`, `dwebp`) on `PATH`. Every encoded file is opened by `dwebp`. Decoded colour must equal the encoder's own reconstruction exactly, and decoded alpha must equal the input exactly. Covered: 1×1, odd sizes, noise, flat colour, soft and hard transparency, 12.6 megapixels, the 16383 px limit, and every one of the ten 4×4 prediction modes.
 - **Metadata tests** need Python with Pillow, and `webpmux`. Pillow and `webpmux` write some of the inputs and read every result, so nothing is checked only by this library's own reader. Covered: 96 combinations of input container, byte order, output and mode; rotation; GPS in EXIF and in XMP; ten thousand damaged EXIF blocks; oversized blocks.
 - **Editing tests** use the same tools. For 17 inputs (three containers, with and without EXIF and XMP, both byte orders, lossy, lossless and transparent WebP) every byte outside the metadata blocks must be the same before and after, and Pillow must decode the same pixels and the same ICC profile. Pillow reads the written fields; `webpmux` and `webpinfo` read the WebP results. Also covered: Cyrillic text, removing each field, old values wiped from the file, IPTC, EXIF and XMP that disagree, a field in two XMP notations, twenty edits in a row, damaged and oversized blocks, ten thousand damaged EXIF blocks.
