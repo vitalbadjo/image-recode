@@ -67,3 +67,33 @@ test('fitWidth only ever shrinks and keeps the aspect ratio', () => {
   assert.deepEqual(fitWidth(1001, 333, 100), { width: 100, height: 33 });
   assert.deepEqual(fitWidth(10000, 3, 10), { width: 10, height: 1 });
 });
+
+test('callers without type checking get invalid-options, not a TypeError or a decode error', async () => {
+  // Keys every object inherits are not formats.
+  assert.equal(await codeOf({ to: 'toString' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'constructor' }), 'invalid-options');
+  assert.equal(await codeOf('webp'), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', quality: '80' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', quality: null }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', signal: {} }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'webp', signal: null }), 'invalid-options');
+
+  const { readMetadata, editMetadata, stripMetadata } = await import('../../src/index.ts');
+  const sources: unknown[] = ['photo.jpg', null, undefined, new ArrayBuffer(8), new Uint8Array(8), { src: 'photo.jpg' }];
+  for (const source of sources) {
+    const calls = [
+      () => convertImage(source as Blob, { to: 'webp' }),
+      () => readMetadata(source as Blob),
+      () => editMetadata(source as Blob, { author: 'x' }),
+      () => stripMetadata(source as Blob),
+    ];
+    for (const call of calls) {
+      await assert.rejects(call, (error: unknown) => {
+        assert.ok(error instanceof ImageRecodeError, `expected ImageRecodeError, got ${String(error)}`);
+        assert.equal(error.code, 'invalid-options');
+        assert.match(error.message, /File or a Blob/);
+        return true;
+      });
+    }
+  }
+});

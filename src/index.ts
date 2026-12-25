@@ -65,12 +65,24 @@ function outputName(source: Blob, format: ImageFormat): string {
   return `${base}.${EXTENSION[format]}`;
 }
 
+/** Callers without type checking pass paths, URLs, buffers and image elements here. */
+function checkSource(source: unknown): asserts source is Blob {
+  // By shape, not `instanceof`: a File from another frame is a Blob of that frame.
+  const blob = source as Partial<Blob> | null | undefined;
+  if (!blob || typeof blob.arrayBuffer !== 'function' || typeof blob.slice !== 'function' || typeof blob.size !== 'number') {
+    throw new ImageRecodeError(
+      'invalid-options',
+      'The image must be a File or a Blob, for example from an <input type="file"> or from `await (await fetch(url)).blob()`.',
+    );
+  }
+}
+
 function checkOptions(options: ConvertOptions): void {
-  if (!options || !(options.to in MIME)) {
+  if (!options || typeof options !== 'object' || !Object.hasOwn(MIME, options.to)) {
     throw new ImageRecodeError('invalid-options', "`to` must be 'webp', 'jpeg' or 'png'.");
   }
-  const quality = 'quality' in options ? options.quality : undefined;
-  if (quality !== undefined && !(quality >= 0 && quality <= 100)) {
+  const quality: unknown = 'quality' in options ? options.quality : undefined;
+  if (quality !== undefined && !(typeof quality === 'number' && quality >= 0 && quality <= 100)) {
     throw new ImageRecodeError('invalid-options', '`quality` must be a number from 0 to 100.');
   }
   const background = 'background' in options ? options.background : undefined;
@@ -97,6 +109,10 @@ function checkOptions(options: ConvertOptions): void {
   if (metadata !== undefined && metadata !== 'strip' && metadata !== 'keep' && metadata !== 'keep-with-gps') {
     throw new ImageRecodeError('invalid-options', "`metadata` must be 'strip', 'keep' or 'keep-with-gps'.");
   }
+  const signal = options.signal as Partial<AbortSignal> | null | undefined;
+  if (signal !== undefined && (!signal || typeof signal.addEventListener !== 'function' || typeof signal.aborted !== 'boolean')) {
+    throw new ImageRecodeError('invalid-options', '`signal` must be an AbortSignal, as in `new AbortController().signal`.');
+  }
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -115,6 +131,7 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
  * `ImageRecodeError`.
  */
 export async function convertImage(source: Blob, options: ConvertOptions): Promise<ConvertResult> {
+  checkSource(source);
   checkOptions(options);
   const { to, signal } = options;
   const quality = 'quality' in options && options.quality !== undefined ? options.quality : 80;
@@ -202,6 +219,7 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
  * EXIF wins where EXIF and XMP disagree. Works on JPEG, PNG and WebP.
  */
 export async function readMetadata(source: Blob): Promise<MetadataValues> {
+  checkSource(source);
   const [{ readFields }, buffer] = await Promise.all([import('./metadata/edit.ts'), source.arrayBuffer()]);
   return readFields(new Uint8Array(buffer));
 }
@@ -212,6 +230,7 @@ export async function readMetadata(source: Blob): Promise<MetadataValues> {
  * removes it, a missing key leaves it alone. Works on JPEG, PNG and WebP.
  */
 export async function editMetadata(source: Blob, edit: MetadataEdit): Promise<{ file: File }> {
+  checkSource(source);
   const [{ editFields }, buffer] = await Promise.all([import('./metadata/edit.ts'), source.arrayBuffer()]);
   const bytes = editFields(new Uint8Array(buffer), edit);
   const format = detectFormat(bytes);
@@ -226,6 +245,7 @@ export async function editMetadata(source: Blob, edit: MetadataEdit): Promise<{ 
  * is stored turned, its orientation. Works on JPEG, PNG and WebP.
  */
 export async function stripMetadata(source: Blob): Promise<{ file: File }> {
+  checkSource(source);
   const [{ stripAll }, buffer] = await Promise.all([import('./metadata/strip.ts'), source.arrayBuffer()]);
   const bytes = stripAll(new Uint8Array(buffer));
   const format = detectFormat(bytes);
