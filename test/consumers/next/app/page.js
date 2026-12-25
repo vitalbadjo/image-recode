@@ -1,7 +1,7 @@
 'use client';
 
 import { convertImage } from 'image-recode';
-import { useConvertImage } from 'image-recode/react';
+import { useConvertImage, useConvertImages } from 'image-recode/react';
 import { useEffect, useRef, useState } from 'react';
 import { runCheck } from '../../shared/check.js';
 
@@ -19,12 +19,26 @@ async function sample() {
 
 export default function Page() {
   const { convert, cancel, status, result, error } = useConvertImage();
+  const batch = useConvertImages();
+  const progress = useRef([]);
+  const step = `${batch.status} ${batch.done}/${batch.total}`;
+  if (progress.current.at(-1) !== step) progress.current.push(step);
   const [, setTick] = useState(0);
+  // Cancels the second batch as soon as its first file is on the screen.
+  const cancelAfterFirst = useRef(false);
+  useEffect(() => {
+    if (cancelAfterFirst.current && batch.status === 'converting' && batch.done === 1) {
+      cancelAfterFirst.current = false;
+      batch.cancel();
+    }
+  });
   const first = useRef({ convert, cancel });
   const statuses = useRef([]);
   if (statuses.current.at(-1) !== status) statuses.current.push(status);
   const same = useRef(true);
   same.current &&= first.current.convert === convert && first.current.cancel === cancel;
+  const firstBatch = useRef(batch);
+  same.current &&= firstBatch.current.convert === batch.convert && firstBatch.current.cancel === batch.cancel;
   // Written inline, so a new object on every render. It must not start anything by itself.
   const options = { to: 'webp', resize: { width: 200 } };
 
@@ -53,6 +67,21 @@ export default function Page() {
         sameFunctions: same.current,
         statuses: statuses.current.join(','),
       });
+
+      // Several files: a broken one in the middle, then a batch cancelled after its first file.
+      const broken = new File(['not an image'], 'broken.jpg');
+      const all = await batch.convert([file, broken, file], options);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      cancelAfterFirst.current = true;
+      const pending = batch.convert([file, file, file], { to: 'png', resize: { width: 100 } });
+      const cancelled3 = await pending;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      document.body.dataset.batch = JSON.stringify({
+        all: all.map((item) => (item.file ? `${item.file.name} ${item.encoder}` : item.error.code)),
+        cancelled: cancelled3 === undefined,
+        progress: progress.current.join(', '),
+        sameFunctions: same.current,
+      });
     })();
   }, []);
   // The shared check writes into #out itself, so React must not own its text.
@@ -61,6 +90,9 @@ export default function Page() {
       <pre id="out">running…</pre>
       <p id="hook">
         hook: {status} {result ? result.file.name : ''} {error ? error.code : ''}
+      </p>
+      <p id="batch">
+        batch: {batch.status} {batch.done}/{batch.total}, kept {batch.items.filter((item) => item.file).length} files
       </p>
     </>
   );

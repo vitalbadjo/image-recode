@@ -24,6 +24,10 @@ one conversion, replaces another, finishes a third and fails on a broken file.
 Expected in `document.body.dataset.hook`:
 `"outcomes":["nothing","nothing","hook.webp image/webp own"]`, `"sameFunctions":true`,
 `"statuses":"idle,converting,done,converting,error"`.
+Then `useConvertImages`: three files with a broken one in the middle, and a batch
+cancelled after its first file. Expected in `document.body.dataset.batch`:
+`"all":["hook.webp own","decode-failed","hook.webp own"]`, `"cancelled":true`, and a
+`progress` that ends with `converting 1/3, idle 1/3`.
 
 `CSP=1 node scripts/serve.mjs` serves the same files with
 `script-src 'self'; worker-src 'self'`, to check a strict Content-Security-Policy.
