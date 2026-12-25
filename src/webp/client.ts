@@ -32,7 +32,9 @@ export function encodeOffThread(
     }
 
     let ready = false;
+    let stopped = false;
     const stop = (): void => {
+      stopped = true;
       worker.terminate();
       signal?.removeEventListener('abort', onAbort);
     };
@@ -44,6 +46,7 @@ export function encodeOffThread(
 
     worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const message = event.data;
+      if (stopped) return; // a message that was already on its way
       if (message.type === 'ready') {
         // Only now give the pixels away: until the worker has loaded we may
         // still need them for the main-thread fallback.
@@ -58,6 +61,7 @@ export function encodeOffThread(
     };
     worker.onerror = (event) => {
       event.preventDefault?.();
+      if (stopped) return;
       stop();
       if (ready) {
         reject(new ImageRecodeError('encode-failed', 'The WebP encoder worker crashed.'));
