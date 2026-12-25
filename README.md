@@ -8,7 +8,7 @@ import { convertImage } from 'image-recode';
 const { file, encoder, warnings } = await convertImage(photo, {
   to: 'webp', // 'webp' | 'jpeg' | 'png'
   quality: 80, // 0..100; not accepted for 'png'
-  maxWidth: 1600, // never upscales
+  resize: { width: 1600 }, // keeps the proportions, never enlarges; see Resizing
   metadata: 'keep', // 'strip' (default) | 'keep' | 'keep-with-gps'
   signal, // optional AbortSignal
 });
@@ -16,6 +16,17 @@ const { file, encoder, warnings } = await convertImage(photo, {
 file.type; // 'image/webp' in every browser
 encoder; // 'native' | 'own'
 warnings; // metadata that had to be left out; usually []
+```
+
+Several files with the same options, one at a time:
+
+```js
+import { convertImages } from 'image-recode';
+
+for await (const { source, file, error } of convertImages(input.files, { to: 'webp', resize: { width: 1600 } })) {
+  if (error) console.warn(source.name, error.code);
+  else upload(file);
+}
 ```
 
 Read and change single metadata fields without re-encoding:
@@ -52,7 +63,8 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 
 ## What works today
 
-- `convertImage(file, options)` for WebP, JPEG and PNG.
+- `convertImage(file, options)` for WebP, JPEG and PNG, with resizing to a width, a box or an exact size (`inside`, `cover`, `contain`).
+- `convertImages(files, options)` for several files, one at a time.
 - A lossy WebP (VP8) encoder written in TypeScript from [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386) and [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649). No WebAssembly, no runtime dependencies.
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
 - EXIF and XMP carried from JPEG, PNG and WebP inputs to any of the three outputs, with or without the place the photo was taken.
@@ -69,11 +81,59 @@ Not yet: AVIF and HEIC output, a React hook, metadata from HEIC inputs.
 | --- | --- | --- |
 | `to` | all | `'webp'`, `'jpeg'` or `'png'` |
 | `quality` | webp, jpeg | 0..100, default 80 |
-| `maxWidth` | all | Downscale to this width, keeping the aspect ratio. Never upscales |
-| `background` | jpeg | CSS colour painted under transparent areas. Default `'#ffffff'` |
+| `resize` | all | `{ width, height, fit, upscale }`. See [Resizing](#resizing) |
+| `background` | jpeg, and `fit: 'contain'` in any format | CSS colour. In JPEG it is painted under transparent areas and in the margins, default `'#ffffff'`. In WebP and PNG it fills only the margins of `'contain'` |
 | `metadata` | all | `'strip'` (default), `'keep'` or `'keep-with-gps'` |
 | `editMetadata` | all | Fields to set or remove in the result, as in `editMetadata()` but without `orientation`. See below |
 | `signal` | all | Aborts the conversion, also while the worker is encoding |
+
+## Resizing
+
+```js
+await convertImage(photo, { to: 'webp', resize: { width: 1600 } }); // at most 1600 wide
+await convertImage(photo, { to: 'webp', resize: { width: 1200, height: 1200 } }); // fits into 1200x1200
+await convertImage(photo, { to: 'jpeg', resize: { width: 400, height: 400, fit: 'cover' } }); // exactly 400x400, cropped
+await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'contain' } }); // exactly 512x512, transparent margins
+await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'contain' }, background: '#fff' });
+```
+
+| `fit` | Result size | What happens to the picture |
+| --- | --- | --- |
+| `'inside'` (default) | Fits within `width` and `height`; one side may be shorter. One of the two is enough | Nothing is cut, the proportions stay |
+| `'cover'` | Exactly `width` by `height` | Scaled until it covers the size, the overhang is cut evenly from both sides |
+| `'contain'` | Exactly `width` by `height` | The whole picture in the middle; the margins are `background`, or transparent in WebP and PNG, or white in JPEG |
+
+- **Never enlarges** unless `upscale: true`. A picture that is already small enough comes back at its own size with `'inside'`, and sits at its own size in the middle with `'contain'`.
+- **`'cover'` on a picture that is too small** crops it to the proportions asked for without enlarging, so the result is smaller than asked, and `warnings` contains `'resize-limited'`. With `upscale: true` it is enlarged to the exact size.
+- **`'cover'` and `'contain'` need both sides**, `'inside'` at least one. Sizes are whole pixels above zero. Anything else is `invalid-options`.
+- **Sizes are counted after the picture is turned** as its EXIF orientation says: a phone photo stored sideways is resized by the size you see. With `metadata: 'keep'` the size tags in EXIF get the new size.
+- **`background` with `'contain'` fills only the margins** in WebP and PNG; transparent parts of the picture itself stay transparent. JPEG has no transparency, so there the colour is under the whole picture, as without resizing.
+- `maxWidth` from earlier versions is gone: `resize: { width }` does the same.
+
+The browser does the scaling. How well it shrinks depends on the browser: see [Measurements](#measurements).
+
+## Several files
+
+`convertImages(files, options)` takes an array or a `FileList` and the options of `convertImage`. It returns an async iterable that converts one file at a time, in the order given, so memory holds one decoded picture at a time.
+
+```js
+const controller = new AbortController();
+try {
+  for await (const item of convertImages(input.files, { to: 'webp', signal: controller.signal })) {
+    item.source; // the input file, always
+    item.file; // the result, or undefined
+    item.error; // an ImageRecodeError, or undefined
+    item.warnings; // as from convertImage
+    item.encoder;
+  }
+} catch (error) {
+  error.code; // 'invalid-options' or 'aborted'
+}
+```
+
+- **A file that fails does not stop the others.** Its item has `error` and no `file`: a broken image, something that is not a file, a picture too large for the format.
+- **Wrong options stop everything at once.** `convertImages` throws when it is called, before any file is read. Options that can only be checked while converting, such as a `background` that is not a CSS colour, end the loop with the same error on the first file.
+- **To stop early**, leave the loop with `break` or `return`: files not yet reached are never read. Or abort the `signal`: the loop then throws with code `aborted`, also in the middle of a file.
 
 ## Metadata
 
@@ -101,6 +161,8 @@ Metadata never costs you the image. If a block cannot be carried over, the conve
 | `exif-too-large`, `xmp-too-large` | The block does not fit into a JPEG segment (64 KB). JPEG output only |
 | `metadata-source-unsupported` | The input is not JPEG, PNG or WebP |
 | `metadata-failed` | The result could not take metadata; it has none |
+
+One warning is about the size, not about metadata: `resize-limited` (see [Resizing](#resizing)).
 
 ## Editing metadata
 
@@ -154,7 +216,7 @@ Not handled: XMP stored compressed in a PNG (the edit is refused, see below), th
 
 | Code | Meaning |
 | --- | --- |
-| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, quality that is not a number from 0 to 100, bad `maxWidth`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
+| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, quality that is not a number from 0 to 100, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
 | `aborted` | The `signal` was aborted |
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
@@ -173,8 +235,8 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 2.54 KB |
-| WebP encoder and worker | Only when the browser cannot write WebP | 12.24 KB |
+| Core | Always | 3.00 KB |
+| WebP encoder and worker | Only when the browser cannot write WebP | 12.50 KB |
 | Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.68 KB |
 | Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.28 KB |
 | Removing metadata | Only for `stripMetadata` | 4.68 KB |
@@ -194,6 +256,17 @@ Before 4×4 prediction the first row read +5.8% (worst +15.9%) at equal PSNR and
 On transparent images the colour part is as close to libwebp as on opaque ones. The difference is the alpha channel: both encoders store it without loss, but this one uses a much simpler lossless coder, so a large soft mask (a blurred vignette) takes about twice the bytes; hard-edged masks and plain fades cost about the same as in libwebp.
 
 **Speed:** about 14 megapixels per second in Node on the opaque set at quality 75, 13 on the transparent one (17 and 15 before 4×4 prediction). In a browser every conversion starts a new worker, which adds its start-up and a cold JIT; the manual page measures that on the device in front of you.
+
+**Quality of shrinking.** The library asks the browser to scale, with `imageSmoothingQuality: 'high'`. Measured on a detailed 2400×1800 test picture as closeness (PSNR) to a careful reduction, the better of an exact area average and Lanczos-3:
+
+| Browser | ÷2 | ÷3.3 | ÷8 | |
+| --- | --- | --- | --- | --- |
+| Chrome 158, macOS | 54.7 dB | 34.8 dB | 46.8 dB | Good |
+| Safari 27.2, macOS | 53.0 dB | 35.3 dB | 48.3 dB | Good, through `OffscreenCanvas` |
+| Safari 27.2, plain `<canvas>` | 58.4 dB | 25.6 dB | 21.0 dB | Skips pixels above ÷2. The library uses this only in browsers without `OffscreenCanvas` (older Safari) |
+| Firefox 101, plain canvas | 54.7 dB | 25.6 dB | 21.2 dB | Skips pixels above ÷2; this old Firefox has no `imageSmoothingQuality` |
+
+Around 21 to 26 dB thin lines and fine textures shimmer and show moiré; above 30 dB the result is clean. Not measured: a current Firefox (only version 101 was at hand, and it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Safari on iPhone, Chrome on Android. The manual page has this measurement as the check "Quality of shrinking in this browser".
 
 ## How the encoder works
 
