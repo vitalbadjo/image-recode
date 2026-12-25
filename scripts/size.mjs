@@ -2,6 +2,7 @@
 //   core     everything `import { convertImage } from 'image-recode'` pulls in
 //   encoder  the WebP encoder and its worker, fetched only when the browser
 //            cannot write WebP itself
+//   metadata the EXIF/XMP code, fetched only for metadata: 'keep' modes
 // Run `npm run size` (it builds first). Exits with 1 when a budget is exceeded.
 
 import { build } from 'esbuild';
@@ -37,18 +38,20 @@ const visit = (name) => {
 };
 visit('out/index.js');
 
-let coreBytes = 0;
-let encoderBytes = 0;
-for (const name of Object.keys(outputs)) {
+const total = { core: 0, encoder: 0, metadata: 0 };
+for (const [name, output] of Object.entries(outputs)) {
   const bytes = sizeOf(name.replace(/^out\//, ''));
-  const part = core.has(name) ? 'core   ' : 'encoder';
-  if (core.has(name)) coreBytes += bytes;
-  else encoderBytes += bytes;
-  console.log(`${part} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
+  const inputs = Object.keys(output.inputs);
+  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : 'encoder';
+  total[part] += bytes;
+  console.log(`${part.padEnd(8)} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
 }
 const kb = (n) => (n / 1024).toFixed(2) + ' KB';
-console.log(`\ncore    ${kb(coreBytes)} (budget ${kb(BUDGET.core)})`);
-console.log(`encoder ${kb(encoderBytes)} (budget ${kb(BUDGET.encoder)})`);
+console.log(`\ncore     ${kb(total.core)} (budget ${kb(BUDGET.core)})`);
+console.log(`encoder  ${kb(total.encoder)} (budget ${kb(BUDGET.encoder)})`);
+console.log(`metadata ${kb(total.metadata)}`);
+const coreBytes = total.core;
+const encoderBytes = total.encoder;
 if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder) {
   console.error('size budget exceeded');
   process.exit(1);
