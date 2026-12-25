@@ -2,16 +2,16 @@ import { ImageRecodeError } from './errors.ts';
 import { drawToCanvas, encodeNative } from './native.ts';
 import { EXTENSION, MIME, SIGNATURE_BYTES, detectFormat, type ImageFormat } from './signature.ts';
 
+import type { ConvertWarning, MetadataMode } from './types.ts';
+
 export { ImageRecodeError, type ImageRecodeErrorCode } from './errors.ts';
 export type { ImageFormat } from './signature.ts';
-
-/** What to do with EXIF and XMP. Only 'strip' is implemented so far. */
-export type MetadataMode = 'strip' | 'keep' | 'keep-with-gps';
+export type { ConvertWarning, MetadataMode } from './types.ts';
 
 interface CommonOptions {
   /** Downscale to this width, keeping the aspect ratio. Never upscales. */
   maxWidth?: number;
-  /** Default 'strip'. */
+  /** What to do with EXIF and XMP of the input. Default 'strip'. */
   metadata?: MetadataMode;
   /** Abort the conversion; it then rejects with code 'aborted'. */
   signal?: AbortSignal;
@@ -39,6 +39,8 @@ export interface ConvertResult {
   file: File;
   /** 'native': the browser encoded it. 'own': this library's encoder did. */
   encoder: 'native' | 'own';
+  /** Metadata that was asked for but had to be left out. Usually empty. */
+  warnings: ConvertWarning[];
 }
 
 /** Largest side the WebP format can store. */
@@ -71,15 +73,9 @@ function checkOptions(options: ConvertOptions): void {
   if (maxWidth !== undefined && !(Number.isInteger(maxWidth) && maxWidth > 0)) {
     throw new ImageRecodeError('invalid-options', '`maxWidth` must be a positive integer.');
   }
-  const metadata = options.metadata ?? 'strip';
-  if (metadata !== 'strip') {
-    if (metadata !== 'keep' && metadata !== 'keep-with-gps') {
-      throw new ImageRecodeError('invalid-options', "`metadata` must be 'strip', 'keep' or 'keep-with-gps'.");
-    }
-    throw new ImageRecodeError(
-      'metadata-unsupported',
-      `metadata: '${metadata}' is not implemented yet; only 'strip' works in this version.`,
-    );
+  const { metadata } = options;
+  if (metadata !== undefined && metadata !== 'strip' && metadata !== 'keep' && metadata !== 'keep-with-gps') {
+    throw new ImageRecodeError('invalid-options', "`metadata` must be 'strip', 'keep' or 'keep-with-gps'.");
   }
 }
 
@@ -108,14 +104,41 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const surface = await drawToCanvas(source, options.maxWidth, background);
   throwIfAborted(signal);
 
+  const { width, height } = surface;
   const name = outputName(source, to);
+  /** Wrap the encoded image in a File, with the input's metadata if asked for. */
+  const finish = async (encoded: Blob, encoder: ConvertResult['encoder']): Promise<ConvertResult> => {
+    let body: Blob | Uint8Array<ArrayBuffer> = encoded;
+    let warnings: ConvertWarning[] = [];
+    const mode = options.metadata ?? 'strip';
+    if (mode !== 'strip') {
+      try {
+        const [{ transferMetadata }, input, output] = await Promise.all([
+          import('./metadata/index.ts'),
+          source.arrayBuffer(),
+          encoded.arrayBuffer(),
+        ]);
+        const result = transferMetadata(new Uint8Array(input), new Uint8Array(output), {
+          gps: mode === 'keep-with-gps',
+          width,
+          height,
+        });
+        body = result.bytes as Uint8Array<ArrayBuffer>;
+        warnings = result.warnings;
+      } catch {
+        // Metadata never costs the user the image itself.
+        warnings = ['metadata-failed'];
+      }
+      throwIfAborted(signal);
+    }
+    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings };
+  };
+
   const blob = await encodeNative(surface, MIME[to], to === 'png' ? undefined : quality / 100);
   throwIfAborted(signal);
   if (blob) {
     const head = new Uint8Array(await blob.slice(0, SIGNATURE_BYTES).arrayBuffer());
-    if (detectFormat(head) === to) {
-      return { file: new File([blob], name, { type: MIME[to] }), encoder: 'native' };
-    }
+    if (detectFormat(head) === to) return finish(blob, 'native');
   }
 
   if (to !== 'webp') {
@@ -123,7 +146,6 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   }
 
   // The browser cannot write WebP: use our own encoder.
-  const { width, height } = surface;
   if (width > WEBP_MAX_SIDE || height > WEBP_MAX_SIDE) {
     throw new ImageRecodeError(
       'too-large',
@@ -145,5 +167,5 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   if (detectFormat(bytes) !== 'webp') {
     throw new ImageRecodeError('encode-failed', 'The WebP encoder produced an invalid file.');
   }
-  return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: MIME.webp }), encoder: 'own' };
+  return finish(new Blob([bytes as Uint8Array<ArrayBuffer>]), 'own');
 }
