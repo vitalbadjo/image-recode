@@ -87,7 +87,7 @@ const utf8 = (text: string): Uint8Array => new TextEncoder().encode(`${text}\0`)
  */
 export function editExif(source: Uint8Array | undefined, edit: MetadataEdit): Uint8Array | null {
   const tiff = new Tiff(source);
-  const root: Directory | null = source ? tiff.read(tiff.root) : { offset: 0, entries: [], next: 0 };
+  const root: Directory | null = source ? tiff.read(tiff.root) : { offset: 0, size: 0, entries: [], next: 0 };
   if (!root) throw new ImageRecodeError('metadata-invalid', 'The EXIF block of this file is damaged: no main directory.');
 
   for (const [key, tag] of TEXT_TAGS) {
@@ -105,7 +105,7 @@ export function editExif(source: Uint8Array | undefined, edit: MetadataEdit): Ui
   const replace = (tag: number, old: Directory | undefined, entries: Entry[], blankValues: boolean): void => {
     if (old) tiff.discard(old, blankValues);
     tiff.remove(root.entries, tag);
-    if (entries.length) tiff.set(root.entries, tag, LONG, tiff.number(tiff.write(entries, old?.next ?? 0), 4));
+    if (entries.length) tiff.set(root.entries, tag, LONG, tiff.number(tiff.write(entries, old?.next ?? 0, old), 4));
   };
 
   if (edit.takenAt !== undefined || edit.location !== undefined) {
@@ -128,7 +128,14 @@ export function editExif(source: Uint8Array | undefined, edit: MetadataEdit): Ui
 
   if (edit.location !== undefined) {
     const old = tiff.child(root.entries, TAG_GPS_IFD);
-    const entries: Entry[] = [];
+    // Start from the old entries so that new values can take their place;
+    // whatever is not written again below is removed and blanked.
+    const entries: Entry[] = old ? [...old.entries] : [];
+    const written = new Set<number>();
+    const put = (tag: number, type: number, data: Uint8Array): void => {
+      written.add(tag);
+      tiff.set(entries, tag, type, data);
+    };
     const place = edit.location;
     if (place) {
       const rationals = (values: [number, number][]): Uint8Array => {
@@ -146,22 +153,23 @@ export function editExif(source: Uint8Array | undefined, edit: MetadataEdit): Ui
         units = (units - seconds) / 600000;
         return rationals([[Math.floor(units / 60), 1], [units % 60, 1], [seconds, 10000]]);
       };
-      tiff.set(entries, 0x0000, BYTE, Uint8Array.of(2, 3, 0, 0));
-      tiff.set(entries, 0x0001, ASCII, utf8(place.latitude < 0 ? 'S' : 'N'));
-      tiff.set(entries, 0x0002, RATIONAL, angle(place.latitude));
-      tiff.set(entries, 0x0003, ASCII, utf8(place.longitude < 0 ? 'W' : 'E'));
-      tiff.set(entries, 0x0004, RATIONAL, angle(place.longitude));
+      put(0x0000, BYTE, Uint8Array.of(2, 3, 0, 0));
+      put(0x0001, ASCII, utf8(place.latitude < 0 ? 'S' : 'N'));
+      put(0x0002, RATIONAL, angle(place.latitude));
+      put(0x0003, ASCII, utf8(place.longitude < 0 ? 'W' : 'E'));
+      put(0x0004, RATIONAL, angle(place.longitude));
       if (place.altitude !== undefined) {
-        tiff.set(entries, 0x0005, BYTE, Uint8Array.of(place.altitude < 0 ? 1 : 0));
-        tiff.set(entries, 0x0006, RATIONAL, rationals([[Math.round(Math.abs(place.altitude) * 100), 100]]));
+        put(0x0005, BYTE, Uint8Array.of(place.altitude < 0 ? 1 : 0));
+        put(0x0006, RATIONAL, rationals([[Math.round(Math.abs(place.altitude) * 100), 100]]));
       }
     }
-    replace(TAG_GPS_IFD, old, entries, true);
+    for (const entry of [...entries]) if (!written.has(entry.tag)) tiff.remove(entries, entry.tag);
+    replace(TAG_GPS_IFD, old, entries, false);
   }
 
   if (!root.entries.length && !root.next) return null;
   if (source) tiff.discard(root, false);
-  tiff.root = tiff.write(root.entries, root.next);
+  tiff.root = tiff.write(root.entries, root.next, source ? root : undefined);
   return tiff.finish();
 }
 
