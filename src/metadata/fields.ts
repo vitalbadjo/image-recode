@@ -27,7 +27,7 @@ const TEXT_TAGS: [keyof MetadataValues & ('author' | 'description' | 'copyright'
   ['copyright', TAG_COPYRIGHT],
 ];
 
-const DATE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?$/;
+export const DATE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?$/;
 
 const bad = (message: string): ImageRecodeError => new ImageRecodeError('invalid-options', message);
 
@@ -90,6 +90,9 @@ export function editExif(source: Uint8Array | undefined, edit: MetadataEdit): Ui
   const root: Directory | null = source ? tiff.read(tiff.root) : { offset: 0, size: 0, entries: [], next: 0 };
   if (!root) throw new ImageRecodeError('metadata-invalid', 'The EXIF block of this file is damaged: no main directory.');
 
+  // Copies of XMP, IPTC and the Photoshop block stored as TIFF tags are not
+  // edited, so they go: they would keep the old values.
+  for (const tag of [0x02bc, 0x83bb, 0x8649]) tiff.remove(root.entries, tag);
   for (const [key, tag] of TEXT_TAGS) {
     const value = edit[key];
     if (value === undefined) continue;

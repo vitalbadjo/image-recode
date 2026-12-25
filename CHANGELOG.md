@@ -11,5 +11,5 @@ First release.
 - `metadata: 'strip'`, `'keep'` and `'keep-with-gps'` for EXIF and XMP between JPEG, PNG and WebP.
 - `readMetadata`, `editMetadata` and `stripMetadata`: read, change or remove metadata without re-encoding the image.
 - `image-recode/react`: `useConvertImage` and `useConvertImages`.
-- Errors with a stable `code`; cancelling with an `AbortSignal`.
+- Errors with a stable `code`; cancelling with an `AbortSignal`; unknown option names are refused.
 - ES modules with type declarations. No runtime dependencies.

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { crc32 } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
 import { ImageRecodeError } from '../../src/errors.ts';
 import { editFields, readFields } from '../../src/metadata/edit.ts';
 import { readExif } from '../../src/metadata/fields.ts';
@@ -190,4 +190,170 @@ test('a value of an unknown type is not silently left in the file: the edit is r
   assert.equal(codeOf(() => editFields(file, { author: 'New' })), 'metadata-invalid');
   // Fields that do not touch it can still be edited.
   assert.equal(readFields(editFields(file, { copyright: 'C' })).copyright, 'C');
+});
+
+// --- A place that is stored a second time, where the editor does not write.
+
+const GPS = '<exif:GPSLatitude>44,49.2056N</exif:GPSLatitude><exif:GPSLongitude>20,27.7201E</exif:GPSLongitude>';
+const extension = (text: string): Uint8Array =>
+  segment(
+    0xe1,
+    concat(ascii('http://ns.adobe.com/xmp/extension/\0'), ascii('0123456789ABCDEF0123456789ABCDEF'), be32(text.length), be32(0), utf8(text)),
+  );
+
+test('a second XMP packet in a JPEG goes when the first is edited', () => {
+  const second = xmp('<exif:GPSLatitude>11,11.1111N</exif:GPSLatitude><exif:GPSLongitude>22,22.2222E</exif:GPSLongitude>');
+  const file = jpeg(xmpSegment(xmp(GPS)), xmpSegment(second));
+  const edited = editFields(file, { location: null });
+  assert.ok(!has(edited, '44,49.2056N'));
+  assert.ok(!has(edited, '11,11.1111N'));
+  assert.equal(readFields(edited).location, undefined);
+  // Any edit removes it, because nothing reads it and it would keep old values.
+  assert.ok(!has(editFields(file, { author: 'A' }), '11,11.1111N'));
+});
+
+test('a place in the extended XMP of a JPEG: the place edit is refused, other edits and other extensions go through', () => {
+  const withPlace = jpeg(xmpSegment(xmp(GPS)), extension('<x exif:GPSLatitude="33,33.3333N"/>'));
+  assert.equal(codeOf(() => editFields(withPlace, { location: null })), 'metadata-invalid');
+  assert.equal(codeOf(() => editFields(withPlace, { location: { latitude: 1, longitude: 2 } })), 'metadata-invalid');
+  assert.equal(readFields(editFields(withPlace, { author: 'A' })).author, 'A');
+  const pictureData = jpeg(xmpSegment(xmp(GPS)), extension('<x GDepth:Data="AAAA"/>'));
+  const edited = editFields(pictureData, { location: null });
+  assert.ok(!has(edited, '44,49.2056N'));
+  assert.ok(has(edited, 'GDepth:Data'));
+});
+
+test('a PNG that keeps metadata in text chunks is refused, as one with compressed XMP is', () => {
+  const packet = xmp(GPS);
+  for (const [name, chunk] of [
+    ['XMP in tEXt', pngChunk('tEXt', concat(ascii('XML:com.adobe.xmp\0'), packet))],
+    ['XMP in zTXt', pngChunk('zTXt', concat(ascii('XML:com.adobe.xmp\0\0'), deflateSync(packet)))],
+    ['raw profile xmp', pngChunk('zTXt', concat(ascii('Raw profile type xmp\0\0'), deflateSync(packet)))],
+    ['raw profile exif', pngChunk('tEXt', ascii('Raw profile type exif\0\nexif\n      10\n45786966000049492a00\n'))],
+    ['a second XMP chunk', concat(pngChunk('iTXt', concat(ascii('XML:com.adobe.xmp\0'), Uint8Array.of(0, 0, 0, 0), xmp(''))), pngChunk('iTXt', concat(ascii('XML:com.adobe.xmp\0'), Uint8Array.of(0, 0, 0, 0), packet)))],
+  ] as const) {
+    assert.equal(codeOf(() => editFields(png(chunk), { location: null })), 'metadata-invalid', name);
+    // Removing everything still works and takes the chunk with it.
+    assert.ok(!has(stripAll(png(chunk)), 'profile type') && !has(stripAll(png(chunk)), '44,49.2056N'), name);
+  }
+  // An ordinary comment is not metadata the editor has to worry about.
+  const plain = png(pngChunk('tEXt', ascii('Comment\0made by hand')), pngChunk('iTXt', concat(ascii('XML:com.adobe.xmp\0'), Uint8Array.of(0, 0, 0, 0), packet)));
+  const edited = editFields(plain, { location: null });
+  assert.ok(!has(edited, '44,49.2056N'));
+  assert.ok(has(edited, 'made by hand'));
+});
+
+test('XMP, IPTC and Photoshop data stored as tags inside EXIF go when the file is edited', () => {
+  const tiff = buildTiff({
+    ifd0: [
+      [0x010f, 2, 'Cam'],
+      [0x02bc, 1, utf8('<x exif:GPSLatitude="55,55.5555N"/>')],
+      [0x83bb, 7, ascii('IPTC-CITY-SECRET')],
+      [0x8649, 1, ascii('PHOTOSHOP-SECRET')],
+    ],
+  });
+  const edited = editFields(jpeg(exifSegment(tiff)), { location: null });
+  for (const old of ['55,55.5555N', 'IPTC-CITY-SECRET', 'PHOTOSHOP-SECRET']) assert.ok(!has(edited, old), old);
+  assert.ok(has(edited, 'Cam'));
+});
+
+test('place properties are found under whatever prefix the packet gives their namespace', () => {
+  const packet = utf8(
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+      '<rdf:Description rdf:about="" xmlns:ps="http://ns.adobe.com/photoshop/1.0/" xmlns:i.c-1="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/"' +
+      ' xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xap="http://ns.adobe.com/xap/1.0/" ps:City="Belgrade" ps:Headline="Kept">' +
+      '<i.c-1:Location>Old Town</i.c-1:Location><xap:Thumbnails><rdf:Alt><rdf:li>THUMB-PIXELS</rdf:li></rdf:Alt></xap:Thumbnails>' +
+      '<dc:title>Kept too</dc:title></rdf:Description></rdf:RDF></x:xmpmeta>',
+  );
+  const file = jpeg(xmpSegment(packet));
+  const edited = editFields(file, { location: null });
+  assert.ok(!has(edited, 'Belgrade') && !has(edited, 'Old Town'));
+  assert.ok(has(edited, 'ps:Headline="Kept"') && has(edited, 'Kept too'));
+  // The same when metadata is carried to a converted file without the place.
+  const { bytes } = transferMetadata(file, webp, { gps: false, width: 20, height: 10 });
+  assert.ok(!has(bytes, 'Belgrade') && !has(bytes, 'Old Town') && !has(bytes, 'THUMB-PIXELS'));
+  assert.ok(has(bytes, 'Kept too'));
+  const kept = transferMetadata(file, webp, { gps: true, width: 20, height: 10 });
+  assert.ok(has(kept.bytes, 'Belgrade') && has(kept.bytes, 'Old Town'));
+});
+
+// --- What stands behind or between the picture data.
+
+test('stripMetadata cuts what follows the end of a JPEG or a PNG, and segments between the scans', () => {
+  const trailer = ascii('MOTION-PHOTO-VIDEO-BYTES');
+  // Two scans with stuffed 0xFF bytes and restart markers, a comment and EXIF between them.
+  const scan = (fill: number): Uint8Array =>
+    concat(segment(0xda, new Uint8Array(10)), Uint8Array.of(fill, 0xff, 0x00, fill, 0xff, 0xd0, fill, 0xff, 0x00, 0xd9, fill));
+  const file = concat(
+    Uint8Array.of(0xff, 0xd8),
+    segment(0xe0, concat(ascii('JFIF\0'), new Uint8Array(9))),
+    segment(0xdb, new Uint8Array(65)),
+    scan(0x11),
+    segment(0xfe, ascii('COMMENT-BETWEEN-SCANS')),
+    exifSegment(sampleExif({ orientation: 1 })),
+    segment(0xc4, Uint8Array.of(0, 0xff, 0xd9, 1, 2)), // a table whose bytes look like the end marker
+    scan(0x22),
+    Uint8Array.of(0xff, 0xd9),
+    trailer,
+  );
+  const stripped = stripAll(file);
+  assert.ok(!has(stripped, 'MOTION-PHOTO') && !has(stripped, 'COMMENT-BETWEEN') && !has(stripped, 'TestCam'));
+  // Both scans and the table between them are still there, byte for byte, and the file ends with the end marker.
+  const expected = concat(
+    Uint8Array.of(0xff, 0xd8),
+    segment(0xe0, concat(ascii('JFIF\0'), new Uint8Array(9))),
+    segment(0xdb, new Uint8Array(65)),
+    scan(0x11),
+    segment(0xc4, Uint8Array.of(0, 0xff, 0xd9, 1, 2)),
+    scan(0x22),
+    Uint8Array.of(0xff, 0xd9),
+  );
+  assert.deepEqual(stripped, expected);
+
+  // A multi-picture file keeps what follows: more pictures are stored there, at fixed distances.
+  const multi = concat(
+    Uint8Array.of(0xff, 0xd8),
+    segment(0xe2, concat(ascii('MPF\0'), new Uint8Array(20))),
+    scan(0x11),
+    Uint8Array.of(0xff, 0xd9),
+    trailer,
+  );
+  assert.deepEqual(stripAll(multi), multi);
+
+  // A JPEG without an end marker is copied to its last byte, as before.
+  const open = concat(Uint8Array.of(0xff, 0xd8), segment(0xdb, new Uint8Array(65)), scan(0x11));
+  assert.deepEqual(stripAll(open), open);
+
+  const picture = png(pngChunk('tEXt', ascii('Comment\0gone')));
+  const strippedPng = stripAll(concat(picture, trailer));
+  assert.ok(!has(strippedPng, 'MOTION-PHOTO') && !has(strippedPng, 'gone'));
+  assert.deepEqual(strippedPng, png());
+});
+
+// --- What readMetadata returns can be given back to editMetadata.
+
+test('dates that XMP writes without a time or without seconds are read in the form the editor takes', () => {
+  const read = (date: string): string | undefined => readFields(jpeg(xmpSegment(xmp(`<exif:DateTimeOriginal>${date}</exif:DateTimeOriginal>`)))).takenAt;
+  assert.equal(read('2024-05-06'), '2024-05-06T00:00:00');
+  assert.equal(read('2024-05-06T07:08'), '2024-05-06T07:08:00');
+  assert.equal(read('2024-05-06T07:08+02:00'), '2024-05-06T07:08:00+02:00');
+  assert.equal(read('2024-05-06T07:08:09.5Z'), '2024-05-06T07:08:09.5Z');
+  assert.equal(read('May 2024'), undefined);
+  for (const date of ['2024-05-06', '2024-05-06T07:08', '2024-05-06T07:08:09+02:00']) {
+    const file = jpeg(xmpSegment(xmp(`<exif:DateTimeOriginal>${date}</exif:DateTimeOriginal>`)));
+    const values = readFields(file);
+    assert.equal(readFields(editFields(file, values)).takenAt, values.takenAt, date);
+  }
+});
+
+test('the fields read from a turned WebP can be saved back; a different orientation is still refused', () => {
+  const file = riff(['VP8X', Uint8Array.of(8, 0, 0, 0, 19, 0, 0, 9, 0, 0)], ...riffChunks(webp), ['EXIF', sampleExif({ orientation: 6 })]);
+  const values = readFields(file);
+  assert.equal(values.orientation, 6);
+  const edited = editFields(file, { ...values, author: 'New' });
+  assert.equal(readFields(edited).author, 'New');
+  assert.equal(readFields(edited).orientation, 6);
+  assert.equal(editFields(file, { orientation: 6 }), file);
+  assert.equal(codeOf(() => editFields(file, { orientation: 1 })), 'invalid-options');
+  assert.equal(codeOf(() => editFields(file, { orientation: null })), 'invalid-options');
 });

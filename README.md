@@ -278,6 +278,7 @@ One warning is about the size, not about metadata: `resize-limited` (see [Resizi
 
 A value sets the field, `null` removes it, a key you leave out is not touched. Text is stored as UTF-8.
 
+- **What `readMetadata` returns can be given back to `editMetadata` as it is.** A date that XMP stores without a time or without seconds is read with the missing part as zero; a date in any other form is left out. For a WebP an `orientation` equal to the one in the file is accepted and changes nothing.
 - **`takenAt` is a string, not a `Date`.** EXIF stores the wall-clock time and the UTC offset separately, and a `Date` would lose the first. The offset and fractional seconds are optional; `Z` is written as `+00:00`.
 - **Reading:** EXIF wins. XMP is used for a field that EXIF does not have.
 - **Writing:** always to EXIF, and to XMP if the file already has an XMP packet. XMP is never created. In XMP a changed field is first removed in every notation (attribute, element, the `tiff:` twin of a `dc:` property) and then written once.
@@ -291,15 +292,14 @@ A value sets the field, `null` removes it, a key you leave out is not touched. T
 
 With `convertImage`, `editMetadata: {...}` applies the same edit to the result. With `metadata: 'strip'` the result carries only the fields you give; with `'keep'` they replace the input's values. `orientation` is not accepted there, because the pixels are already upright.
 
-Not handled, so an edit leaves these as they are, old values included:
+A field can be stored in more places than the editor writes to. So that no old value stays behind:
 
-- a second XMP packet in the same JPEG and the extended XMP of very large packets;
-- XMP or EXIF that a PNG keeps in text chunks (`tEXt`, `zTXt`, the "Raw profile" chunks ImageMagick writes); XMP in a compressed `iTXt` chunk is noticed and the edit is refused, see below;
-- XMP stored inside the EXIF block (tag 0x02bc);
-- place properties in XMP written with a namespace prefix other than the usual one (`photoshop:`, `Iptc4xmpCore:`, `Iptc4xmpExt:`); GPS properties are found under any prefix;
-- IPTC outside JPEG, and more than one author (the first is read, one is written).
+- a second XMP packet in a JPEG, and copies of XMP, IPTC or Photoshop data stored as tags inside the EXIF block, are removed by any edit;
+- place properties in XMP are found under whatever prefix the packet gives their namespace;
+- a PNG that also keeps metadata in text chunks (`tEXt`, `zTXt`, the "Raw profile" chunks ImageMagick writes, compressed or repeated XMP) is refused with `metadata-invalid`;
+- a JPEG whose extended XMP (the overflow of a very large packet) names a place is refused when the edit changes `location`. Other edits leave the extended XMP as it is.
 
-If the place must be gone for certain, use `stripMetadata` or convert with `metadata: 'strip'`: both drop these blocks whole. An XMP packet above 256 KB is not edited (`metadata-too-large`).
+Not handled: IPTC outside JPEG, more than one author (the first is read, one is written), and author, description, copyright or date properties written under an unusual namespace prefix. An XMP packet above 256 KB is not edited (`metadata-too-large`). When a file is refused, `stripMetadata` still removes everything.
 
 ## Removing all metadata
 
@@ -315,7 +315,7 @@ If the place must be gone for certain, use `stripMetadata` or convert with `meta
 - **The colour profile stays**, because without it the colours change.
 - **Damaged metadata is not an error here.** Blocks are removed whole, so an EXIF block that `editMetadata` refuses, or XMP stored compressed in a PNG, simply goes.
 - A file that has nothing to remove comes back unchanged.
-- **What comes after the picture stays.** Bytes behind the end of a JPEG (the video of a motion photo, vendor data) or of a PNG are copied as they are, and so are segments between the scans of a progressive JPEG. Text inside the colour profile stays with the profile.
+- **What comes after the picture goes too**: bytes behind the end of a JPEG (the video of a motion photo, vendor data) or of a PNG, and comments or application segments between the scans of a progressive JPEG. A multi-picture JPEG is the exception, see below. Text inside the colour profile stays with the profile.
 - A WebP file that is cut short or has no image data is refused with `metadata-invalid`, by `editMetadata` too: copying the readable part would lose the rest.
 - **Multi-picture JPEGs** (a gain map or a depth map stored after the main picture): the pictures behind the first one are not touched, metadata inside them included. Segments behind the multi-picture index are blanked in place, not cut, because the index counts bytes from its own position. An HDR photo whose gain map is described in XMP loses that description and shows as a normal picture.
 
@@ -349,11 +349,11 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |
-| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 3.85 KB |
-| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.54 KB |
-| Removing metadata | Only for `stripMetadata` | 4.89 KB |
+| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 4.12 KB |
+| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 10.05 KB |
+| Removing metadata | Only for `stripMetadata` | 5.17 KB |
 
-The three metadata rows share code: a page that uses all of them downloads 12.38 KB.
+The three metadata rows share code: a page that uses all of them downloads 13.10 KB.
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same accuracy and compares file sizes. Accuracy is measured twice, so that a gain in one measure is not bought with a loss in the other: PSNR over R, G and B, and SSIM of the luma. The set is 14 opaque photos and textures, 1600 px on the long side, and 5 images with transparency made from them (soft and hard masks, a fade, a flat graphic); none are part of this repository.
 
@@ -460,7 +460,7 @@ What was run where, for this version:
 - **The own WebP encoder is lossy only**; how it compares with libwebp is under [Measurements](#measurements). It is used only where the browser cannot write WebP. A very large detailed picture (tens of megapixels at high quality) is coded with simpler prediction, so that it fits the format, and comes out larger.
 - **One picture is decoded in memory at a time**, at full size: about 4 bytes per pixel, more while the own encoder or the own shrinking filter works. Phones limit canvas memory; a photo they cannot hold ends as `too-large` or `encode-failed`.
 - **Colour.** Pixels go through a canvas, so the result is 8 bits per channel in sRGB; wide-gamut and HDR pictures lose that.
-- **Metadata** is carried, edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach is listed under [Editing metadata](#editing-metadata).
+- **Metadata** is carried, edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach or refuses is listed under [Editing metadata](#editing-metadata).
 
 ## Requirements
 

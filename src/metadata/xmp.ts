@@ -9,12 +9,25 @@
  */
 export const XMP_MAX = 256 * 1024;
 
-/** Properties that tell where the photo was taken. */
-export const LOCATION =
+/**
+ * The prefixes a packet uses for a namespace, as a regex source. A prefix is
+ * only a local name for the namespace address, so a writer may choose its
+ * own; the usual one is always included.
+ */
+export function prefixes(xml: string, usual: string, namespace: string): string {
+  const found = new Set([usual]);
+  for (const [, prefix, address] of xml.matchAll(/xmlns:([\w.-]+)\s*=\s*["']([^"']*)["']/g)) {
+    if (address === namespace) found.add(prefix.replace(/[.-]/g, '\\$&'));
+  }
+  return `(?:${[...found].join('|')})`;
+}
+
+/** Properties that tell where the photo was taken, with the prefixes this packet uses. */
+export const locationIn = (xml: string): string =>
   '(?:[\\w.-]+:(?:GPS|Gps)[\\w.-]*' +
-  '|photoshop:(?:City|State|Country)' +
-  '|Iptc4xmpCore:(?:Location|CountryCode)' +
-  '|Iptc4xmpExt:(?:LocationCreated|LocationShown))';
+  `|${prefixes(xml, 'photoshop', 'http://ns.adobe.com/photoshop/1.0/')}:(?:City|State|Country)` +
+  `|${prefixes(xml, 'Iptc4xmpCore', 'http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/')}:(?:Location|CountryCode)` +
+  `|${prefixes(xml, 'Iptc4xmpExt', 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/')}:(?:LocationCreated|LocationShown))`;
 
 /** Remove a property in all three forms it can take. `name` is a regex source. */
 export function remove(xml: string, name: string): string {
@@ -52,10 +65,10 @@ export function rewriteXmp(packet: Uint8Array, options: XmpOptions): Uint8Array 
   }
   if (!/<(?:x:xmpmeta|rdf:RDF)[\s>]/.test(xml)) return null;
 
-  if (!options.gps) xml = remove(xml, LOCATION);
+  if (!options.gps) xml = remove(xml, locationIn(xml));
   // Embedded previews show the image before conversion; the extension packet
   // of a JPEG is not carried over, so its marker has to go as well.
-  xml = remove(xml, 'xmp:Thumbnails');
+  xml = remove(xml, `${prefixes(xml, 'xmp', 'http://ns.adobe.com/xap/1.0/')}:Thumbnails`);
   xml = remove(xml, 'xmpNote:HasExtendedXMP');
   // The pixels are already upright, at the new size.
   xml = set(xml, 'tiff:Orientation', '1');

@@ -19,6 +19,59 @@ const PNG_KEEP = new Set([
 /** The same for WebP. */
 const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'ALPH', 'ICCP', 'ANIM', 'ANMF']);
 
+/**
+ * The rest of a JPEG from its first scan: the scans, without the application
+ * segments and comments that may stand between them, up to the end marker.
+ * What follows the end marker (the video of a motion photo, vendor data) is
+ * dropped, unless the file has a multi-picture index: then more pictures
+ * follow and their place may not change. A file that cannot be walked to its
+ * end marker is copied as it is.
+ */
+function jpegScans(file: Uint8Array, from: number, multiPicture: boolean): Uint8Array[] {
+  const parts: Uint8Array[] = [];
+  let kept = from;
+  let at = from;
+  while (at + 1 < file.length && file[at] === 0xff) {
+    const marker = file[at + 1];
+    if (marker === 0xd9) {
+      parts.push(file.subarray(kept, multiPicture ? file.length : at + 2));
+      return parts;
+    }
+    if (marker === 0xff) {
+      at++; // fill byte
+      continue;
+    }
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      at += 2;
+      continue;
+    }
+    if (at + 4 > file.length) break;
+    const length = (file[at + 2] << 8) | file[at + 3];
+    let end = at + 2 + length;
+    if (length < 2 || end > file.length) break;
+    if (marker === 0xda) {
+      // Compressed data: it runs to the next marker that is not a restart marker or a stuffed 0xFF.
+      for (;;) {
+        end = file.indexOf(0xff, end);
+        if (end < 0 || end + 1 >= file.length) return [file.subarray(from)];
+        const next = file[end + 1];
+        if (next !== 0 && next !== 0xff && !(next >= 0xd0 && next <= 0xd7)) break;
+        end += next === 0xff ? 1 : 2;
+      }
+    } else if (((marker >= 0xe0 && marker <= 0xef) || marker === 0xfe) && marker !== 0xe2 && marker !== 0xee) {
+      parts.push(file.subarray(kept, at));
+      if (multiPicture) {
+        const blank = new Uint8Array(end - at);
+        blank.set([0xff, 0xfe, file[at + 2], file[at + 3]]);
+        parts.push(blank);
+      }
+      kept = end;
+    }
+    at = end;
+  }
+  return [file.subarray(from)];
+}
+
 function stripJpeg(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
   const parts: Uint8Array[] = [file.subarray(0, 2)];
   /** Index in `parts` after the start marker and the JFIF header. */
@@ -56,7 +109,7 @@ function stripJpeg(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
     }
     at = end;
   }
-  parts.push(file.subarray(at));
+  parts.push(...jpegScans(file, at, afterMpf));
   if (exif) {
     const length = 2 + EXIF_PREFIX.length + exif.length;
     parts.splice(front, 0, Uint8Array.of(0xff, 0xe1, length >> 8, length & 255), EXIF_PREFIX, exif);
@@ -71,8 +124,11 @@ function stripPng(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
   while (at + 12 <= file.length) {
     const end = at + 12 + view.getUint32(at);
     if (end > file.length) break;
-    if (PNG_KEEP.has(tagAt(file, at + 4))) parts.push(file.subarray(at, end));
+    const type = tagAt(file, at + 4);
+    if (PNG_KEEP.has(type)) parts.push(file.subarray(at, end));
     at = end;
+    // The picture ends here; what a tool has appended after it is not part of it.
+    if (type === 'IEND') at = file.length;
   }
   parts.push(file.subarray(at));
   if (exif) {

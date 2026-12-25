@@ -58,6 +58,9 @@ function changeJpeg(file: Uint8Array, change: BlockChange): Uint8Array {
     } else if (marker === 0xe1 && !xmpDone && startsWith(payload, XMP_PREFIX)) {
       xmpDone = true;
       replaced = change.xmp ? segment(0xe1, XMP_PREFIX, change.xmp, 'The XMP packet') : null;
+    } else if (marker === 0xe1 && change.xmp !== undefined && startsWith(payload, XMP_PREFIX)) {
+      // A second packet is not read by anyone; left alone it would keep the old values.
+      replaced = null;
     } else if (marker === 0xed && change.photoshop && startsWith(payload, PHOTOSHOP_PREFIX)) {
       const inner = payload.subarray(PHOTOSHOP_PREFIX.length);
       const edited = change.photoshop(inner);

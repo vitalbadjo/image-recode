@@ -10,14 +10,22 @@ export interface Blocks {
   exif?: Uint8Array;
   /** The XMP packet. */
   xmp?: Uint8Array;
-  /** The file has XMP in a form that is not read (compressed, in a PNG). */
+  /**
+   * A PNG that also keeps metadata where it is not read: compressed XMP, XMP
+   * in a `tEXt` or `zTXt` chunk, a second XMP chunk, or the "Raw profile"
+   * chunks some tools write. An edit would leave the old values there.
+   */
   hiddenXmp?: boolean;
+  /** JPEG: the extension segments of a very large XMP packet, as they are stored. */
+  extendedXmp?: Uint8Array[];
 }
 
 export const ascii = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0));
 export const EXIF_PREFIX = ascii('Exif\0\0');
 export const XMP_PREFIX = ascii('http://ns.adobe.com/xap/1.0/\0');
 export const PNG_XMP_KEYWORD = ascii('XML:com.adobe.xmp\0');
+export const XMP_EXTENSION_PREFIX = ascii('http://ns.adobe.com/xmp/extension/\0');
+const PNG_RAW_PROFILE = ascii('Raw profile type ');
 export const PHOTOSHOP_PREFIX = ascii('Photoshop 3.0\0');
 /** Longest payload of a JPEG segment (the length field is 16 bits and counts itself). */
 export const JPEG_SEGMENT_MAX = 65533;
@@ -59,6 +67,7 @@ function readJpeg(file: Uint8Array, blocks: Blocks): void {
       const payload = file.subarray(at + 4, at + 2 + length);
       if (!blocks.exif && startsWith(payload, EXIF_PREFIX)) blocks.exif = payload.subarray(EXIF_PREFIX.length);
       else if (!blocks.xmp && startsWith(payload, XMP_PREFIX)) blocks.xmp = payload.subarray(XMP_PREFIX.length);
+      else if (startsWith(payload, XMP_EXTENSION_PREFIX)) (blocks.extendedXmp ??= []).push(payload);
     }
     at += 2 + length;
   }
@@ -79,6 +88,11 @@ function readPng(file: Uint8Array, blocks: Blocks): void {
       for (let zeros = 0; zeros < 2 && text < data.length; text++) if (data[text] === 0) zeros++;
       if (uncompressed) blocks.xmp = data.subarray(text);
       else blocks.hiddenXmp = true;
+    } else if (
+      (type === 'iTXt' || type === 'tEXt' || type === 'zTXt') &&
+      (startsWith(data, PNG_XMP_KEYWORD) || startsWith(data, PNG_RAW_PROFILE))
+    ) {
+      blocks.hiddenXmp = true;
     } else if (type === 'IEND') return;
     at += 12 + length;
   }

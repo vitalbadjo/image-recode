@@ -3,7 +3,8 @@
 
 import { ImageRecodeError } from '../errors.ts';
 import type { GeoLocation, MetadataEdit, MetadataValues } from '../types.ts';
-import { LOCATION, XMP_MAX, remove, set } from './xmp.ts';
+import { DATE } from './fields.ts';
+import { XMP_MAX, locationIn, remove, set } from './xmp.ts';
 
 const NAMESPACES: Record<string, string> = {
   dc: 'http://purl.org/dc/elements/1.1/',
@@ -88,7 +89,11 @@ export function readXmp(packet: Uint8Array): MetadataValues {
   if (author) out.author = author;
   if (description) out.description = description;
   if (copyright) out.copyright = copyright;
-  if (takenAt) out.takenAt = takenAt;
+  // XMP allows a date without a time, or without seconds; `editMetadata`
+  // wants both, so the missing part is read as zero. Anything else is left out.
+  const date = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?(Z|[+-]\d{2}:\d{2})?$/.exec(takenAt ?? '');
+  if (takenAt && DATE.test(takenAt)) out.takenAt = takenAt;
+  else if (date) out.takenAt = `${date[1]}T${date[2] ?? '00:00'}:00${date[3] ?? ''}`;
   const latitude = parseAngle(get(xml, 'exif:GPSLatitude'));
   const longitude = parseAngle(get(xml, 'exif:GPSLongitude'));
   if (latitude !== null && longitude !== null) {
@@ -137,7 +142,7 @@ export function editXmp(packet: Uint8Array, edit: MetadataEdit): Uint8Array {
     }
   }
   if (edit.location !== undefined) {
-    xml = remove(xml, LOCATION);
+    xml = remove(xml, locationIn(xml));
     const place = edit.location;
     if (place) {
       added += element('exif:GPSLatitude', xmpAngle(place.latitude, 'N', 'S'));
