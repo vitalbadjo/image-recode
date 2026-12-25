@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      # cwebp, dwebp, webpmux and Pillow: without them the codec and metadata tests are skipped.
+      - name: Tools for the codec and metadata tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp python3-pil
+      - run: npm ci
+      - name: No runtime dependencies
+        run: |
+          node -e "
+            const pkg = require('./package.json');
+            const found = Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.bundledDependencies });
+            if (found.length) { console.error('Runtime dependencies are not allowed: ' + found.join(', ')); process.exit(1); }
+            const peers = Object.keys(pkg.peerDependencies ?? {});
+            if (peers.join() !== 'react' || !pkg.peerDependenciesMeta?.react?.optional) { console.error('The only peer dependency is an optional react.'); process.exit(1); }
+          "
+      - name: Lint
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Build and size budgets
+        run: npm run size
+      - name: What the package would ship
+        run: npm pack --dry-run
+      - name: Apps that install the packed library (Vite, webpack, Next, no bundler)
+        run: npm run consumers
