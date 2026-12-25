@@ -284,6 +284,8 @@ export function encodeAlpha(alpha: Uint8Array, width: number, height: number): U
       tokens = spare;
     }
   }
+  // Lets go of the buffer (one byte per pixel) before the rest of the work.
+  // oxlint-disable-next-line no-useless-assignment
   scratch = new Uint8Array(0);
   if (!best) throw new RangeError('empty alpha plane');
 

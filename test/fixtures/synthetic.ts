@@ -33,9 +33,9 @@ export function makeImage(kind: Kind, width: number, height: number, seed = 1): 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      let r = 0;
-      let g = 0;
-      let b = 0;
+      let r: number;
+      let g: number;
+      let b: number;
       if (kind === 'flat') {
         r = 200;
         g = 100;

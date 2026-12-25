@@ -174,21 +174,26 @@ test('convertImages: order, one bad file does not stop the rest, wrong options s
   for await (const _ of convertImages([], { to: 'png' })) assert.fail('nothing to yield');
 
   // Leaving the loop stops the work: the later inputs are never touched.
-  let touched = 0;
-  const watched = [0, 1, 2].map(() => {
-    const blob = new Blob([new Uint8Array([1])]);
-    const slice = blob.slice.bind(blob);
-    blob.slice = (...args) => (touched++, slice(...args));
-    const read = blob.arrayBuffer.bind(blob);
-    blob.arrayBuffer = () => (touched++, read());
-    return blob;
-  });
+  const touched = [0, 0, 0];
+  // Node has no image decoder, so a conversion ends early; what it does look at is the Blob's own properties.
+  const watched = [0, 1, 2].map(
+    (index) =>
+      new Proxy(new Blob([new Uint8Array([1])]), {
+        get: (blob, key) => {
+          touched[index]++;
+          const value: unknown = Reflect.get(blob, key, blob);
+          return typeof value === 'function' ? value.bind(blob) : value;
+        },
+      }),
+  );
   let seen = 0;
   for await (const _ of convertImages(watched, { to: 'webp' })) {
     seen++;
     break;
   }
   assert.equal(seen, 1);
+  assert.ok(touched[0] > 0, 'the first input was read');
+  assert.deepEqual(touched.slice(1), [0, 0], 'the later inputs were not read');
 
   // An abort ends the loop with 'aborted', also when it happens between two files.
   const controller = new AbortController();

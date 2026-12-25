@@ -163,6 +163,8 @@ export function editExif(source: Uint8Array | undefined, edit: MetadataEdit): Ui
         put(0x0006, RATIONAL, rationals([[Math.round(Math.abs(place.altitude) * 100), 100]]));
       }
     }
+    // A copy: `remove` takes entries out of the list that is being walked.
+    // oxlint-disable-next-line unicorn/no-useless-spread
     for (const entry of [...entries]) if (!written.has(entry.tag)) tiff.remove(entries, entry.tag);
     replace(TAG_GPS_IFD, old, entries, false);
   }
