@@ -2,32 +2,73 @@
 // resizing and its own encoders.
 
 import { ImageRecodeError } from './errors.ts';
+import type { ResizeOptions } from './types.ts';
 
 export interface Surface {
   canvas: OffscreenCanvas | HTMLCanvasElement;
   context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
   width: number;
   height: number;
+  /** `fit: 'cover'` could not reach the size without enlarging. */
+  limited: boolean;
 }
 
-/** Size after limiting the width; never upscales, never returns zero. */
-export function fitWidth(
-  width: number,
-  height: number,
-  maxWidth: number | undefined,
-): { width: number; height: number } {
-  if (!maxWidth || width <= maxWidth) return { width, height };
-  return { width: maxWidth, height: Math.max(1, Math.round((height * maxWidth) / width)) };
+/** Where the image goes: the canvas size, the part of the source that is used and where it is drawn. */
+export interface Placement {
+  width: number;
+  height: number;
+  /** Source rectangle. */
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  /** Destination rectangle on the canvas. */
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+  limited: boolean;
+}
+
+const side = (value: number): number => Math.max(1, Math.round(value));
+
+/** Work out the result size for an image of `w` by `h` pixels. No side ever comes out as zero. */
+export function place(w: number, h: number, resize: ResizeOptions | undefined): Placement {
+  const { width, height, fit, upscale } = resize ?? {};
+  // 'cover' and 'contain' always come with both sides: the options are checked first.
+  const cover = fit === 'cover';
+  const x = width ? width / w : Infinity;
+  const y = height ? height / h : Infinity;
+  let scale = cover ? Math.max(x, y) : Math.min(x, y);
+  if (scale === Infinity) scale = 1; // no size given
+  // Above 1 the image would have to grow. 'cover' then keeps the proportions
+  // asked for, at the image's own scale.
+  const grow = scale > 1 && !upscale ? scale : 1;
+  scale /= grow;
+  const limited = cover && grow > 1;
+  // The whole image at that scale, and the canvas it goes on.
+  const iw = side(w * scale);
+  const ih = side(h * scale);
+  const cw = fit === 'contain' ? width! : cover ? side(width! / grow) : iw;
+  const ch = fit === 'contain' ? height! : cover ? side(height! / grow) : ih;
+  // 'cover' takes the middle of the source, the others put the image in the middle of the canvas.
+  const sw = cover ? Math.min(w, cw / scale) : w;
+  const sh = cover ? Math.min(h, ch / scale) : h;
+  const dw = cover ? cw : Math.min(cw, iw);
+  const dh = cover ? ch : Math.min(ch, ih);
+  return { width: cw, height: ch, sx: (w - sw) / 2, sy: (h - sh) / 2, sw, sh, dx: (cw - dw) >> 1, dy: (ch - dh) >> 1, dw, dh, limited };
 }
 
 /**
  * Decode the input (rotated as its EXIF says) and draw it at the target size.
- * @param background CSS colour painted under the image; none keeps transparency
+ * @param background CSS colour; none keeps transparency
+ * @param under paint the background under the image too (JPEG), not only around it
  */
 export async function drawToCanvas(
   source: Blob,
-  maxWidth: number | undefined,
-  background?: string,
+  resize: ResizeOptions | undefined,
+  background: string | undefined,
+  under: boolean,
 ): Promise<Surface> {
   let bitmap: ImageBitmap;
   try {
@@ -38,7 +79,8 @@ export async function drawToCanvas(
     });
   }
   try {
-    const { width, height } = fitWidth(bitmap.width, bitmap.height, maxWidth);
+    const spot = place(bitmap.width, bitmap.height, resize);
+    const { width, height } = spot;
     const canvas =
       typeof OffscreenCanvas === 'function'
         ? new OffscreenCanvas(width, height)
@@ -59,9 +101,11 @@ export async function drawToCanvas(
         throw new ImageRecodeError('invalid-options', `\`background\` is not a CSS colour: ${background}`);
       }
       context.fillRect(0, 0, width, height);
+      // Around the image only: its own transparency stays.
+      if (!under) context.clearRect(spot.dx, spot.dy, spot.dw, spot.dh);
     }
-    context.drawImage(bitmap, 0, 0, width, height);
-    return { canvas, context, width, height };
+    context.drawImage(bitmap, spot.sx, spot.sy, spot.sw, spot.sh, spot.dx, spot.dy, spot.dw, spot.dh);
+    return { canvas, context, width, height, limited: spot.limited };
   } finally {
     bitmap.close();
   }

@@ -2,7 +2,7 @@ import { ImageRecodeError } from './errors.ts';
 import { drawToCanvas, encodeNative } from './native.ts';
 import { EXTENSION, MIME, SIGNATURE_BYTES, detectFormat, type ImageFormat } from './signature.ts';
 
-import type { ConvertWarning, MetadataEdit, MetadataMode, MetadataValues } from './types.ts';
+import type { ConvertWarning, MetadataEdit, MetadataMode, MetadataValues, ResizeOptions } from './types.ts';
 
 export { ImageRecodeError, type ImageRecodeErrorCode } from './errors.ts';
 export type { ImageFormat } from './signature.ts';
@@ -13,11 +13,22 @@ export type {
   MetadataMode,
   MetadataValues,
   Orientation,
+  ResizeFit,
+  ResizeOptions,
 } from './types.ts';
 
 interface CommonOptions {
-  /** Downscale to this width, keeping the aspect ratio. Never upscales. */
-  maxWidth?: number;
+  /**
+   * Change the size. `{ width: 1600 }` limits the width and keeps the
+   * proportions; see `ResizeOptions` for exact sizes. Never enlarges unless
+   * `upscale` is set.
+   */
+  resize?: ResizeOptions;
+  /**
+   * CSS colour around the image for `resize.fit: 'contain'`. Without it the
+   * margins are transparent in WebP and PNG.
+   */
+  background?: string;
   /** What to do with EXIF and XMP of the input. Default 'strip'. */
   metadata?: MetadataMode;
   /**
@@ -40,8 +51,8 @@ export type ConvertOptions =
   | (LossyOptions & {
       to: 'jpeg';
       /**
-       * JPEG has no transparency: transparent areas are painted with this
-       * CSS colour. Default '#ffffff'.
+       * JPEG has no transparency: transparent areas, and the margins of
+       * `fit: 'contain'`, are painted with this CSS colour. Default '#ffffff'.
        */
       background?: string;
     })
@@ -56,9 +67,6 @@ export interface ConvertResult {
   warnings: ConvertWarning[];
 }
 
-/** Largest side the WebP format can store. */
-const WEBP_MAX_SIDE = 16383;
-
 function outputName(source: Blob, format: ImageFormat): string {
   const name = 'name' in source && typeof source.name === 'string' ? source.name : '';
   const base = name.replace(/\.[^./\\]+$/, '') || 'image';
@@ -66,13 +74,17 @@ function outputName(source: Blob, format: ImageFormat): string {
 }
 
 /** Callers without type checking pass paths, URLs, buffers and image elements here. */
-function checkSource(source: unknown): asserts source is Blob {
-  // By shape, not `instanceof`: a File from another frame is a Blob of that frame.
+// By shape, not `instanceof`: a File from another frame is a Blob of that frame.
+function isBlob(source: unknown): source is Blob {
   const blob = source as Partial<Blob> | null | undefined;
-  if (!blob || typeof blob.arrayBuffer !== 'function' || typeof blob.slice !== 'function' || typeof blob.size !== 'number') {
+  return !!blob && typeof blob.arrayBuffer === 'function' && typeof blob.slice === 'function' && typeof blob.size === 'number';
+}
+
+function checkSource(source: unknown): asserts source is Blob {
+  if (!isBlob(source)) {
     throw new ImageRecodeError(
       'invalid-options',
-      'The image must be a File or a Blob, for example from an <input type="file"> or from `await (await fetch(url)).blob()`.',
+      'The image must be a File or a Blob; for a URL use `await (await fetch(url)).blob()`.',
     );
   }
 }
@@ -85,18 +97,37 @@ function checkOptions(options: ConvertOptions): void {
   if (quality !== undefined && !(typeof quality === 'number' && quality >= 0 && quality <= 100)) {
     throw new ImageRecodeError('invalid-options', '`quality` must be a number from 0 to 100.');
   }
-  const background = 'background' in options ? options.background : undefined;
+  const resize = options.resize as (ResizeOptions & { [key: string]: unknown }) | null | undefined;
+  if (resize !== undefined) {
+    const size = (value: unknown): boolean => value === undefined || (Number.isInteger(value) && (value as number) > 0);
+    const { width, height, fit = 'inside', upscale } = resize ?? {};
+    const exact = fit === 'cover' || fit === 'contain';
+    if (
+      !resize ||
+      typeof resize !== 'object' ||
+      !size(width) ||
+      !size(height) ||
+      (!exact && fit !== 'inside') ||
+      !(exact ? width && height : width || height) ||
+      (upscale !== undefined && typeof upscale !== 'boolean')
+    ) {
+      throw new ImageRecodeError(
+        'invalid-options',
+        "`resize` must be { width, height, fit, upscale }: whole pixels above 0; fit 'inside' needs one side, 'cover' and 'contain' both.",
+      );
+    }
+  }
+  if ('maxWidth' in options) {
+    throw new ImageRecodeError('invalid-options', '`maxWidth` was replaced by `resize: { width }`.');
+  }
+  const { background } = options;
   if (background !== undefined) {
-    if (options.to !== 'jpeg') {
-      throw new ImageRecodeError('invalid-options', "`background` only applies to `to: 'jpeg'`.");
+    if (options.to !== 'jpeg' && resize?.fit !== 'contain') {
+      throw new ImageRecodeError('invalid-options', "`background` only applies to `to: 'jpeg'` and `fit: 'contain'`.");
     }
     if (typeof background !== 'string' || !background.trim()) {
       throw new ImageRecodeError('invalid-options', '`background` must be a CSS colour string.');
     }
-  }
-  const { maxWidth } = options;
-  if (maxWidth !== undefined && !(Number.isInteger(maxWidth) && maxWidth > 0)) {
-    throw new ImageRecodeError('invalid-options', '`maxWidth` must be a positive integer.');
   }
   const edit: unknown = options.editMetadata;
   if (edit !== undefined && (typeof edit !== 'object' || edit === null || 'orientation' in edit)) {
@@ -140,8 +171,8 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const editor = options.editMetadata ? await import('./metadata/edit.ts') : undefined;
   const edit = editor && options.editMetadata ? editor.checkEdit(options.editMetadata) : undefined;
 
-  const background = to === 'jpeg' ? (('background' in options && options.background) || '#ffffff') : undefined;
-  const surface = await drawToCanvas(source, options.maxWidth, background);
+  const background = options.background || (to === 'jpeg' ? '#ffffff' : undefined);
+  const surface = await drawToCanvas(source, options.resize, background, to === 'jpeg');
   throwIfAborted(signal);
 
   const { width, height } = surface;
@@ -150,6 +181,7 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const finish = async (encoded: Blob, encoder: ConvertResult['encoder']): Promise<ConvertResult> => {
     let body: Blob | Uint8Array<ArrayBuffer> = encoded;
     let warnings: ConvertWarning[] = [];
+    const limited: ConvertWarning[] = surface.limited ? ['resize-limited'] : [];
     const mode = options.metadata ?? 'strip';
     if (mode !== 'strip') {
       try {
@@ -175,7 +207,7 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
       const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body;
       body = editor.editFields(bytes, edit) as Uint8Array<ArrayBuffer>;
     }
-    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings };
+    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings: [...limited, ...warnings] };
   };
 
   const blob = await encodeNative(surface, MIME[to], to === 'png' ? undefined : quality / 100);
@@ -190,28 +222,60 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   }
 
   // The browser cannot write WebP: use our own encoder.
-  if (width > WEBP_MAX_SIDE || height > WEBP_MAX_SIDE) {
-    throw new ImageRecodeError(
-      'too-large',
-      `WebP stores at most ${WEBP_MAX_SIDE} pixels per side; this image is ${width}x${height}. Set maxWidth.`,
-    );
-  }
-  let pixels: Uint8ClampedArray;
-  try {
-    pixels = surface.context.getImageData(0, 0, width, height).data;
-  } catch (cause) {
-    throw new ImageRecodeError('too-large', 'The browser could not read the pixels of this image.', {
-      cause,
-    });
-  }
-  throwIfAborted(signal);
-
-  const { encodeOffThread } = await import('./webp/client.ts');
-  const bytes = await encodeOffThread(pixels, width, height, quality, signal);
-  if (detectFormat(bytes) !== 'webp') {
-    throw new ImageRecodeError('encode-failed', 'The WebP encoder produced an invalid file.');
-  }
+  const { encodeSurface } = await import('./webp/client.ts');
+  const bytes = await encodeSurface(surface, quality, signal);
   return finish(new Blob([bytes as Uint8Array<ArrayBuffer>]), 'own');
+}
+
+/** The changed bytes as a file with the name and type of the one they came from. */
+function rewrap(source: Blob, bytes: Uint8Array): { file: File } {
+  const format = detectFormat(bytes);
+  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name : `image.${format ? EXTENSION[format] : 'bin'}`;
+  return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: format ? MIME[format] : source.type }) };
+}
+
+/** One input of `convertImages`: either `file` or `error` is set. */
+export interface ConvertedItem {
+  /** The input, as it was given. */
+  source: Blob;
+  file?: File;
+  encoder?: ConvertResult['encoder'];
+  warnings?: ConvertWarning[];
+  /** Why this input could not be converted. The others still are. */
+  error?: ImageRecodeError;
+}
+
+/**
+ * Convert several images with the same options, one at a time and in the
+ * order given:
+ *
+ *     for await (const { source, file, error } of convertImages(input.files, { to: 'webp' })) { ... }
+ *
+ * An input that fails is reported in its item and the rest go on. Wrong
+ * options throw at once, before any work. To stop early, leave the loop or
+ * abort the `signal`; an abort makes the loop throw with code 'aborted'.
+ */
+export function convertImages(sources: Iterable<Blob> | ArrayLike<Blob>, options: ConvertOptions): AsyncGenerator<ConvertedItem, void, void> {
+  checkOptions(options);
+  const given = sources as Partial<Iterable<Blob> & ArrayLike<Blob>> | null | undefined;
+  if (!given || typeof given === 'string' || (typeof given[Symbol.iterator] !== 'function' && typeof given.length !== 'number')) {
+    throw new ImageRecodeError('invalid-options', 'The images must be an array or a FileList.');
+  }
+  const list = Array.from(sources);
+  return (async function* () {
+    for (const source of list) {
+      try {
+        yield { source, ...(await convertImage(source, options)) };
+      } catch (cause) {
+        const error =
+          cause instanceof ImageRecodeError ? cause : new ImageRecodeError('encode-failed', 'The conversion failed.', { cause });
+        // A wrong image is this item's problem; wrong options and an abort are everyone's.
+        const own = error.code !== 'aborted' && (error.code !== 'invalid-options' || !isBlob(source));
+        if (!own) throw error;
+        yield { source, error };
+      }
+    }
+  })();
 }
 
 /**
@@ -233,9 +297,7 @@ export async function editMetadata(source: Blob, edit: MetadataEdit): Promise<{ 
   checkSource(source);
   const [{ editFields }, buffer] = await Promise.all([import('./metadata/edit.ts'), source.arrayBuffer()]);
   const bytes = editFields(new Uint8Array(buffer), edit);
-  const format = detectFormat(bytes);
-  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name : `image.${format ? EXTENSION[format] : 'bin'}`;
-  return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: format ? MIME[format] : source.type }) };
+  return rewrap(source, bytes);
 }
 
 /**
@@ -248,7 +310,5 @@ export async function stripMetadata(source: Blob): Promise<{ file: File }> {
   checkSource(source);
   const [{ stripAll }, buffer] = await Promise.all([import('./metadata/strip.ts'), source.arrayBuffer()]);
   const bytes = stripAll(new Uint8Array(buffer));
-  const format = detectFormat(bytes);
-  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name : `image.${format ? EXTENSION[format] : 'bin'}`;
-  return { file: new File([bytes as Uint8Array<ArrayBuffer>], name, { type: format ? MIME[format] : source.type }) };
+  return rewrap(source, bytes);
 }

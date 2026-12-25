@@ -21,7 +21,32 @@ export type ConvertWarning =
   /** Metadata is read from JPEG, PNG and WebP inputs only; this input is something else. */
   | 'metadata-source-unsupported'
   /** Metadata could not be written into the result; the result has none. */
-  | 'metadata-failed';
+  | 'metadata-failed'
+  /**
+   * `fit: 'cover'` asked for a size larger than the image and `upscale` is off:
+   * the image was cropped to the proportions and not enlarged, so the result is smaller.
+   */
+  | 'resize-limited';
+
+/** How the image is fitted to the size given in `resize`. */
+export type ResizeFit =
+  /** The whole image fits within the size; one side may come out shorter. Nothing is cut. */
+  | 'inside'
+  /** Exactly the size; what does not fit is cut off evenly from both sides. */
+  | 'cover'
+  /** Exactly the size; the whole image is inside, the rest is background or transparent. */
+  | 'contain';
+
+export interface ResizeOptions {
+  /** Pixels, after the image is turned as its EXIF says. */
+  width?: number;
+  /** Pixels. `fit: 'cover'` and `'contain'` need both sides, `'inside'` at least one. */
+  height?: number;
+  /** Default 'inside'. */
+  fit?: ResizeFit;
+  /** Allow enlarging a smaller image. Default false. */
+  upscale?: boolean;
+}
 
 /** EXIF orientation: 1 is upright, 3 is upside down, 6 and 8 are quarter turns, 2/4/5/7 are mirrored. */
 export type Orientation = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
