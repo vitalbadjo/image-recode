@@ -38,7 +38,15 @@
 <p>
   <input id="file" type="file" accept="image/*">
   <label>quality <input id="quality" type="number" min="0" max="100" value="80" style="width:70px"></label>
-  <label>max width <input id="maxWidth" type="number" min="0" value="1600" style="width:90px"></label>
+  <label>width <input id="rWidth" type="number" min="0" value="1600" style="width:90px"></label>
+  <label>height <input id="rHeight" type="number" min="0" value="" style="width:90px"></label>
+  <label>fit
+    <select id="rFit">
+      <option value="inside">inside</option>
+      <option value="cover">cover</option>
+      <option value="contain">contain</option>
+    </select>
+  </label>
   <label>metadata
     <select id="metadata">
       <option value="strip">strip</option>
@@ -99,7 +107,7 @@
 <img id="alpha" alt="" class="checker">
 
 <script type="module">
-import { convertImage, editMetadata, readMetadata, stripMetadata, ImageRecodeError } from '/dist/index.js';
+import { convertImage, convertImages, editMetadata, readMetadata, stripMetadata, ImageRecodeError } from '/dist/index.js';
 import { detectFormat } from '/dist/signature.js';
 import { sampleExif, sampleXmp } from '/test/fixtures/tiff.js';
 
@@ -319,6 +327,100 @@ async function exifTags(exif) {
   return list.sort();
 }
 
+/** Reference reduction: the exact average of the source pixels under each result pixel, as RGB. */
+function areaAverage(src, W, H, w, h) {
+  const out = new Float32Array(w * h * 3);
+  const fx = W / w;
+  const fy = H / h;
+  for (let y = 0; y < h; y++) {
+    const y0 = y * fy;
+    const y1 = y0 + fy;
+    for (let x = 0; x < w; x++) {
+      const x0 = x * fx;
+      const x1 = x0 + fx;
+      let r = 0, g = 0, b = 0, area = 0;
+      for (let sy = Math.floor(y0); sy < Math.ceil(y1); sy++) {
+        const wy = Math.min(sy + 1, y1) - Math.max(sy, y0);
+        for (let sx = Math.floor(x0); sx < Math.ceil(x1); sx++) {
+          const weight = wy * (Math.min(sx + 1, x1) - Math.max(sx, x0));
+          const p = (sy * W + sx) * 4;
+          r += src[p] * weight;
+          g += src[p + 1] * weight;
+          b += src[p + 2] * weight;
+          area += weight;
+        }
+      }
+      const o = (y * w + x) * 3;
+      out[o] = r / area;
+      out[o + 1] = g / area;
+      out[o + 2] = b / area;
+    }
+  }
+  return out;
+}
+
+/** Reference reduction: Lanczos-3, widened by the reduction factor, one axis at a time. */
+function lanczos(src, W, H, w, h) {
+  const kernel = (x) => (x === 0 ? 1 : Math.abs(x) >= 3 ? 0 : (3 * Math.sin(Math.PI * x) * Math.sin((Math.PI * x) / 3)) / (Math.PI * Math.PI * x * x));
+  const pass = (input, IW, IH, size, horizontal) => {
+    const OW = horizontal ? size : IW;
+    const OH = horizontal ? IH : size;
+    const out = new Float32Array(OW * OH * 3);
+    const length = horizontal ? IW : IH;
+    const factor = length / size;
+    const taps = [];
+    for (let o = 0; o < size; o++) {
+      const centre = (o + 0.5) * factor - 0.5;
+      const first = Math.max(0, Math.ceil(centre - 3 * factor));
+      const last = Math.min(length - 1, Math.floor(centre + 3 * factor));
+      const weights = [];
+      let sum = 0;
+      for (let i = first; i <= last; i++) {
+        const v = kernel((i - centre) / factor);
+        weights.push(v);
+        sum += v;
+      }
+      taps.push([first, weights.map((v) => v / sum)]);
+    }
+    for (let y = 0; y < OH; y++) {
+      for (let x = 0; x < OW; x++) {
+        const [first, weights] = taps[horizontal ? x : y];
+        let r = 0, g = 0, b = 0;
+        for (let k = 0; k < weights.length; k++) {
+          const p = (horizontal ? y * IW + first + k : (first + k) * IW + x) * 3;
+          r += input[p] * weights[k];
+          g += input[p + 1] * weights[k];
+          b += input[p + 2] * weights[k];
+        }
+        const o = (y * OW + x) * 3;
+        out[o] = Math.min(255, Math.max(0, r));
+        out[o + 1] = Math.min(255, Math.max(0, g));
+        out[o + 2] = Math.min(255, Math.max(0, b));
+      }
+    }
+    return out;
+  };
+  const rgb = new Float32Array(W * H * 3);
+  for (let i = 0, j = 0; i < W * H; i++, j += 4) {
+    rgb[i * 3] = src[j];
+    rgb[i * 3 + 1] = src[j + 1];
+    rgb[i * 3 + 2] = src[j + 2];
+  }
+  return pass(pass(rgb, W, H, w, true), w, H, h, false);
+}
+
+/** PSNR in dB between RGBA pixels and an RGB reference. */
+function closeness(rgba, reference) {
+  let sum = 0;
+  for (let i = 0, j = 0; i < reference.length; i += 3, j += 4) {
+    for (let c = 0; c < 3; c++) {
+      const d = rgba[j + c] - reference[i + c];
+      sum += d * d;
+    }
+  }
+  return 10 * Math.log10((255 * 255 * reference.length) / Math.max(sum, 1e-9));
+}
+
 /** Let the browser itself decode a file (honouring EXIF orientation). */
 async function browserDecodes(file) {
   const bitmap = await createImageBitmap(file);
@@ -376,15 +478,15 @@ async function runAll() {
   // Resizing, in every format.
   for (const to of ['jpeg', 'png', 'webp']) {
     try {
-      const { file, encoder } = await convertImage(source, { to, maxWidth: 600 });
+      const { file, encoder } = await convertImage(source, { to, resize: { width: 600 } });
       const real = detectFormat(await head(file));
       const size = await browserDecodes(file);
-      const small = await convertImage(source, { to, maxWidth: 5000 });
+      const small = await convertImage(source, { to, resize: { width: 5000 } });
       const kept = await browserDecodes(small.file);
-      check(`to: "${to}" with maxWidth`, real === to && size.width === 600 && size.height === 400 && kept.width === 1200,
-        `maxWidth 600: ${size.width}x${size.height}, ${file.size} bytes, encoder: ${encoder}; maxWidth 5000 (no upscaling): ${kept.width}x${kept.height}`);
+      check(`to: "${to}" with resize.width`, real === to && size.width === 600 && size.height === 400 && kept.width === 1200,
+        `width 600: ${size.width}x${size.height}, ${file.size} bytes, encoder: ${encoder}; width 5000 (no upscaling): ${kept.width}x${kept.height}`);
     } catch (error) {
-      check(`to: "${to}" with maxWidth`, false, failure(error));
+      check(`to: "${to}" with resize.width`, false, failure(error));
     }
   }
 
@@ -506,7 +608,7 @@ async function runAll() {
   for (const to of ['jpeg', 'png', 'webp']) {
     const name = `editMetadata on ${to}: set, read back, remove`;
     try {
-      const plain = (await convertImage(source, { to, maxWidth: 300 })).file;
+      const plain = (await convertImage(source, { to, resize: { width: 300 } })).file;
       const before = await browserDecodes(plain);
       const empty = await readMetadata(plain);
       const { file } = await editMetadata(plain, EDIT);
@@ -609,14 +711,14 @@ async function runAll() {
   try {
     const turned = {};
     for (const to of ['jpeg', 'png']) {
-      const plain = (await convertImage(source, { to, maxWidth: 300 })).file;
+      const plain = (await convertImage(source, { to, resize: { width: 300 } })).file;
       const { file } = await editMetadata(plain, { orientation: 6 });
       const size = await browserDecodes(file);
       turned[to] = size.width === 200 && size.height === 300;
     }
     // The library refuses orientation for WebP; build such a file by hand to see what the browser does with it.
     const [{ editExif }, { changeBlocks }] = await Promise.all([import('/dist/metadata/fields.js'), import('/dist/metadata/replace.js')]);
-    const webp = new Uint8Array(await (await convertImage(source, { to: 'webp', maxWidth: 300 })).file.arrayBuffer());
+    const webp = new Uint8Array(await (await convertImage(source, { to: 'webp', resize: { width: 300 } })).file.arrayBuffer());
     const webpSize = await browserDecodes(new Blob([changeBlocks(webp, 'webp', { exif: editExif(undefined, { orientation: 6 }) })], { type: 'image/webp' }));
     turned.webp = webpSize.width === 200 && webpSize.height === 300;
     let refused = 'resolved';
@@ -630,6 +732,153 @@ async function runAll() {
       `editMetadata on WebP with orientation: ${refused}`);
   } catch (error) {
     check('Orientation: JPEG turns, WebP is refused by the library', false, failure(error));
+  }
+
+  // Resizing. The picture is three bands, red, green and blue, each 400 px wide.
+  try {
+    const bands = document.createElement('canvas');
+    bands.width = 1200;
+    bands.height = 800;
+    const bctx = bands.getContext('2d');
+    ['#ff0000', '#00ff00', '#0000ff'].forEach((colour, i) => {
+      bctx.fillStyle = colour;
+      bctx.fillRect(i * 400, 0, 400, 800);
+    });
+    const picture = new File([await canvasBlob(bands, 'image/png')], 'bands.png', { type: 'image/png' });
+    const resized = async (to, resize, extra) => {
+      const result = await convertImage(picture, { to, resize, ...extra });
+      const shown = await browserDecodes(result.file);
+      const at = (x, y) => [...shown.data.subarray((y * shown.width + x) * 4, (y * shown.width + x) * 4 + 4)];
+      return { size: `${shown.width}x${shown.height}`, at, warnings: result.warnings };
+    };
+    const near = (pixel, expected) => pixel.every((v, i) => Math.abs(v - expected[i]) <= 6);
+    const notes = [];
+    const expect = (label, pass, got) => {
+      notes.push(`${label}: ${got}${pass ? '' : ' (WRONG)'}`);
+      return pass;
+    };
+    let good = true;
+    const inside = await resized('png', { width: 600 });
+    good = expect('inside width 600', inside.size === '600x400' && near(inside.at(300, 200), [0, 255, 0, 255]), inside.size) && good;
+    const byHeight = await resized('png', { height: 200 });
+    good = expect('inside height 200', byHeight.size === '300x200', byHeight.size) && good;
+    const box = await resized('png', { width: 500, height: 500 });
+    good = expect('inside 500x500', box.size === '500x333', box.size) && good;
+    const grown = await resized('png', { width: 2400, upscale: true });
+    good = expect('inside width 2400 with upscale', grown.size === '2400x1600', grown.size) && good;
+    const cover = await resized('png', { width: 400, height: 800, fit: 'cover' });
+    good = expect('cover 400x800 keeps the middle band', cover.size === '400x800' && near(cover.at(8, 400), [0, 255, 0, 255]) && near(cover.at(391, 400), [0, 255, 0, 255]) && cover.warnings.length === 0,
+      `${cover.size}, left edge ${cover.at(8, 400)}, right edge ${cover.at(391, 400)}`) && good;
+    const small = await resized('png', { width: 2000, height: 2000, fit: 'cover' });
+    good = expect('cover 2000x2000 on a smaller picture', small.size === '800x800' && small.warnings.includes('resize-limited') && near(small.at(400, 400), [0, 255, 0, 255]),
+      `${small.size}, warnings ${JSON.stringify(small.warnings)}`) && good;
+    const clear = await resized('png', { width: 600, height: 600, fit: 'contain' });
+    good = expect('contain 600x600, PNG', clear.size === '600x600' && clear.at(300, 20)[3] === 0 && clear.at(300, 580)[3] === 0 && near(clear.at(300, 300), [0, 255, 0, 255]) && near(clear.at(20, 300), [255, 0, 0, 255]),
+      `${clear.size}, margin alpha ${clear.at(300, 20)[3]}, middle ${clear.at(300, 300)}`) && good;
+    const clearWebp = await resized('webp', { width: 600, height: 600, fit: 'contain' });
+    good = expect('contain 600x600, WebP', clearWebp.size === '600x600' && clearWebp.at(300, 20)[3] === 0 && clearWebp.at(300, 300)[3] === 255,
+      `${clearWebp.size}, margin alpha ${clearWebp.at(300, 20)[3]}`) && good;
+    const filled = await resized('png', { width: 600, height: 600, fit: 'contain' }, { background: '#102030' });
+    good = expect('contain with background, PNG', near(filled.at(300, 20), [16, 32, 48, 255]) && near(filled.at(300, 300), [0, 255, 0, 255]), `margin ${filled.at(300, 20)}`) && good;
+    const jpeg = await resized('jpeg', { width: 600, height: 600, fit: 'contain' });
+    good = expect('contain, JPEG without background is white', jpeg.size === '600x600' && near(jpeg.at(300, 20), [255, 255, 255, 255]), `margin ${jpeg.at(300, 20)}`) && good;
+    // Transparency of the picture itself is not painted over by the margin colour.
+    const holed = await convertImage(transparent, { to: 'png', resize: { width: 800, height: 800, fit: 'contain' }, background: '#102030' });
+    const holedShown = await browserDecodes(holed.file);
+    const holeAlpha = holedShown.data[(230 * 800 + 130) * 4 + 3]; // 30 px into the picture, which sits at 100,200
+    good = expect('contain with background keeps the picture\'s own transparency', holeAlpha === 0 && near([...holedShown.data.subarray((20 * 800 + 400) * 4, (20 * 800 + 400) * 4 + 4)], [16, 32, 48, 255]), `alpha inside the picture's hole: ${holeAlpha}`) && good;
+    check('Resize: inside, cover, contain, upscale', good, notes.join('; '));
+  } catch (error) {
+    check('Resize: inside, cover, contain, upscale', false, failure(error));
+  }
+
+  // Sizes are counted after the picture is turned, and EXIF then carries the new size.
+  try {
+    const phone = await testJpegWithMetadata();
+    const { file } = await convertImage(phone, { to: 'jpeg', resize: { width: 100 }, metadata: 'keep' });
+    const shown = await browserDecodes(file);
+    const { readBlocks } = await import('/dist/metadata/container.js');
+    const tags = await exifTags(readBlocks(new Uint8Array(await file.arrayBuffer()))?.exif);
+    const number = (tag) => {
+      const hex = tags.find((t) => t.startsWith(`exif.${tag}:`))?.split(':')[2] ?? '';
+      const bytes = hex.match(/../g)?.map((h) => parseInt(h, 16)) ?? [];
+      // Short or long, either byte order: the value is small, so the other bytes are zero.
+      return bytes.reduce((sum, b) => sum + b, 0);
+    };
+    const exifSize = `${number('a002')}x${number('a003')}`;
+    const square = await convertImage(phone, { to: 'jpeg', resize: { width: 120, height: 120, fit: 'cover' } });
+    const squareShown = await browserDecodes(square.file);
+    check('Resize of a photo stored sideways', shown.width === 100 && shown.height === 150 && exifSize === '100x150' && squareShown.width === 120 && squareShown.height === 120,
+      `stored 300x200 with orientation 6; width 100 gives ${shown.width}x${shown.height}, EXIF says ${exifSize}; cover 120x120 gives ${squareShown.width}x${squareShown.height}`);
+  } catch (error) {
+    check('Resize of a photo stored sideways', false, failure(error));
+  }
+
+  // Several files at once.
+  try {
+    const broken = new File([new Uint8Array([1, 2, 3])], 'broken.jpg', { type: 'image/jpeg' });
+    const inputs = [source, broken, transparent];
+    const items = [];
+    for await (const item of convertImages(inputs, { to: 'webp', resize: { width: 300 } })) items.push(item);
+    const order = items.every((item, i) => item.source === inputs[i]);
+    const shape = items.map((item) => (item.file ? item.file.name : item.error?.code));
+    let stopped = 0;
+    for await (const item of convertImages(inputs, { to: 'png' })) {
+      stopped++;
+      if (item) break;
+    }
+    let thrown = 'no error';
+    try {
+      convertImages(inputs, { to: 'gif' });
+    } catch (error) {
+      thrown = error.code;
+    }
+    const controller = new AbortController();
+    let aborted = 'no error';
+    let before = 0;
+    try {
+      for await (const item of convertImages(inputs, { to: 'webp', signal: controller.signal })) {
+        before += item ? 1 : 0;
+        controller.abort();
+      }
+    } catch (error) {
+      aborted = error.code;
+    }
+    check('convertImages: order, a broken file in the middle, stopping',
+      order && JSON.stringify(shape) === '["photo.webp","decode-failed","transparent.webp"]' && stopped === 1 && thrown === 'invalid-options' && aborted === 'aborted' && before === 1,
+      `results in order: ${order}, ${JSON.stringify(shape)}; left the loop after ${stopped}; wrong options: ${thrown}; abort after ${before}: ${aborted}`);
+  } catch (error) {
+    check('convertImages: order, a broken file in the middle, stopping', false, failure(error));
+  }
+
+  // How well this browser shrinks pictures. The library leaves that to the browser,
+  // so the answer differs between browsers.
+  try {
+    const W = 1600;
+    const H = 1200;
+    const detailed = drawPhotoLike(W, H, false);
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    canvas.getContext('2d').putImageData(detailed, 0, 0);
+    const big = new File([await canvasBlob(canvas, 'image/png')], 'detail.png', { type: 'image/png' });
+    const parts = [];
+    let worst = Infinity;
+    for (const width of [800, 485, 200]) {
+      const height = Math.round((H * width) / W);
+      const { file } = await convertImage(big, { to: 'png', resize: { width } });
+      const got = await browserDecodes(file);
+      const db = Math.max(closeness(got.data, areaAverage(detailed.data, W, H, width, height)), closeness(got.data, lanczos(detailed.data, W, H, width, height)));
+      worst = Math.min(worst, db);
+      parts.push(`to ${width}x${height} (÷${(W / width).toFixed(1)}): ${db.toFixed(1)} dB`);
+    }
+    check('Quality of shrinking in this browser', worst >= 29,
+      `${parts.join('; ')}. Closeness to a careful reduction (the better of an exact area average and Lanczos); ` +
+      'above 30 dB is fine, 20 to 26 dB means the browser skips pixels and thin lines and textures shimmer. ' +
+      `Canvas: ${typeof OffscreenCanvas === 'function' ? 'OffscreenCanvas' : '<canvas>'}, ` +
+      `imageSmoothingQuality ${'imageSmoothingQuality' in CanvasRenderingContext2D.prototype ? 'supported' : 'not supported'}`);
+  } catch (error) {
+    check('Quality of shrinking in this browser', false, failure(error));
   }
 
   // A file that is not an image.
@@ -684,12 +933,14 @@ $('file').addEventListener('change', async () => {
   if (!input) return;
   $('own').textContent = 'Converting…';
   try {
-    const maxWidth = Number($('maxWidth').value) || undefined;
+    const width = Number($('rWidth').value) || undefined;
+    const height = Number($('rHeight').value) || undefined;
+    const resize = width || height ? { width, height, fit: $('rFit').value } : undefined;
     const t0 = performance.now();
     const { file, encoder, warnings } = await convertImage(input, {
       to: 'webp',
       quality: Number($('quality').value),
-      maxWidth,
+      resize,
       metadata: $('metadata').value,
     });
     const ms = Math.round(performance.now() - t0);
