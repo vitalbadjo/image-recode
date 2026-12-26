@@ -37,6 +37,13 @@
 <h2>2. Your own photo</h2>
 <p>
   <input id="file" type="file" accept="image/*">
+  <label>to
+    <select id="to">
+      <option value="webp">webp</option>
+      <option value="jpeg">jpeg</option>
+      <option value="jpeg444">jpeg, chroma 4:4:4</option>
+    </select>
+  </label>
   <label>quality <input id="quality" type="number" min="0" max="100" value="80" style="width:70px"></label>
   <label>width <input id="rWidth" type="number" min="0" value="1600" style="width:90px"></label>
   <label>height <input id="rHeight" type="number" min="0" value="" style="width:90px"></label>
@@ -96,8 +103,8 @@
 <p><a id="editDownload" hidden>Download the edited file</a></p>
 <img id="editPreview" alt="">
 
-<h2>4. Speed of our encoder</h2>
-<p class="muted">Encodes pictures generated on this page with the library's own WebP encoder at quality 80. Every run starts a new worker, as <code>convertImage</code> does. Keep the page in front and the phone unlocked while it runs; on a phone it takes about a minute.</p>
+<h2>4. Speed of our encoders</h2>
+<p class="muted">Encodes pictures generated on this page with the library's own WebP and JPEG encoders at quality 80, and 12 MP with the browser's own JPEG encoder for comparison. Every run starts a new worker, as <code>convertImage</code> does. Keep the page in front and the phone unlocked while it runs; on a phone it takes about a minute.</p>
 <p><button id="speedRun">Measure speed</button> <button id="speedCopy" hidden>Copy result</button> <span id="speedCopied" class="muted"></span></p>
 <p id="speedStatus" class="muted"></p>
 <textarea id="speedResult" readonly hidden style="width:100%;height:190px;font:13px/1.4 ui-monospace,Menlo,monospace;box-sizing:border-box"></textarea>
@@ -453,8 +460,8 @@ async function runAll() {
 
   // The speed measurement of section 4 downloads the encoder itself.
   const speedNote = speedRan ? ' (the speed measurement on this page had already downloaded the encoder; reload to check this)' : '';
-  check('Nothing lazy downloaded before it is needed', (speedRan || !loaded('webp')) && !loaded('metadata'),
-    `encoder: ${loaded('webp') ? 'fetched' : 'not fetched'}, metadata: ${loaded('metadata') ? 'fetched' : 'not fetched'}${speedNote}`);
+  check('Nothing lazy downloaded before it is needed', (speedRan || (!loaded('webp') && !loaded('jpeg'))) && !loaded('metadata'),
+    `WebP encoder: ${loaded('webp') ? 'fetched' : 'not fetched'}, JPEG encoder: ${loaded('jpeg') ? 'fetched' : 'not fetched'}, metadata: ${loaded('metadata') ? 'fetched' : 'not fetched'}${speedNote}`);
 
   // The promise of the library.
   try {
@@ -473,6 +480,78 @@ async function runAll() {
     $('preview').src = URL.createObjectURL(file);
   } catch (error) {
     check('convertImage(..., { to: "webp" }) returns a real WebP', false, failure(error));
+  }
+
+  // JPEG is written by the library's own encoder in every browser.
+  try {
+    const t0 = performance.now();
+    const { file, encoder, warnings } = await convertImage(source, { to: 'jpeg', quality: 80 });
+    const ms = Math.round(performance.now() - t0);
+    const real = detectFormat(await head(file));
+    const size = await browserDecodes(file);
+    check('convertImage(..., { to: "jpeg" }) returns a JPEG from our own encoder',
+      real === 'jpeg' && file.type === 'image/jpeg' && encoder === 'own' && warnings.length === 0 && size.width === 1200 && size.height === 800,
+      `first bytes: ${real}, file.type: ${file.type}, encoder: ${encoder}, ${size.width}x${size.height}, ${file.size} bytes, ${ms} ms`);
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 800;
+    const bitmap = await createImageBitmap(source);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const own = await canvasBlob(canvas, 'image/jpeg', 0.8);
+    row('The same picture from this browser\'s canvas at the same quality', null,
+      own ? `${own.size} bytes; ours is ${Math.abs(Math.round((file.size / own.size - 1) * 100))}% ${file.size < own.size ? 'smaller' : 'larger'} (a generated picture, not a photo)` : 'the canvas returned nothing');
+    const full = await convertImage(source, { to: 'jpeg', quality: 80, chroma: '4:4:4' });
+    const fullSize = await browserDecodes(full.file);
+    check('chroma: "4:4:4" gives a larger JPEG that opens at the same size', full.encoder === 'own' && full.file.size > file.size && fullSize.width === 1200 && fullSize.height === 800,
+      `${full.file.size} bytes against ${file.size}, ${fullSize.width}x${fullSize.height}`);
+    let refused = '';
+    try {
+      await convertImage(source, { to: 'jpeg', chroma: '4:2:2' });
+    } catch (error) {
+      refused = error.code;
+    }
+    check('A wrong chroma is refused', refused === 'invalid-options', `code: ${refused || 'none, it converted'}`);
+  } catch (error) {
+    check('convertImage(..., { to: "jpeg" }) returns a JPEG from our own encoder', false, failure(error));
+  }
+
+  // The same pixels must give the same bytes in every browser and in Node:
+  // the checksums are the ones in test/codec/jpeg.test.ts.
+  try {
+    const { encodeJpeg } = await import('/dist/jpeg/encode.js');
+    const width = 331;
+    const height = 257;
+    const data = new Uint8ClampedArray(width * height * 4);
+    let seed = 1;
+    for (let y = 0, i = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, i += 4) {
+        seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+        data[i] = (x * 5 + y * 3) & 255;
+        data[i + 1] = (((x * x) >> 6) + y) & 255;
+        data[i + 2] = ((x >> 5) + (y >> 5)) & 1 ? seed >>> 24 : 255 - ((x + y) & 255);
+        data[i + 3] = x >= width - 24 ? (seed >>> 16) & 255 : 255;
+      }
+    }
+    const sums = [];
+    for (const chroma of ['4:2:0', '4:4:4']) {
+      for (const quality of [80, 37.5]) {
+        const bytes = encodeJpeg({ data, width, height }, { quality, chroma });
+        // Not SHA-256: crypto.subtle needs https or localhost, and a phone on Wi-Fi gets plain http.
+        let a = 0x811c9dc5;
+        let b = bytes.length;
+        for (let i = 0; i < bytes.length; i++) {
+          a = Math.imul(a ^ bytes[i], 0x01000193);
+          b = (Math.imul(b ^ bytes[i], 0x9e3779b1) + i) | 0;
+          b = (b << 13) | (b >>> 19);
+        }
+        sums.push([a, b].map((part) => (part >>> 0).toString(16).padStart(8, '0')).join(''));
+      }
+    }
+    const expected = ['a3b420daff1d4a08', '07fbc0c59e32d167', '35b9a38752a6b1f2', 'c08768a29c0b5977'];
+    check('The JPEG encoder writes the same bytes here as in Node, Chrome and Safari', sums.join() === expected.join(), sums.join(' '));
+  } catch (error) {
+    check('The JPEG encoder writes the same bytes here as in Node, Chrome and Safari', false, failure(error));
   }
 
   // Resizing, in every format.
@@ -1041,8 +1120,9 @@ $('file').addEventListener('change', async () => {
     const height = Number($('rHeight').value) || undefined;
     const resize = width || height ? { width, height, fit: $('rFit').value } : undefined;
     const t0 = performance.now();
+    const to = $('to').value;
     const { file, encoder, warnings } = await convertImage(input, {
-      to: 'webp',
+      ...(to === 'webp' ? { to } : to === 'jpeg' ? { to } : { to: 'jpeg', chroma: '4:4:4' }),
       quality: Number($('quality').value),
       resize,
       metadata: $('metadata').value,
@@ -1102,6 +1182,47 @@ $('speedRun').addEventListener('click', async () => {
           `(${Math.round(times[0])}..${Math.round(times[times.length - 1])}), ` +
           `${(megapixels / (median / 1000)).toFixed(1)} MP/s, file ${Math.round(size / 1024)} KB`,
       );
+    }
+    // The same pictures with the JPEG encoder, and the browser's own JPEG for the largest.
+    const jpeg = await import('/dist/jpeg/client.js');
+    await jpeg.encodeOffThread(new Uint8ClampedArray(drawPhotoLike(320, 240, false).data), 320, 240, 80, false, undefined);
+    lines.push('');
+    for (const [label, width, height, transparent, runs] of cases) {
+      if (transparent) continue;
+      status.textContent = `JPEG ${label}: drawing the picture…`;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const picture = drawPhotoLike(width, height, false);
+      const megapixels = (width * height) / 1e6;
+      const measure = async (name, encode) => {
+        const times = [];
+        let size = 0;
+        for (let run = 0; run < runs; run++) {
+          status.textContent = `${name} ${label}: run ${run + 1} of ${runs}…`;
+          const pixels = new Uint8ClampedArray(picture.data);
+          const started = performance.now();
+          size = await encode(pixels);
+          times.push(performance.now() - started);
+        }
+        times.sort((a, b) => a - b);
+        const median = times[(times.length - 1) >> 1];
+        lines.push(
+          `${name} ${label} (${width}x${height}): median ${Math.round(median)} ms of ${runs} runs ` +
+            `(${Math.round(times[0])}..${Math.round(times[times.length - 1])}), ` +
+            `${(megapixels / (median / 1000)).toFixed(1)} MP/s, file ${Math.round(size / 1024)} KB`,
+        );
+      };
+      await measure('JPEG', async (pixels) => {
+        const bytes = await jpeg.encodeOffThread(pixels, width, height, 80, false, undefined);
+        if (!bytes.length) throw new Error('the JPEG worker did not start');
+        return bytes.length;
+      });
+      if (megapixels > 10) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').putImageData(picture, 0, 0);
+        await measure('JPEG by the browser', async () => (await canvasBlob(canvas, 'image/jpeg', 0.8))?.size ?? 0);
+      }
     }
     status.textContent = 'Done. Copy the result below and send it.';
   } catch (error) {

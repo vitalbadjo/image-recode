@@ -55,13 +55,19 @@ export type ConvertOptions =
        * `fit: 'contain'`, are painted with this CSS colour. Default '#ffffff'.
        */
       background?: string;
+      /**
+       * How colour is stored. '4:2:0' (default): at half the resolution, as
+       * photos usually are. '4:4:4': at full resolution, for screenshots and
+       * drawings with thin coloured lines; the file is larger.
+       */
+      chroma?: '4:2:0' | '4:4:4';
     })
   | (CommonOptions & { to: 'png' });
 
 export interface ConvertResult {
   /** The converted image; `file.type` always matches the requested format. */
   file: File;
-  /** 'native': the browser encoded it. 'own': this library's encoder did. */
+  /** 'native': the browser encoded it. 'own': this library's encoder did (JPEG always, unless its worker cannot start). */
   encoder: 'native' | 'own';
   /** Metadata that was asked for but had to be left out. Usually empty. */
   warnings: ConvertWarning[];
@@ -123,7 +129,13 @@ function checkOptions(options: ConvertOptions): void {
       if (!names.test(key)) throw new ImageRecodeError('invalid-options', `Unknown option \`${key}\`.`);
     }
   };
-  known(options, /^(to|quality|resize|background|metadata|editMetadata|signal)$/);
+  // `chroma` belongs to JPEG only; its value is checked by the encoder, which is loaded later.
+  known(
+    options,
+    options.to === 'jpeg'
+      ? /^(to|quality|resize|background|metadata|editMetadata|signal|chroma)$/
+      : /^(to|quality|resize|background|metadata|editMetadata|signal)$/,
+  );
   if (resize) known(resize, /^(width|height|fit|upscale)$/);
   const { background } = options;
   if (background !== undefined) {
@@ -160,11 +172,12 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 /**
  * Convert an image to WebP, JPEG or PNG in the browser.
  *
- * The browser decodes the input and encodes the result whenever it can. When
- * it cannot write the requested format (Safari returns PNG when asked for
- * WebP), a small encoder is loaded on demand and does it instead. Either way
- * the result is in the format you asked for, or the promise rejects with an
- * `ImageRecodeError`.
+ * The browser decodes the input, and encodes PNG and, where it can, WebP.
+ * When it cannot write WebP (Safari returns PNG when asked for it), a small
+ * encoder is loaded on demand and does it instead. JPEG is always written by
+ * the library's own encoder, loaded on demand too: smaller files, the same in
+ * every browser. Either way the result is in the format you asked for, or the
+ * promise rejects with an `ImageRecodeError`.
  */
 export async function convertImage(source: Blob, options: ConvertOptions): Promise<ConvertResult> {
   checkSource(source);
@@ -215,6 +228,10 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
     return { file: new File([body], name, { type: MIME[to] }), encoder, warnings: [...limited, ...warnings] };
   };
 
+  // JPEG is written by our own encoder: smaller files, the same bytes in every
+  // browser. Where its worker cannot start, the browser writes the file.
+  const own = to === 'jpeg' && (await (await import('./jpeg/client.ts')).encodeSurface(surface, quality, options.chroma, signal));
+  if (own) return finish(own, 'own');
   const blob = await encodeNative(surface, MIME[to], to === 'png' ? undefined : quality / 100);
   throwIfAborted(signal);
   if (blob) {

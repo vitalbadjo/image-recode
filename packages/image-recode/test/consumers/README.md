@@ -16,8 +16,8 @@ PORT=4174 node scripts/serve.mjs test/consumers/next/out   # http://localhost:41
 
 Each page makes the browser behave like Safari (canvas returns PNG when asked
 for WebP), converts a generated image and prints a report. Expected:
-`"ok": true, "encoder": "own", "riff": "RIFFWEBP", "workers": 2, "metadata": "ok"`
-(two conversions, one worker each).
+`"ok": true, "encoder": "own", "riff": "RIFFWEBP", "workers": 3, "metadata": "ok", "jpeg": "own image/jpeg ffd8 640x400"`
+(three conversions, one worker each: two to WebP, one to JPEG).
 
 The Next app also uses `useConvertImage` from `image-recode/react`: it cancels
 one conversion, replaces another, finishes a third and fails on a broken file.

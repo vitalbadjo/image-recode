@@ -45,6 +45,15 @@ test('background is a colour string and only for JPEG', async () => {
   assert.equal(await codeOf({ to: 'jpeg', background: 0xffffff }), 'invalid-options');
 });
 
+test('chroma is an option of JPEG only', async () => {
+  assert.equal(await codeOf({ to: 'webp', chroma: '4:4:4' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'png', chroma: '4:2:0' }), 'invalid-options');
+  await assert.rejects(convertImage(blob, { to: 'webp', chroma: '4:4:4' } as unknown as ConvertOptions), /Unknown option `chroma`/);
+  // With JPEG it gets past the checks; its value is checked where the encoder is loaded (test/unit/jpeg-worker.test.ts).
+  assert.equal(await codeOf({ to: 'jpeg', chroma: '4:4:4' }), 'decode-failed');
+  assert.equal(await codeOf({ to: 'jpeg', chroma: '4:2:0', quality: 90 }), 'decode-failed');
+});
+
 test('editMetadata is checked before any work: no orientation, valid fields', async () => {
   assert.equal(await codeOf({ to: 'webp', editMetadata: { orientation: 6 } }), 'invalid-options');
   assert.equal(await codeOf({ to: 'webp', editMetadata: 'author' }), 'invalid-options');
