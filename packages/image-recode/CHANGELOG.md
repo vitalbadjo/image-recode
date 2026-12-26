@@ -1,5 +1,16 @@
 # Changelog
 
+## Not released yet (0.3)
+
+**AVIF and HEIC on input.** Nothing changes in the call; files that converted before convert as before.
+
+- AVIF is decoded by the browser. Where it cannot, `decode-failed` now says so: *This browser cannot read AVIF, or the file is damaged.*
+- HEIC is decoded by the browser where it can (Safari). Elsewhere the library reads the HEIC container and sends the coded picture to the browser's video decoder (WebCodecs): Chrome on a Mac now converts HEIC. Tiles, crop, turn, mirror and transparency are applied as the container says. Without WebCodecs or an HEVC decoder, `decode-failed` says *This browser cannot read HEIC: …*.
+- `metadata: 'keep'` and `'keep-with-gps'` carry EXIF and XMP from AVIF and HEIC into WebP, JPEG and PNG, with orientation 1. Such inputs used to give `metadata-source-unsupported`.
+- In Chrome, half-transparent pixels of HEIC come out slightly more opaque; see the README.
+- New lazy chunks of 4.30 KB in all, fetched only for a file the browser cannot open (0.59 KB of it), for HEIC, and for metadata from AVIF and HEIC. The core is 3.11 KB (was 3.12 KB); the metadata chunk for the `keep` modes is 4.46 KB (was 4.16 KB).
+- Not checked in Firefox.
+
 ## 0.2.0 (2026-12-26)
 
 **JPEG files change.** `to: 'jpeg'` is now written by the library's own encoder in every browser, not by the browser's canvas.

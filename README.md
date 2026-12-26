@@ -85,13 +85,14 @@ JPEG is the exception: the library writes it with its own encoder in every brows
 - A lossy WebP (VP8) encoder written in TypeScript from [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386) and [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649). No WebAssembly, no runtime dependencies.
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
 - A baseline JPEG encoder written in TypeScript from [ITU-T T.81](https://www.itu.int/rec/T-REC-T.81), used in every browser. No WebAssembly either.
-- EXIF and XMP carried from JPEG, PNG and WebP inputs to any of the three outputs, with or without the place the photo was taken.
+- AVIF and HEIC on input. AVIF is opened by the browser. HEIC is opened by the browser where it can (Safari); elsewhere the library reads the HEIC container itself and hands the coded picture to the browser's video decoder (WebCodecs), as in Chrome on a Mac. See [AVIF and HEIC](#avif-and-heic).
+- EXIF and XMP carried from JPEG, PNG, WebP, AVIF and HEIC inputs to any of the three outputs, with or without the place the photo was taken.
 - `readMetadata(file)` and `editMetadata(file, edit)` for author, description, copyright, date, place and orientation in JPEG, PNG and WebP. The compressed image is copied byte for byte.
 - `stripMetadata(file)` removes all metadata from JPEG, PNG and WebP without re-encoding.
 - The encoders and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
 - Errors carry a stable `code`. You never get a file in a different format.
 
-Not yet: AVIF and HEIC output, metadata from HEIC inputs.
+Not yet: AVIF and HEIC output, editing the metadata of AVIF and HEIC files.
 
 ## Options
 
@@ -122,6 +123,22 @@ await convertImage(screenshot, { to: 'jpeg', chroma: '4:4:4' });
 - **Metadata** works as before: `metadata` and `editMetadata` are applied to the encoded file.
 - **The file is baseline JPEG in JFIF**, not progressive, with Huffman tables made for the picture. It has no colour profile and no EXIF of its own; Safari's canvas used to add a small EXIF block, which is gone.
 - **If the worker cannot start** (a Content-Security-Policy without `worker-src`, a bundler that does not emit it), the browser's canvas writes the JPEG as in 0.1 and `encoder` is `'native'`. The own encoder is not run on the page's thread: with a large photo it would hold the page.
+
+## AVIF and HEIC
+
+Both are accepted as input; nothing changes in the call.
+
+```js
+const { file } = await convertImage(photoFromIphone, { to: 'jpeg', metadata: 'keep' });
+```
+
+- **AVIF** is decoded by the browser. Where it cannot, the call rejects with `decode-failed` and the message *This browser cannot read AVIF, or the file is damaged.*
+- **HEIC** is decoded by the browser where it can (Safari 17 and later). Elsewhere the library reads the container itself ([ISO/IEC 23008-12](https://www.iso.org/standard/83650.html)): it finds the picture, sends its tiles to the browser's `VideoDecoder` (WebCodecs), joins them, and applies the container's own crop, turn and mirror, and its transparency. This needs WebCodecs and an HEVC decoder in the browser; Chrome on a Mac has both. Where one is missing, the call rejects with `decode-failed` and a message that begins *This browser cannot read HEIC*. The library has no HEVC decoder of its own.
+- This part is lazy: 4.30 KB in all. A file the browser opens does not download it; any other file downloads 0.59 KB to see what it is, HEIC the decoding part, and `metadata: 'keep'` on an AVIF or HEIC file the container reader and 0.35 KB for its EXIF and XMP.
+- **Turning** is done once: by the container's turn and mirror in HEIC and AVIF, by the EXIF orientation in other formats. The EXIF carried from an AVIF or HEIC file gets orientation 1, as from any other input. AVIF files that store the turn only in EXIF (macOS writes them so) are not turned by browsers, as the AVIF specification asks, and come out as they are stored.
+- A damaged or cut HEIC file ends in `decode-failed` with *This HEIC or AVIF file is damaged or cut short.*
+- In Chrome, half-transparent pixels of a HEIC file come out slightly more opaque (a stored 128 becomes about 149): its video decoder treats the transparency picture as colour. Fully transparent and fully opaque pixels are exact. Safari, which opens HEIC itself, is exact.
+- 12 megapixels from HEIC to JPEG took 0.8 s in Chrome and 0.2 s in Safari on an M4 Mac, encoding included.
 
 ## Resizing
 
@@ -284,7 +301,7 @@ Metadata never costs you the image. If a block cannot be carried over, the conve
 | `exif-invalid` | The EXIF block could not be read. Single unreadable entries are skipped silently |
 | `xmp-invalid` | The XMP packet is not UTF-8 XMP |
 | `exif-too-large`, `xmp-too-large` | The block does not fit into a JPEG segment (64 KB, JPEG output only), or the XMP packet is larger than 256 KB (any output) |
-| `metadata-source-unsupported` | The input is not JPEG, PNG or WebP |
+| `metadata-source-unsupported` | The input is not JPEG, PNG, WebP, AVIF or HEIC |
 | `metadata-failed` | The result could not take metadata; it has none |
 
 The one exception is the `editMetadata` option together with `'keep'` or `'keep-with-gps'`: the edit is made on the carried blocks, and if it cannot be made safely the conversion rejects with `metadata-invalid` or `metadata-too-large`, as `editMetadata` would.
@@ -372,17 +389,18 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 3.12 KB |
+| Core | Always | 3.11 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 12.78 KB |
 | JPEG encoder and worker | Only for `to: 'jpeg'` | 3.76 KB |
+| Reading HEIC and the metadata of AVIF and HEIC | Only for a file the browser cannot open (0.59 KB), the rest only for HEIC and for metadata from AVIF and HEIC | 4.30 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |
-| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 4.16 KB |
+| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'`; reading it from AVIF and HEIC is part of the row above | 4.46 KB |
 | Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.97 KB |
 | Removing metadata | Only for `stripMetadata` | 5.35 KB |
 
-The three metadata rows share code: a page that uses all of them downloads 13.32 KB.
+The three metadata rows share code: a page that uses all of them downloads 13.40 KB.
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same accuracy and compares file sizes. Accuracy is measured twice, so that a gain in one measure is not bought with a loss in the other: PSNR over R, G and B, and SSIM of the luma. The set is 14 opaque photos and textures, 1600 px on the long side, and 5 images with transparency made from them (soft and hard masks, a fade, a flat graphic); none are part of this repository.
 
@@ -511,10 +529,11 @@ npm run manual:lan # the same page, also reachable from a phone on the same Wi-F
 - **Metadata tests** need Python with Pillow, and `webpmux`. Pillow and `webpmux` write some of the inputs and read every result, so nothing is checked only by this library's own reader. Covered: 96 combinations of input container, byte order, output and mode; rotation; GPS in EXIF and in XMP; ten thousand damaged EXIF blocks; oversized blocks.
 - **Editing tests** use the same tools. For 17 inputs (three containers, with and without EXIF and XMP, both byte orders, lossy, lossless and transparent WebP) every byte outside the metadata blocks must be the same before and after, and Pillow must decode the same pixels and the same ICC profile. Pillow reads the written fields; `webpmux` and `webpinfo` read the WebP results. Also covered: Cyrillic text, removing each field, old values wiped from the file, IPTC, EXIF and XMP that disagree, a field in two XMP notations, twenty edits in a row, damaged and oversized blocks, ten thousand damaged EXIF blocks.
 - **Stripping tests**: 20 inputs with EXIF in both byte orders, XMP, extended XMP, IPTC, comments, PNG text chunks and unknown chunks. Nothing a viewer needs may change by a byte, none of the metadata strings may remain in the file, and Pillow must decode the same pixels with the same ICC profile and find no EXIF, XMP or IPTC except the orientation. `webpmux`, `webpinfo` and `dwebp` check the WebP results.
+- **HEIC and AVIF tests** read containers put together box by box in the test, and files written by macOS (`sips`, skipped elsewhere). Covered: grids, items in the file and in the `idat` box, several extents, 32- and 64-bit offsets, the codec name for WebCodecs, a file cut at every byte and every byte changed (always `decode-failed`, never another error), no WebCodecs, no HEVC decoder, EXIF and XMP carried into JPEG, WebP and PNG with orientation 1 and with GPS only in `'keep-with-gps'`. The pictures themselves are decoded only in a browser, on the manual page.
 - Tests whose tools are missing are skipped, not failed.
 - **Browser check** is manual: `npm run manual` serves `packages/image-recode/test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes or removes all metadata, and offers the result for download, and a button that measures the speed of both encoders on generated pictures of 1, 3 and 12 megapixels, with the browser's own JPEG at 12 megapixels for comparison, and gives a result to copy. `npm run manual:lan` serves the same page to the local network and prints the address to open on a phone; while it runs, anyone on that network can open the page and the built library, nothing else; stop it with Ctrl+C when done.
 
-Test images and metadata are generated in code (`packages/image-recode/test/fixtures`), so the repository holds no binary fixtures.
+Test images and metadata are generated in code (`packages/image-recode/test/fixtures`). The one exception is six small HEIC and AVIF files for the manual page (`test/browser/heif`, 0.6 to 2.5 KB each), written by macOS from pictures generated for it, because a browser cannot make them.
 
 ## Browsers
 
@@ -522,9 +541,9 @@ What was run where, for this version:
 
 | Browser | Checked | Not checked |
 | --- | --- | --- |
-| Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks, JPEG with the worker blocked | |
-| Safari 27.2, macOS | The manual page (all checks), JPEG with the worker blocked, the same JPEG bytes as Chrome on 11 photos; quality and speed of shrinking | The apps built with bundlers, the React hooks |
-| Firefox | | Everything, the JPEG encoder included. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
+| Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks, JPEG with the worker blocked; AVIF by the browser and HEIC through the video decoder: tiles, transparency, every turn and mirror, resizing, metadata, 12 megapixels | |
+| Safari 27.2, macOS | The manual page (all checks), JPEG with the worker blocked, the same JPEG bytes as Chrome on 11 photos; quality and speed of shrinking; AVIF and HEIC by the browser | The apps built with bundlers, the React hooks, HEIC through the video decoder (Safari opens it itself) |
+| Firefox | | Everything, the JPEG encoder and AVIF and HEIC input included. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
 | Chrome 159 and Safari 27.2, iPhone | The manual page (all checks, in Chrome), speed of both encoders up to 12 megapixels over plain http, with and without Safari's protection for such pages | A page served over https, memory with large photos |
 | Safari on iPhone and iPad, Chrome on Android | | Everything, speed and memory with large photos included |
 
@@ -532,12 +551,12 @@ What was run where, for this version:
 
 ## Limitations
 
-- **Formats.** Output is WebP, JPEG and PNG. Input is whatever the browser's `createImageBitmap` can decode. No AVIF or HEIC output, and no animation: one still picture comes out.
+- **Formats.** Output is WebP, JPEG and PNG. Input is whatever the browser's `createImageBitmap` can decode, and HEIC where the browser has WebCodecs with an HEVC decoder. No AVIF or HEIC output, and no animation: one still picture comes out (of a HEIC sequence or burst, the main picture).
 - **JPEG is baseline only**: 8 bits, `4:2:0` or `4:4:4`, no progressive scans, no colour profile in the file. Sizes are those of this encoder, not of the browser's, so they differ from version 0.1.
 - **The own WebP encoder is lossy only**; how it compares with libwebp is under [Measurements](#measurements). It is used only where the browser cannot write WebP. A very large detailed picture (tens of megapixels at high quality) is coded with simpler prediction, so that it fits the format, and comes out larger.
 - **One picture is decoded in memory at a time**, at full size: about 4 bytes per pixel, more while the own encoder or the own shrinking filter works. Phones limit canvas memory; a photo they cannot hold ends as `too-large` or `encode-failed`.
 - **Colour.** Pixels go through a canvas, so the result is 8 bits per channel in sRGB; wide-gamut and HDR pictures lose that.
-- **Metadata** is carried, edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach or refuses is listed under [Editing metadata](#editing-metadata).
+- **Metadata** is carried from JPEG, PNG, WebP, AVIF and HEIC, and edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach or refuses is listed under [Editing metadata](#editing-metadata).
 
 ## Requirements
 
