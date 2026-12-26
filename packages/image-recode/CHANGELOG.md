@@ -1,8 +1,19 @@
 # Changelog
 
-## Not released yet
+## Not released yet (0.2)
 
-Nothing changes for users of the package. The metadata code moved to a second package of this repository, `edit-metadata`, and is compiled into this one as before: the same exports, types, error codes and lazy loading, and still no dependencies.
+**JPEG files change.** `to: 'jpeg'` is now written by the library's own encoder in every browser, not by the browser's canvas.
+
+- The files are smaller: at the same SSIM, 12% to 20% smaller than Chrome's canvas at its qualities 60 to 90 (16% on average over 11 photos), and 20% to 27% smaller than Safari's.
+- `quality` follows Chrome's scale: the same number gives about the same SSIM as Chrome's canvas between 50 and 90. In Safari the same number used to give a better and much larger file; it now gives what Chrome gives.
+- The same pixels give the same bytes in every browser. Sizes and bytes differ from 0.1 everywhere: do not compare files with ones made by 0.1.
+- `encoder` in the result is `'own'` for JPEG. It is `'native'` only when the encoder's worker cannot start; the browser's canvas then writes the file, as in 0.1.
+- The file is baseline JPEG in JFIF without EXIF of its own. Safari's canvas used to add a small EXIF block; it is gone unless `metadata` or `editMetadata` asks for metadata.
+- New option `chroma` for JPEG: `'4:2:0'` (default) or `'4:4:4'`, colour at full resolution for screenshots and drawings.
+- The JPEG encoder is a lazy chunk of 3.76 KB, loaded by the first conversion to JPEG. The core is 3.12 KB (was 3.05 KB).
+- WebP, PNG, resizing and metadata work as before.
+
+The metadata code moved to a second package of this repository, `edit-metadata`, and is compiled into this one as before: the same exports, types, error codes and lazy loading, and still no dependencies.
 
 ## 0.1.1 (2026-12-26)
 

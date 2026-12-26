@@ -72,7 +72,9 @@ ES modules with type declarations, no runtime dependencies. It runs in the brows
 
 `canvas.toBlob(callback, 'image/webp')` does not fail in a browser that cannot write WebP. It quietly returns a PNG. Safari does this, so code that "converts to WebP" uploads PNG files from every iPhone.
 
-image-recode lets the browser do everything it can do (decoding, EXIF rotation, resizing, JPEG and PNG encoding, and WebP encoding where it exists). It then checks the first bytes of the result. Only if the browser did not produce WebP does it download its own encoder and run it in a worker.
+image-recode lets the browser do what it does well (decoding, EXIF rotation, resizing, PNG encoding, and WebP encoding where it exists). It then checks the first bytes of the result. Only if the browser did not produce WebP does it download its own encoder and run it in a worker.
+
+JPEG is the exception: the library writes it with its own encoder in every browser, because that gives smaller files than the canvas at the same quality, and the same file whichever browser made it. See [JPEG](#jpeg).
 
 ## What works today
 
@@ -82,10 +84,11 @@ image-recode lets the browser do everything it can do (decoding, EXIF rotation, 
 - Shrinking with the library's own filter in browsers whose canvas skips pixels, found out by a check of the browser, not by its name.
 - A lossy WebP (VP8) encoder written in TypeScript from [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386) and [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649). No WebAssembly, no runtime dependencies.
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
+- A baseline JPEG encoder written in TypeScript from [ITU-T T.81](https://www.itu.int/rec/T-REC-T.81), used in every browser. No WebAssembly either.
 - EXIF and XMP carried from JPEG, PNG and WebP inputs to any of the three outputs, with or without the place the photo was taken.
 - `readMetadata(file)` and `editMetadata(file, edit)` for author, description, copyright, date, place and orientation in JPEG, PNG and WebP. The compressed image is copied byte for byte.
 - `stripMetadata(file)` removes all metadata from JPEG, PNG and WebP without re-encoding.
-- The encoder and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
+- The encoders and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
 - Errors carry a stable `code`. You never get a file in a different format.
 
 Not yet: AVIF and HEIC output, metadata from HEIC inputs.
@@ -98,9 +101,27 @@ Not yet: AVIF and HEIC output, metadata from HEIC inputs.
 | `quality` | webp, jpeg | 0..100, default 80 |
 | `resize` | all | `{ width, height, fit, upscale }`. See [Resizing](#resizing) |
 | `background` | jpeg, and `fit: 'contain'` in any format | CSS colour. In JPEG it is painted under transparent areas and in the margins, default `'#ffffff'`. In WebP and PNG it fills only the margins of `'contain'` |
+| `chroma` | jpeg | `'4:2:0'` (default) or `'4:4:4'`. See [JPEG](#jpeg) |
 | `metadata` | all | `'strip'` (default), `'keep'` or `'keep-with-gps'` |
 | `editMetadata` | all | Fields to set or remove in the result, as in `editMetadata()` but without `orientation`. See below |
 | `signal` | all | Aborts the conversion, also while the worker is encoding |
+
+## JPEG
+
+```js
+await convertImage(photo, { to: 'jpeg', quality: 80 });
+await convertImage(screenshot, { to: 'jpeg', chroma: '4:4:4' });
+```
+
+`to: 'jpeg'` downloads the library's JPEG encoder (3.76 KB) and runs it in a worker; `encoder` in the result is `'own'`.
+
+- **`quality` means what it means in Chrome.** The scale is fitted to Chrome's canvas: on photos, the same number gives the same SSIM between 50 and 90. The file is smaller; by how much is under [Measurements](#measurements). Safari's canvas gives a better and much larger file for the same number, so in Safari the results now look like Chrome's, not like Safari's own.
+- **The same pixels give the same bytes** in Chrome, Safari and Node. The pixels themselves still come from the browser's decoder and its resizing, which differ between browsers.
+- **`chroma`** is how colour is stored. `'4:2:0'` keeps it at half the resolution, as cameras and most encoders do. `'4:4:4'` keeps it at full resolution: for screenshots, drawings and text in colour, where thin coloured lines would otherwise smear. The file is larger: on the 11 photos of the measurement by 8% to 45%, about 30% on average. With `to: 'webp'` or `'png'` the option is refused as unknown. A wrong value is refused with `invalid-options` when the conversion starts, not when the options are first checked: this check lives with the encoder.
+- **Transparent areas** take the `background` colour, white by default, as before.
+- **Metadata** works as before: `metadata` and `editMetadata` are applied to the encoded file.
+- **The file is baseline JPEG in JFIF**, not progressive, with Huffman tables made for the picture. It has no colour profile and no EXIF of its own; Safari's canvas used to add a small EXIF block, which is gone.
+- **If the worker cannot start** (a Content-Security-Policy without `worker-src`, a bundler that does not emit it), the browser's canvas writes the JPEG as in 0.1 and `encoder` is `'native'`. The own encoder is not run on the page's thread: with a large photo it would hold the page.
 
 ## Resizing
 
@@ -351,16 +372,17 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 3.05 KB |
-| WebP encoder and worker | Only when the browser cannot write WebP | 12.77 KB |
+| Core | Always | 3.12 KB |
+| WebP encoder and worker | Only when the browser cannot write WebP | 12.78 KB |
+| JPEG encoder and worker | Only for `to: 'jpeg'` | 3.76 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |
 | Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'` | 4.16 KB |
 | Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 9.97 KB |
-| Removing metadata | Only for `stripMetadata` | 5.36 KB |
+| Removing metadata | Only for `stripMetadata` | 5.35 KB |
 
-The three metadata rows share code: a page that uses all of them downloads 13.33 KB.
+The three metadata rows share code: a page that uses all of them downloads 13.32 KB.
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same accuracy and compares file sizes. Accuracy is measured twice, so that a gain in one measure is not bought with a loss in the other: PSNR over R, G and B, and SSIM of the luma. The set is 14 opaque photos and textures, 1600 px on the long side, and 5 images with transparency made from them (soft and hard masks, a fade, a flat graphic); none are part of this repository.
 
@@ -390,6 +412,27 @@ On transparent images the colour part is as close to libwebp as on opaque ones. 
 - Safari scales carefully only if the decoded picture (`ImageBitmap`) is closed before the canvas is read or encoded; otherwise it skips pixels (the fourth row). The library closes it first, and the check of the browser keeps the same order, so it sees what `convertImage` will get.
 - The own filter is sharper than an area average by design, which is why it scores below Chrome at ÷8; it has no moiré.
 - Speed of the own filter on 12 megapixels to 1600×1200, with reading the pixels and the worker: about 0.2 s in Safari and 0.4 s in Chrome on an M-series Mac. The browser's own scaling takes a few milliseconds.
+**JPEG file size against the browser's canvas.** 11 photos, 1280 px on the long side, were encoded by the canvas of Chrome 158 and of Safari 27.2 on macOS at 17 qualities, and by this library. For each canvas file the comparison takes this library's file with the same SSIM of the luma (found between two qualities) and compares the sizes. None of the photos are part of this repository.
+
+| Canvas | Its quality | This library's file at equal SSIM: mean of 11 |
+| --- | --- | --- |
+| Chrome | 60 | −11.7% |
+| Chrome | 70 | −14.4% |
+| Chrome | 75 | −14.4% |
+| Chrome | 80 | −16.5% |
+| Chrome | 85 | −18.3% |
+| Chrome | 90 | −20.0% |
+| Safari | 60 to 90 | −20% to −27% |
+
+- The mean over Chrome's six qualities is −15.9%. Counting colour too (SSIM of Y, Cb and Cr weighted 8:1:1) it is −18.0%.
+- Per photo, at Chrome's quality 80, the gain is between −9% and −26%.
+- At Chrome's quality 50 the gain is −10%, and it shrinks to about −5% at quality 20.
+- At the same quality number, not at equal SSIM, a photo's file is on average (geometric mean) 11% smaller than Chrome's at quality 50, 20% at 80 and 27% at 90, with the same mean SSIM over the set. The gain is uneven: smooth photos shrink more and lose a little SSIM, detailed ones shrink less and gain some. Summed over the set the bytes are 4%, 10% and 17% fewer.
+- SSIM is a number, not an eye. No comparison by viewers was made.
+- Other JPEG encoders were not measured. Encoders such as mozjpeg use the same kinds of technique with more of them (progressive scans among others); expect them to do as well or better.
+
+**JPEG speed.** 12 megapixels at quality 80 take about 0.4 s in Node 24, 0.35 s in Safari 27.2 and 0.5 s in Chrome 158 on an Apple M4, on one thread. Not measured on a phone; the manual page has a button for it. While encoding, the encoder holds the symbols of the picture until its Huffman tables are known: about three times the size of the finished file (16 MB for a 12-megapixel photo at quality 80), on top of the pixels.
+
 - Not measured: a current Firefox (only version 101 was at hand; it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Safari on iPhone, Chrome on Android, Safari without `OffscreenCanvas`. The manual page shows what the check finds and measures the quality in the browser in front of you.
 
 ## How the encoder works
@@ -405,6 +448,18 @@ On transparent images the colour part is as close to libwebp as on opaque ones. 
 Left out on purpose for now: segments, several token partitions and a rate-distortion search over coefficients.
 
 `packages/image-recode/src/webp/alpha.ts` stores transparency as a lossless image stream in an `ALPH` chunk: one of four prediction filters, then literals and copies from the pixel on the left or above, then prefix codes. Colour under fully transparent pixels is replaced with the nearest visible colour of the row, so that soft edges do not pick up a dark fringe.
+
+`packages/image-recode/src/jpeg/encode.ts` is the JPEG encoder, one pass over the picture, sixteen rows of pixels at a time:
+
+1. RGB to YCbCr; colour averaged over 2×2 pixels unless `chroma` is `'4:4:4'`. The right and bottom edges are repeated to fill whole blocks.
+2. A forward DCT of each 8×8 block, in floating point.
+3. Quantization with the encoder's own step tables. They are flatter than the example tables of the standard: the step grows from the lowest to the highest frequency by a factor of 1.7 for luma and 2 for colour.
+4. For each block, the coefficients are chosen for the least `error + lambda × bits`: every coefficient may be rounded to the nearer level, to the one below it, or to zero, and the cheapest path through the block is found with the cost of zero runs counted. Lambda is larger in busy blocks, where an error shows less, and smaller in smooth ones. The first coefficient of a block (its mean) is only rounded.
+5. The symbols are kept, about two bytes each, until the picture is done. Then Huffman tables are built for exactly these symbols (Annex K.2 of the standard) and the file is written.
+
+The bit costs in step 4 come from the symbols coded so far; costs from the finished picture would save 0.3% more and take a second pass. The parameters were chosen by measuring SSIM on photos. Left out: progressive scans (1% in a trial), restart markers, arithmetic coding, anything but 8 bits and three components.
+
+Only `+`, `−`, `×`, `÷` and square roots touch the samples and the constants are written out, which is why every engine gives the same bytes. No code or tables were taken from other JPEG encoders.
 
 The probability and quantizer tables in `packages/image-recode/src/webp/tables.ts` are generated from the text of RFC 6386 by `packages/image-recode/scripts/gen-tables.mjs`. No code or tables were taken from libwebp or other packages.
 
@@ -425,7 +480,7 @@ The package depends on nothing. The code that reads, edits and removes metadata 
 
 The worker is loaded with `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next (Turbopack) all recognise this and emit the worker as a separate file; `packages/image-recode/test/consumers` builds an app with each and runs it in a browser. The Next app also uses both React hooks.
 
-The worker file comes from your own origin, so `worker-src 'self'` is enough. A worker built from a `blob:` URL would need `worker-src blob:`, which strict policies do not allow. If the worker cannot start at all, the encoder runs on the main thread instead.
+The worker file comes from your own origin, so `worker-src 'self'` is enough. A worker built from a `blob:` URL would need `worker-src blob:`, which strict policies do not allow. If the worker cannot start at all, the WebP encoder runs on the main thread instead, and JPEG is written by the browser's canvas.
 
 ## Tests
 
@@ -442,11 +497,12 @@ npm run manual:lan # the same page, also reachable from a phone on the same Wi-F
 
 - **Unit tests** include the own shrinking filter (flat colour, stripes, soft transparent edges, closeness to an area average), its page side and the check of the browser with a canvas made of plain objects, and the state behind both React hooks in every order of finishing, failing, cancelling and replacing.
 - **Codec tests** need the libwebp tools (`cwebp`, `dwebp`) on `PATH`. Every encoded file is opened by `dwebp`. Decoded colour must equal the encoder's own reconstruction exactly, and decoded alpha must equal the input exactly. Covered: 1×1, odd sizes, noise, flat colour, soft and hard transparency, 12.6 megapixels, the 16383 px limit, and every one of the ten 4×4 prediction modes.
+- **JPEG codec tests** need Python with Pillow. Every encoded file is opened by Pillow, whose decoder shares no code with this library, and compared with the pixels that went in. Covered: 1×1, sides of one pixel, odd sizes, noise, flat colour, quality 0, 1 and 100, both `chroma` settings, transparency over white and over a colour, the structure of the file, Huffman codes for extreme symbol counts, and checksums of four files that the manual page compares in a browser.
 - **Metadata tests** need Python with Pillow, and `webpmux`. Pillow and `webpmux` write some of the inputs and read every result, so nothing is checked only by this library's own reader. Covered: 96 combinations of input container, byte order, output and mode; rotation; GPS in EXIF and in XMP; ten thousand damaged EXIF blocks; oversized blocks.
 - **Editing tests** use the same tools. For 17 inputs (three containers, with and without EXIF and XMP, both byte orders, lossy, lossless and transparent WebP) every byte outside the metadata blocks must be the same before and after, and Pillow must decode the same pixels and the same ICC profile. Pillow reads the written fields; `webpmux` and `webpinfo` read the WebP results. Also covered: Cyrillic text, removing each field, old values wiped from the file, IPTC, EXIF and XMP that disagree, a field in two XMP notations, twenty edits in a row, damaged and oversized blocks, ten thousand damaged EXIF blocks.
 - **Stripping tests**: 20 inputs with EXIF in both byte orders, XMP, extended XMP, IPTC, comments, PNG text chunks and unknown chunks. Nothing a viewer needs may change by a byte, none of the metadata strings may remain in the file, and Pillow must decode the same pixels with the same ICC profile and find no EXIF, XMP or IPTC except the orientation. `webpmux`, `webpinfo` and `dwebp` check the WebP results.
 - Tests whose tools are missing are skipped, not failed.
-- **Browser check** is manual: `npm run manual` serves `packages/image-recode/test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes or removes all metadata, and offers the result for download, and a button that measures the encoder's speed on generated pictures of 1, 3 and 12 megapixels and gives a result to copy. `npm run manual:lan` serves the same page to the local network and prints the address to open on a phone; while it runs, anyone on that network can open the page and the built library, nothing else; stop it with Ctrl+C when done.
+- **Browser check** is manual: `npm run manual` serves `packages/image-recode/test/browser/manual.html` on localhost. It also has a form that shows the metadata of your own file, saves changes or removes all metadata, and offers the result for download, and a button that measures the speed of both encoders on generated pictures of 1, 3 and 12 megapixels, with the browser's own JPEG at 12 megapixels for comparison, and gives a result to copy. `npm run manual:lan` serves the same page to the local network and prints the address to open on a phone; while it runs, anyone on that network can open the page and the built library, nothing else; stop it with Ctrl+C when done.
 
 Test images and metadata are generated in code (`packages/image-recode/test/fixtures`), so the repository holds no binary fixtures.
 
@@ -456,8 +512,8 @@ What was run where, for this version:
 
 | Browser | Checked | Not checked |
 | --- | --- | --- |
-| Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks | |
-| Safari 27.2, macOS | The own WebP encoder, transparency and metadata on the manual page at earlier stages of the work; quality and speed of shrinking | The current manual page as a whole, the React hooks |
+| Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks, JPEG with the worker blocked | |
+| Safari 27.2, macOS | The manual page (all checks), JPEG with the worker blocked, the same JPEG bytes as Chrome on 11 photos; quality and speed of shrinking | The apps built with bundlers, the React hooks |
 | Firefox | | Everything. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
 | Safari on iPhone and iPad, Chrome on Android | | Everything, speed and memory with large photos included |
 
@@ -466,6 +522,7 @@ What was run where, for this version:
 ## Limitations
 
 - **Formats.** Output is WebP, JPEG and PNG. Input is whatever the browser's `createImageBitmap` can decode. No AVIF or HEIC output, and no animation: one still picture comes out.
+- **JPEG is baseline only**: 8 bits, `4:2:0` or `4:4:4`, no progressive scans, no colour profile in the file. Sizes are those of this encoder, not of the browser's, so they differ from version 0.1.
 - **The own WebP encoder is lossy only**; how it compares with libwebp is under [Measurements](#measurements). It is used only where the browser cannot write WebP. A very large detailed picture (tens of megapixels at high quality) is coded with simpler prediction, so that it fits the format, and comes out larger.
 - **One picture is decoded in memory at a time**, at full size: about 4 bytes per pixel, more while the own encoder or the own shrinking filter works. Phones limit canvas memory; a photo they cannot hold ends as `too-large` or `encode-failed`.
 - **Colour.** Pixels go through a canvas, so the result is 8 bits per channel in sRGB; wide-gamut and HDR pictures lose that.
