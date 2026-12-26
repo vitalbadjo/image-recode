@@ -3,6 +3,7 @@
 
 import { JPEG_SEGMENT_MAX, readBlocks, writeBlocks, type Blocks } from '../../../edit-metadata/src/image/container.ts';
 import { XMP_MAX } from '../../../edit-metadata/src/image/xmp.ts';
+import { brandsOf } from '../heif/brands.ts';
 import { detectFormat, type ImageFormat } from '../signature.ts';
 import type { ConvertWarning } from '../types.ts';
 import { rewriteExif } from './exif.ts';
@@ -19,16 +20,18 @@ export interface TransferOptions {
 /**
  * @param source the input file
  * @param output the converted image, as encoded (it carries no metadata)
+ * @param heif the blocks of a HEIC or AVIF input, which `carryMetadata` reads
  * @returns the converted image with metadata, and what had to be left out
  */
 export function transferMetadata(
   source: Uint8Array,
   output: Uint8Array,
   options: TransferOptions,
+  heif?: Blocks,
 ): { bytes: Uint8Array; warnings: ConvertWarning[] } {
   const warnings: ConvertWarning[] = [];
   const format: ImageFormat | null = detectFormat(output);
-  const found = readBlocks(source);
+  const found = heif ?? readBlocks(source);
   if (!found || !format) {
     return { bytes: output, warnings: [found ? 'metadata-failed' : 'metadata-source-unsupported'] };
   }
@@ -52,4 +55,13 @@ export function transferMetadata(
   } catch {
     return { bytes: output, warnings: [...warnings, 'metadata-failed'] };
   }
+}
+
+/** The same, for any input: the reader of HEIC and AVIF is fetched only for such a file. */
+export async function carryMetadata(
+  source: Uint8Array,
+  output: Uint8Array,
+  options: TransferOptions,
+): Promise<{ bytes: Uint8Array; warnings: ConvertWarning[] }> {
+  return transferMetadata(source, output, options, brandsOf(source) && (await import('../heif/metadata.ts')).readHeifBlocks(source));
 }

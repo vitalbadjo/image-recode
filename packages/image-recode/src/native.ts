@@ -80,9 +80,8 @@ export async function drawToCanvas(
   try {
     bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
   } catch (cause) {
-    throw new ImageRecodeError('decode-failed', 'The browser could not read this file as an image.', {
-      cause,
-    });
+    // HEIC where the browser decodes HEVC video only, or an error that names the format.
+    bitmap = await (await import('./heif/open.ts')).openOtherwise(source, cause);
   }
   try {
     const spot = place(bitmap.width, bitmap.height, resize);

@@ -203,12 +203,12 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
     const mode = options.metadata ?? 'strip';
     if (mode !== 'strip') {
       try {
-        const [{ transferMetadata }, input, output] = await Promise.all([
+        const [{ carryMetadata }, input, output] = await Promise.all([
           import('./metadata/index.ts'),
           source.arrayBuffer(),
           encoded.arrayBuffer(),
         ]);
-        const result = transferMetadata(new Uint8Array(input), new Uint8Array(output), {
+        const result = await carryMetadata(new Uint8Array(input), new Uint8Array(output), {
           gps: mode === 'keep-with-gps',
           width,
           height,
