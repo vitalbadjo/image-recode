@@ -1,0 +1,92 @@
+# Stages a version of edit-metadata on npm when a tag edit-metadata-v* is
+# pushed, through npm trusted publishing (OIDC): there is no npm token in this
+# repository. The tag must equal the version in
+# packages/edit-metadata/package.json and its commit must be in main.
+# image-recode has its own workflow, publish.yml, and its own tags, v*.
+#
+# A staged version cannot be installed. The maintainer releases it with
+# `npm stage approve <stage-id>` (see `npm stage list edit-metadata`), which
+# asks for two-factor authentication; this workflow cannot publish by itself.
+#
+# npm sets up a trusted publisher only for a package that already exists, so
+# the first version is published by hand.
+
+name: Publish edit-metadata
+
+on:
+  push:
+    tags: ['edit-metadata-v*']
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: publish-edit-metadata
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The tag equals the version in package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="edit-metadata-v$(node -p "require('./packages/edit-metadata/package.json').version")"
+          if [ "$TAG" != "$version" ]; then
+            echo "Tag $TAG, but package.json says $version." >&2
+            exit 1
+          fi
+      - name: The commit is in main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Commit $GITHUB_SHA is not in main." >&2
+            exit 1
+          fi
+      - name: Tools for the codec and metadata tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp python3-pil
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build and size budgets
+        run: npm run size
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # for npm trusted publishing; only this job has it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: npm is new enough for trusted publishing (11.5.1 or later)
+        run: |
+          node -e "
+            const [major, minor, patch] = process.argv[1].split('.').map(Number);
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+            if (!ok) { console.error('npm ' + process.argv[1] + ' is too old for trusted publishing.'); process.exit(1); }
+          " "$(npm --version)"
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w edit-metadata
+      # prepack builds once more.
+      - run: npm stage publish
+        working-directory: packages/edit-metadata

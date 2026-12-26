@@ -1,7 +1,8 @@
 # Stages a version of image-recode on npm when a tag v* is pushed, through npm
 # trusted publishing (OIDC): there is no npm token in this repository. The tag
 # must equal the version in packages/image-recode/package.json and its commit
-# must be in main. The second package, edit-metadata, is not published from here.
+# must be in main. The second package, edit-metadata, has its own workflow,
+# publish-edit-metadata.yml, and its own tags, edit-metadata-v*.
 #
 # A staged version cannot be installed. The maintainer releases it with
 # `npm stage approve <stage-id>` (see `npm stage list image-recode`), which
