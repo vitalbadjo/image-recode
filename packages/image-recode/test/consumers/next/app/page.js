@@ -82,6 +82,15 @@ export default function Page() {
         progress: progress.current.join(', '),
         sameFunctions: same.current,
       });
+
+      // AVIF through both hooks.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const avif = await convert(file, { to: 'avif', quality: 60 });
+      const avifs = await batch.convert([file, file], { to: 'avif', quality: 60 });
+      document.body.dataset.avif = JSON.stringify({
+        hook: avif ? `${avif.file.name} ${avif.file.type} ${avif.encoder}` : 'nothing',
+        batch: avifs ? avifs.map((item) => (item.file ? `${item.file.name} ${item.encoder}` : item.error.code)) : 'nothing',
+      });
     })();
   }, []);
   // The shared check writes into #out itself, so React must not own its text.

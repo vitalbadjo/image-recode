@@ -1,10 +1,15 @@
 // The AV1 encoder in WebAssembly (src/avif/c, built by scripts/build-avif.mjs)
-// and the AVIF file around its picture: square blocks of 8, 16 and 32, every
+// and the AVIF file around its pictures: square blocks of 8, 16 and 32, every
 // intra mode and angle, chroma from luma, DCT and ADST; sizes, modes,
-// transforms and coefficients chosen for error + lambda * bits.
+// transforms and coefficients chosen for error + lambda * bits. The picture
+// is cut into bands (rows of AV1 tiles) that are coded apart, so workers can
+// share them; their bytes do not depend on who coded them.
 
-import { packAvif } from './container.ts';
+import { packAvif, type AvifParts } from './container.ts';
+import { type AvifOptions, type BandJob, bandsOf, opaque, settings } from './layout.ts';
 import { WASM } from './wasm.ts';
+
+export { assemble, bandsOf, opaque, qindexFor, settings, type AvifOptions, type BandJob } from './layout.ts';
 
 export interface RawImage {
   /** RGBA, 8 bits per channel, rows top to bottom; alpha is not kept. */
@@ -17,13 +22,21 @@ export interface RawImage {
 export interface Av1Module {
   memory: WebAssembly.Memory;
   reset(): void;
-  /** Start a picture; returns where to put its RGBA rows, STRIP at a time, or 0. */
-  begin(width: number, height: number, qindex: number, lambda1000: number): number;
+  /**
+   * Start a picture, or one band of it (-1: the whole); grey 1 for its alpha.
+   * Returns where to put its RGBA rows, STRIP at a time, or 0.
+   */
+  begin(width: number, height: number, qindex: number, lambda1000: number, band: number, grey: number): number;
   feed(y0: number, count: number): void;
-  /** Encode what was fed; returns the size of the OBUs, or 0. */
+  /** Encode what was fed; returns the size of the OBUs, or for a band of its tiles; 0 on failure. */
   finish(): number;
+  /** Write the sequence header OBU and the frame header that come before the tiles; returns their size. */
+  head(): number;
   output(): number;
+  /** seq_level_idx of the picture. */
   level(): number;
+  bands(): number;
+  bandStart(index: number): number;
   plane(index: number): number;
   planeStride(index: number): number;
   blocks(bsl: number): number;
@@ -33,13 +46,6 @@ export interface Av1Module {
    */
   count(kind: number): number;
 }
-
-/**
- * The weight of a bit against the squared error, as a share of the squared
- * AC step (in units of the picture). Measured on 11 photos at 0.03 to 0.2:
- * the files at equal SSIM are smallest between 0.05 and 0.1.
- */
-const LAMBDA = 0.07;
 
 /** Rows handed to the module at a time (STRIP in encoder.c). */
 const STRIP = 32;
@@ -61,44 +67,57 @@ async function inflate(base64: string): Promise<ArrayBuffer> {
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
 
-// Quality to the AV1 quantizer index: at 50..90 the index that gives the
-// luma SSIM of our WebP encoder at the same quality (median of 11 photos),
-// straight lines between, 255 at 0 and 1 at 100.
-const SCALE: [number, number][] = [[0, 255], [50, 141], [60, 132], [70, 124], [80, 107], [90, 65], [100, 1]];
-
-/** Quality 0..100 to the AV1 quantizer index 255..1. */
-export function qindexFor(quality: number): number {
-  const q = Math.min(100, Math.max(0, quality));
-  let i = 1;
-  while (i < SCALE.length - 1 && SCALE[i]![0] < q) i++;
-  const [q0, x0] = SCALE[i - 1]!;
-  const [q1, x1] = SCALE[i]!;
-  return Math.round(x0 + ((x1 - x0) * (q - q0)) / (q1 - q0));
-}
-
-export interface AvifOptions {
-  quality: number;
-  /** Overrides the quality, for measurements. */
-  qindex?: number;
-  /** Lambda as a share of the squared AC step, for measurements; LAMBDA when left out. */
-  lambda?: number;
-}
-
-/** Encode one picture. */
-export async function encodeAvif(image: RawImage, options: AvifOptions, av1?: Av1Module): Promise<Uint8Array> {
-  const { data, width, height } = image;
-  const wasm = av1 ?? (await instantiate());
-  wasm.reset();
-  const strip = wasm.begin(width, height, options.qindex ?? qindexFor(options.quality), Math.round((options.lambda ?? LAMBDA) * 1000));
-  if (!strip) throw new Error('not enough memory for the picture');
+/** Feed rows y0.. of the picture, given as `data` from row y0 on, and encode them. */
+function run(wasm: Av1Module, data: Uint8Array | Uint8ClampedArray, width: number, y0: number, y1: number): Uint8Array {
   // The pixels go in a few rows at a time, so the module never holds a second copy of them.
-  for (let y = 0; y < height; y += STRIP) {
-    const count = Math.min(STRIP, height - y);
-    new Uint8Array(wasm.memory.buffer, strip, count * width * 4).set(data.subarray(y * width * 4, (y + count) * width * 4));
+  const strip = stripOf.get(wasm)!;
+  for (let y = y0; y < y1; y += STRIP) {
+    const count = Math.min(STRIP, y1 - y);
+    new Uint8Array(wasm.memory.buffer, strip, count * width * 4).set(data.subarray((y - y0) * width * 4, (y - y0 + count) * width * 4));
     wasm.feed(y, count);
   }
   const size = wasm.finish();
-  if (!size) throw new Error('the AV1 encoder failed');
-  const obus = new Uint8Array(wasm.memory.buffer, wasm.output(), size);
-  return packAvif({ obus, width, height, level: wasm.level() });
+  if (!size) throw new Error('the AV1 encoder failed: not enough memory, or a picture it cannot code');
+  return new Uint8Array(wasm.memory.buffer, wasm.output(), size).slice();
+}
+const stripOf = new WeakMap<Av1Module, number>();
+
+function start(wasm: Av1Module, job: BandJob | (Omit<BandJob, 'band'> & { band: -1 })): void {
+  wasm.reset();
+  const strip = wasm.begin(job.width, job.height, job.qindex, job.lambda1000, job.band, job.grey ? 1 : 0);
+  if (!strip) throw new Error('not enough memory for the picture');
+  stripOf.set(wasm, strip);
+}
+
+/**
+ * Encode one band, given its rows of RGBA pixels.
+ * @returns its tiles, and for band 0 also the headers that come before all tiles
+ */
+export function encodeBand(wasm: Av1Module, job: BandJob, rows: Uint8Array | Uint8ClampedArray): { tiles: Uint8Array; head?: Uint8Array } {
+  const starts = bandsOf(job.width, job.height);
+  start(wasm, job);
+  const tiles = run(wasm, rows, job.width, starts[job.band]!, starts[job.band + 1]!);
+  if (job.band) return { tiles };
+  const size = wasm.head();
+  return { tiles, head: new Uint8Array(wasm.memory.buffer, wasm.output(), size).slice() };
+}
+
+/** The whole picture, or its alpha, in one go on one module. */
+export function encodePicture(wasm: Av1Module, image: RawImage, options: AvifOptions, grey: boolean): Uint8Array {
+  const { width, height } = image;
+  start(wasm, { width, height, ...settings(options, grey), band: -1, grey });
+  return run(wasm, image.data, width, 0, height);
+}
+
+/**
+ * Encode an image on this thread, with one module: the colours, and the
+ * alpha unless every pixel is opaque. The same bytes as the workers give.
+ */
+export async function encodeAvif(image: RawImage, options: AvifOptions, av1?: Av1Module): Promise<Uint8Array> {
+  const wasm = av1 ?? (await instantiate());
+  const parts: AvifParts = { width: image.width, height: image.height, color: { obus: new Uint8Array(0) } };
+  if (!opaque(image.data)) parts.alpha = { obus: encodePicture(wasm, image, options, true) };
+  // The colours last, so that the module keeps their reconstruction for tests.
+  parts.color.obus = encodePicture(wasm, image, options, false);
+  return packAvif(parts);
 }

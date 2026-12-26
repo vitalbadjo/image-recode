@@ -2,6 +2,16 @@
 
 ## Not released yet (0.3)
 
+**AVIF output** (draft). `to: 'avif'` writes AVIF with the library's own encoder: C built to WebAssembly (43.71 KB gzipped, fetched only for `to: 'avif'`), in up to four workers.
+
+- The picture is cut into bands that AV1 codes as independent tiles, one worker each, at most four and never more than the device's cores. The bytes do not depend on the number of workers. 12 MP at quality 80 on an Apple M4: 0.8 s with four workers in Chrome, 0.9 s in Safari, about three times faster than with one.
+- Transparency is a second picture in the file; opaque pictures have none.
+- `metadata` and `editMetadata` work as for the other formats: EXIF and XMP as separate parts of the file, the place only with `'keep-with-gps'`, the pixels upright and orientation 1.
+- Pictures over 8.9 MP do not carry the baseline-profile brand. 24 and 48 MP open in Chrome and Safari.
+- Needs WebAssembly with SIMD, and `'wasm-unsafe-eval'` under a strict Content-Security-Policy; otherwise `encode-failed` says which. A version without SIMD is not there yet.
+- Safari slows down and then stops the workers of a hidden tab: keep the page in front while it converts.
+- The core stays at 3.07 KB.
+
 **AVIF and HEIC on input.** Nothing changes in the call; files that converted before convert as before.
 
 - AVIF is decoded by the browser. Where it cannot, `decode-failed` now says so: *This browser cannot read AVIF, or the file is damaged.*

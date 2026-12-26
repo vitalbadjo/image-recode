@@ -1,6 +1,7 @@
 import { ImageRecodeError } from './errors.ts';
 import { drawToCanvas, encodeNative } from './native.ts';
-import { EXTENSION, MIME, SIGNATURE_BYTES, detectFormat, type ImageFormat } from './signature.ts';
+import { EXTENSION, MIME, type OutputFormat } from './formats.ts';
+import { SIGNATURE_BYTES, detectFormat } from './signature.ts';
 
 import type { ConvertWarning, MetadataEdit, MetadataMode, MetadataValues, ResizeOptions } from './types.ts';
 
@@ -62,18 +63,19 @@ export type ConvertOptions =
        */
       chroma?: '4:2:0' | '4:4:4';
     })
+  | (LossyOptions & { to: 'avif' })
   | (CommonOptions & { to: 'png' });
 
 export interface ConvertResult {
   /** The converted image; `file.type` always matches the requested format. */
   file: File;
-  /** 'native': the browser encoded it. 'own': this library's encoder did (JPEG always, unless its worker cannot start). */
+  /** 'native': the browser encoded it. 'own': this library's encoder did (AVIF always, JPEG unless its worker cannot start). */
   encoder: 'native' | 'own';
   /** Metadata that was asked for but had to be left out. Usually empty. */
   warnings: ConvertWarning[];
 }
 
-function outputName(source: Blob, format: ImageFormat): string {
+function outputName(source: Blob, format: OutputFormat): string {
   const name = 'name' in source && typeof source.name === 'string' ? source.name : '';
   const base = name.replace(/\.[^./\\]+$/, '') || 'image';
   return `${base}.${EXTENSION[format]}`;
@@ -97,7 +99,7 @@ function checkSource(source: unknown): asserts source is Blob {
 
 function checkOptions(options: ConvertOptions): void {
   if (!options || typeof options !== 'object' || !Object.hasOwn(MIME, options.to)) {
-    throw new ImageRecodeError('invalid-options', "`to` must be 'webp', 'jpeg' or 'png'.");
+    throw new ImageRecodeError('invalid-options', "`to` must be 'webp', 'jpeg', 'avif' or 'png'.");
   }
   const quality: unknown = 'quality' in options ? options.quality : undefined;
   if (quality !== undefined && !(typeof quality === 'number' && quality >= 0 && quality <= 100)) {
@@ -170,14 +172,15 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 }
 
 /**
- * Convert an image to WebP, JPEG or PNG in the browser.
+ * Convert an image to WebP, JPEG, AVIF or PNG in the browser.
  *
  * The browser decodes the input, and encodes PNG and, where it can, WebP.
  * When it cannot write WebP (Safari returns PNG when asked for it), a small
  * encoder is loaded on demand and does it instead. JPEG is always written by
  * the library's own encoder, loaded on demand too: smaller files, the same in
- * every browser. Either way the result is in the format you asked for, or the
- * promise rejects with an `ImageRecodeError`.
+ * every browser; so is AVIF, which needs WebAssembly with SIMD. Either way
+ * the result is in the format you asked for, or the promise rejects with an
+ * `ImageRecodeError`.
  */
 export async function convertImage(source: Blob, options: ConvertOptions): Promise<ConvertResult> {
   checkSource(source);
@@ -197,40 +200,19 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const name = outputName(source, to);
   /** Wrap the encoded image in a File, with the input's metadata if asked for. */
   const finish = async (encoded: Blob, encoder: ConvertResult['encoder']): Promise<ConvertResult> => {
-    let body: Blob | Uint8Array<ArrayBuffer> = encoded;
-    let warnings: ConvertWarning[] = [];
-    const limited: ConvertWarning[] = surface.limited ? ['resize-limited'] : [];
-    const mode = options.metadata ?? 'strip';
-    if (mode !== 'strip') {
-      try {
-        const [{ carryMetadata }, input, output] = await Promise.all([
-          import('./metadata/index.ts'),
-          source.arrayBuffer(),
-          encoded.arrayBuffer(),
-        ]);
-        const result = await carryMetadata(new Uint8Array(input), new Uint8Array(output), {
-          gps: mode === 'keep-with-gps',
-          width,
-          height,
-        });
-        body = result.bytes as Uint8Array<ArrayBuffer>;
-        warnings = result.warnings;
-      } catch {
-        // Metadata never costs the user the image itself.
-        warnings = ['metadata-failed'];
-      }
-      throwIfAborted(signal);
-    }
-    if (editor && edit) {
-      const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body;
-      body = editor.editFields(bytes, edit) as Uint8Array<ArrayBuffer>;
-    }
-    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings: [...limited, ...warnings] };
+    const mode = options.metadata;
+    const { body, warnings } =
+      (mode && mode !== 'strip') || edit
+        ? await (await import('./metadata/attach.ts')).attach(source, encoded, mode, width, height, edit)
+        : { body: encoded, warnings: [] };
+    throwIfAborted(signal);
+    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings: surface.limited ? ['resize-limited', ...warnings] : warnings };
   };
 
-  // JPEG is written by our own encoder: smaller files, the same bytes in every
-  // browser. Where its worker cannot start, the browser writes the file.
-  const own = to === 'jpeg' && (await (await import('./jpeg/client.ts')).encodeSurface(surface, quality, options.chroma, signal));
+  // JPEG and AVIF are written by our own encoders: smaller files, the same bytes in
+  // every browser. Where the JPEG worker cannot start, the browser writes the file.
+  const client = to === 'jpeg' ? import('./jpeg/client.ts') : to === 'avif' && import('./avif/client.ts');
+  const own = client && (await (await client).encodeSurface(surface, quality, (options as { chroma?: unknown }).chroma, signal));
   if (own) return finish(own, 'own');
   const blob = await encodeNative(surface, MIME[to], to === 'png' ? undefined : quality / 100);
   throwIfAborted(signal);

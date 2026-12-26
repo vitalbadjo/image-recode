@@ -585,6 +585,9 @@ typedef struct {
 typedef struct {
   int width, height;        // the picture
   int mi_cols, mi_rows;     // in 4x4 units, always even
+  int planes;               // 3, or 1 for a picture of grey levels only (the alpha of an image)
+  int band;                 // the row of tiles being coded, or -1 for the whole picture
+  int y0, y1;               // the luma rows held: those of the band, padded to whole superblocks
   int stride[3], rows[3];   // planes, padded to whole 64x64 superblocks
   unsigned char *source[3]; // what is coded
   unsigned char *recon[3];  // what the decoder will show
@@ -604,7 +607,7 @@ typedef struct {
   int mi_row_start, mi_row_end, mi_col_start, mi_col_end;
   unsigned char *strip; // RGBA rows on their way in
   unsigned char *out;
-  int out_size;
+  int out_size, out_start;
   int counts[8]; // for tests: blocks by kind
   Cdfs cdfs;
   Area area;
@@ -1046,7 +1049,7 @@ static SMALL NOINLINE void write_block(Frame *f, Coder *ec, int r, int c, int bs
   int ctx = (avail_u ? f->skips[cell - f->cells] : 0) + (avail_l ? f->skips[cell - 1] : 0);
   code(ec, f->cdfs.skip[ctx], 2, skip);
   write_y_mode(f, ec, r, c, m);
-  write_uv_mode(f, ec, m);
+  if (f->planes > 1) write_uv_mode(f, ec, m);
   for (int i = 0; i < n8; i++)
     for (int j = 0; j < n8; j++) {
       f->skips[cell + i * f->cells + j] = (unsigned char)skip;
@@ -1055,12 +1058,12 @@ static SMALL NOINLINE void write_block(Frame *f, Coder *ec, int r, int c, int bs
     }
   if (!ec->dry) {
     f->counts[m->y == 0 ? 0 : directional(m->y) ? 1 : 2]++;
-    f->counts[m->uv == CFL ? 3 : 4]++;
+    if (f->planes > 1) f->counts[m->uv == CFL ? 3 : 4]++;
     f->counts[!eob[0] || bsl == 3 ? 5 : m->tx ? 6 : 7]++;
   }
   if (skip) {
     // reset_block_context
-    for (int plane = 0; plane < 3; plane++) {
+    for (int plane = 0; plane < f->planes; plane++) {
       int w4 = plane ? n8 : 2 * n8;
       int x4 = plane ? c >> 1 : c, y4 = (plane ? r >> 1 : r) & (plane ? 7 : 15);
       for (int i = 0; i < w4; i++) {
@@ -1071,6 +1074,7 @@ static SMALL NOINLINE void write_block(Frame *f, Coder *ec, int r, int c, int bs
     return;
   }
   write_coeffs(f, ec, 0, bsl, c, r, quant[0], eob[0], m);
+  if (f->planes == 1) return;
   write_coeffs(f, ec, 1, bsl - 1, c >> 1, r >> 1, quant[1], eob[1], m);
   write_coeffs(f, ec, 2, bsl - 1, c >> 1, r >> 1, quant[2], eob[2], m);
 }
@@ -1116,7 +1120,7 @@ typedef struct {
 static SMALL void contexts(Frame *f, int r, int c, int bsl, Contexts *s, int restore) {
   int n8 = 1 << (bsl - 1);
 #define SWAP(kept, live) (restore ? (void)((live) = (kept)) : (void)((kept) = (live)))
-  for (int p = 0; p < 3; p++) {
+  for (int p = 0; p < f->planes; p++) {
     int w4 = p ? n8 : 2 * n8;
     int x4 = p ? c >> 1 : c, y4 = (p ? r >> 1 : r) & (p ? 7 : 15);
     for (int i = 0; i < w4; i++) {
@@ -1145,7 +1149,7 @@ static SMALL void mark(Frame *f, int r, int c, int bsl, int decoded) {
 
 /** Copy the reconstruction of a block out (restore = 0) or back in. */
 static SMALL void pixels(Frame *f, int r, int c, int bsl, unsigned char *kept, int restore) {
-  for (int p = 0; p < 3; p++) {
+  for (int p = 0; p < f->planes; p++) {
     int n = p ? 4 << (bsl - 1) : 8 << (bsl - 1);
     unsigned char *at = f->recon[p] + (p ? r * 2 : r * 4) * f->stride[p] + (p ? c * 2 : c * 4);
     for (int i = 0; i < n; i++, at += f->stride[p], kept += n)
@@ -1157,7 +1161,7 @@ static SMALL void pixels(Frame *f, int r, int c, int bsl, unsigned char *kept, i
 /** The squared error of a block against the source, over the part inside the coded area. */
 static SMALL NOINLINE int error_of(const Frame *f, int r, int c, int bsl) {
   int sum = 0;
-  for (int p = 0; p < 3; p++) {
+  for (int p = 0; p < f->planes; p++) {
     int n = p ? 4 << (bsl - 1) : 8 << (bsl - 1);
     int x = p ? c * 2 : c * 4, y = p ? r * 2 : r * 4;
     int w = imin(n, (p ? f->mi_cols * 2 : f->mi_cols * 4) - x), h = imin(n, (p ? f->mi_rows * 2 : f->mi_rows * 4) - y);
@@ -1425,7 +1429,8 @@ static SMALL NOINLINE float search(Frame *f, int r, int c, int bsl) {
     if (bsl > 1) contexts(f, r, c, bsl, &before, 0);
     write_split(f, &dry, r, c, bsl, 0);
     choose_luma(f, r, c, bsl, &mode, luma, &eob[0]);
-    choose_chroma(f, r, c, bsl, &mode, chroma_quant, &eob[1]);
+    eob[1] = eob[2] = 0;
+    if (f->planes > 1) choose_chroma(f, r, c, bsl, &mode, chroma_quant, &eob[1]);
     mark(f, r, c, bsl, 1);
     write_block(f, &dry, r, c, bsl, quant, eob, &mode);
     best = (float)error_of(f, r, c, bsl) + f->lambda * (float)dry.bits / 256.0f;
@@ -1497,7 +1502,17 @@ static int tile_log2(int block, int target) {
   return k;
 }
 
-/** tile_info( ) of section 5.9.15 with uniform spacing and as few tiles as allowed. */
+/**
+ * tile_info( ) of section 5.9.15 with uniform spacing. The columns are as
+ * few as the format allows. The rows split the picture into bands of about
+ * TILE_AREA samples, so that several workers can code them at once; how many
+ * depends on the size of the picture alone, never on the workers, so the
+ * bytes do not either.
+ */
+#ifndef TILE_AREA
+#define TILE_AREA (1536 * 1024)
+#endif
+
 static SMALL void layout_tiles(Frame *f) {
   int sb_cols = (f->mi_cols + 15) >> 4, sb_rows = (f->mi_rows + 15) >> 4;
   int min_cols = tile_log2(4096 >> 6, sb_cols);
@@ -1508,7 +1523,8 @@ static SMALL void layout_tiles(Frame *f) {
   for (int start = 0; start < sb_cols; start += width) f->col_starts[i++] = start << 4;
   f->col_starts[i] = f->mi_cols;
   f->tile_cols = i;
-  f->tile_rows_log2 = imax(min_tiles - min_cols, 0);
+  int bands = imin(tile_log2(1, (int)(((long long)f->width * f->height + TILE_AREA / 2) / TILE_AREA)), tile_log2(1, sb_rows));
+  f->tile_rows_log2 = imin(imax(min_tiles - min_cols, bands), 6);
   int height = (sb_rows + (1 << f->tile_rows_log2) - 1) >> f->tile_rows_log2;
   i = 0;
   for (int start = 0; start < sb_rows; start += height) f->row_starts[i++] = start << 4;
@@ -1520,7 +1536,10 @@ static SMALL void write_tile_info(const Frame *f, Bits *b) {
   int sb_cols = (f->mi_cols + 15) >> 4, sb_rows = (f->mi_rows + 15) >> 4;
   put(b, 1, 1); // uniform_tile_spacing_flag
   if (f->tile_cols_log2 < tile_log2(1, imin(sb_cols, 64))) put(b, 0, 1); // increment_tile_cols_log2
-  if (f->tile_rows_log2 < tile_log2(1, imin(sb_rows, 64))) put(b, 0, 1); // increment_tile_rows_log2
+  // increment_tile_rows_log2: one 1 for each step above the fewest rows allowed, then a 0 unless at the most.
+  int min_rows = imax(imax(f->tile_cols_log2, tile_log2((4096 * 2304) >> 12, sb_rows * sb_cols)) - f->tile_cols_log2, 0);
+  for (int k = min_rows; k < f->tile_rows_log2; k++) put(b, 1, 1);
+  if (f->tile_rows_log2 < tile_log2(1, imin(sb_rows, 64))) put(b, 0, 1);
   if (f->tile_cols_log2 || f->tile_rows_log2) {
     put(b, 0, f->tile_cols_log2 + f->tile_rows_log2); // context_update_tile_id
     put(b, 3, 2);                                       // tile_size_bytes_minus_1: four bytes
@@ -1567,7 +1586,16 @@ static SMALL int write_sequence_header(const Frame *f, unsigned char *out) {
   put(&b, 0, 1); // enable_cdef
   put(&b, 0, 1); // enable_restoration
   // color_config( ): 8 bits, colour described as sRGB with the BT.601 matrix, full range.
-  put(&b, 0, 1);  // high_bitdepth
+  put(&b, 0, 1); // high_bitdepth
+  if (f->planes == 1) {
+    // Grey levels only, as the alpha of an image is stored: no colour description, full range.
+    put(&b, 1, 1); // mono_chrome
+    put(&b, 0, 1); // color_description_present_flag
+    put(&b, 1, 1); // color_range
+    put(&b, 0, 1); // film_grain_params_present
+    trailing(&b);
+    goto done;
+  }
   put(&b, 0, 1);  // mono_chrome
   put(&b, 1, 1);  // color_description_present_flag
   put(&b, 1, 8);  // color_primaries: BT.709
@@ -1578,6 +1606,7 @@ static SMALL int write_sequence_header(const Frame *f, unsigned char *out) {
   put(&b, 0, 1);  // separate_uv_delta_q
   put(&b, 0, 1);  // film_grain_params_present
   trailing(&b);
+done:;
   int size = b.bits >> 3;
   Bits o = {out, 0};
   put(&o, (1 << 3) | 2, 8); // obu_type OBU_SEQUENCE_HEADER, obu_has_size_field
@@ -1594,8 +1623,7 @@ static SMALL void write_frame_header(const Frame *f, Bits *b) {
   write_tile_info(f, b);
   put(b, (unsigned)f->qindex, 8); // base_q_idx
   put(b, 0, 1);                   // DeltaQYDc: delta_coded
-  put(b, 0, 1);                   // DeltaQUDc
-  put(b, 0, 1);                   // DeltaQUAc
+  if (f->planes > 1) put(b, 0, 2); // DeltaQUDc, DeltaQUAc
   put(b, 0, 1);                   // using_qmatrix
   put(b, 0, 1);                   // segmentation_enabled
   put(b, 0, 1);                   // delta_q_present (base_q_idx is never 0 here)
@@ -1618,12 +1646,21 @@ __attribute__((export_name("reset"))) void reset(void) {
   frame = 0;
 }
 
+/** A plane of `rows` rows from row `first` on, addressed as if the rows above it were there too. */
+static unsigned char *rows_from(size_t stride, int first, int rows) {
+  unsigned char *at = grab(stride * (size_t)rows);
+  return at ? at - stride * (size_t)first : 0;
+}
+
 /**
- * Start a picture at qindex 1..255.
+ * Start a picture at qindex 1..255, or one band of it: a row of tiles, which
+ * is coded alone and needs only its own rows of pixels.
  * @param lambda1000 lambda as thousandths of the squared AC step in the picture's units; encode.ts has the usual value
+ * @param band the row of tiles, from 0 (see bands( )), or -1 for the whole picture
+ * @param grey 1 for a picture of grey levels: the alpha of an image, taken from the fourth byte of each pixel
  * @returns where to put RGBA rows, at most STRIP of them at a time, for feed( ); 0 on failure
  */
-__attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int height, int qindex, int lambda1000) {
+__attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int height, int qindex, int lambda1000, int band, int grey) {
   if (width < 1 || height < 1 || width > 65536 || height > 65536 || qindex < 1 || qindex > 255) return 0;
   basis_start();
   prices_start();
@@ -1632,25 +1669,30 @@ __attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int 
   memset(f, 0, sizeof(Frame));
   f->width = width;
   f->height = height;
+  f->planes = grey ? 1 : 3;
   f->mi_cols = 2 * ((width + 7) >> 3);
   f->mi_rows = 2 * ((height + 7) >> 3);
+  layout_tiles(f);
+  frame = f;
+  if (band >= f->tile_rows) return 0;
+  f->band = band;
   f->stride[0] = (width + 63) & ~63;
-  f->rows[0] = (height + 63) & ~63;
   f->stride[1] = f->stride[2] = f->stride[0] >> 1;
-  f->rows[1] = f->rows[2] = f->rows[0] >> 1;
-  for (int p = 0; p < 3; p++) {
-    size_t n = (size_t)f->stride[p] * (size_t)f->rows[p];
-    f->source[p] = grab(n);
-    f->recon[p] = grab(n);
+  f->y0 = band < 0 ? 0 : f->row_starts[band] * 4;
+  f->y1 = band < 0 || band == f->tile_rows - 1 ? (height + 63) & ~63 : f->row_starts[band + 1] * 4;
+  for (int p = 0; p < f->planes; p++) {
+    int first = p ? f->y0 >> 1 : f->y0, rows = p ? (f->y1 - f->y0) >> 1 : f->y1 - f->y0;
+    f->rows[p] = rows;
+    f->source[p] = rows_from((size_t)f->stride[p], first, rows);
+    f->recon[p] = rows_from((size_t)f->stride[p], first, rows);
     f->above_level[p] = grab((size_t)f->stride[p] / 4);
     f->above_dc[p] = grab((size_t)f->stride[p] / 4);
     if (!f->source[p] || !f->recon[p] || !f->above_level[p] || !f->above_dc[p]) return 0;
   }
   f->cells = f->stride[0] >> 3;
-  size_t cells = (size_t)f->cells * (size_t)(f->rows[0] >> 3);
-  f->skips = grab(cells);
-  f->sizes = grab(cells);
-  f->ymodes = grab(cells);
+  f->skips = rows_from((size_t)f->cells, f->y0 >> 3, (f->y1 - f->y0) >> 3);
+  f->sizes = rows_from((size_t)f->cells, f->y0 >> 3, (f->y1 - f->y0) >> 3);
+  f->ymodes = rows_from((size_t)f->cells, f->y0 >> 3, (f->y1 - f->y0) >> 3);
   f->strip = grab((size_t)width * 4 * STRIP);
   if (!f->skips || !f->sizes || !f->ymodes || !f->strip) return 0;
   f->qindex = qindex;
@@ -1660,14 +1702,19 @@ __attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int 
   f->lambda = (float)lambda1000 / 1000.0f * step * step;
   f->lambda_sad = __builtin_sqrtf(f->lambda);
   for (int i = 1; i < 16; i++) RATE[i] = 3.0f + 2.0f * log2_of((float)i);
-  frame = f;
   return f->strip;
 }
+
+/** How many bands (rows of tiles) the picture of the last begin( ) has, and the luma row where band i starts. */
+__attribute__((export_name("bands"))) int bands(void) { return frame->tile_rows; }
+__attribute__((export_name("bandStart"))) int band_start(int i) { return imin(frame->row_starts[i] * 4, frame->height); }
 
 /**
  * Take `count` rows of the strip as rows y0.. of the picture: RGB to Y'CbCr
  * with the BT.601 matrix, full range, 16 fractional bits; chroma is the
- * mean of each 2x2 group. y0 is even, and so is count except at the bottom.
+ * mean of each 2x2 group; for grey levels the alpha alone. y0 counts from
+ * the top of the picture, also in a band; it is even, and so is count except
+ * at the bottom.
  * The planes are padded to the right by repeating the last column.
  */
 __attribute__((export_name("feed"))) void feed(int y0, int count) {
@@ -1677,12 +1724,16 @@ __attribute__((export_name("feed"))) void feed(int y0, int count) {
   for (int y = 0; y < count; y++) {
     const unsigned char *row = f->strip + (size_t)y * (size_t)w * 4;
     unsigned char *to = f->source[0] + (size_t)(y0 + y) * (size_t)ls;
-    for (int x = 0; x < w; x++) {
-      const unsigned char *p = row + x * 4;
-      to[x] = (unsigned char)((19595 * p[0] + 38470 * p[1] + 7471 * p[2] + 32768) >> 16);
-    }
+    if (f->planes == 1)
+      for (int x = 0; x < w; x++) to[x] = row[x * 4 + 3];
+    else
+      for (int x = 0; x < w; x++) {
+        const unsigned char *p = row + x * 4;
+        to[x] = (unsigned char)((19595 * p[0] + 38470 * p[1] + 7471 * p[2] + 32768) >> 16);
+      }
     for (int x = w; x < ls; x++) to[x] = to[w - 1];
   }
+  if (f->planes == 1) return;
   int cw = (w + 1) >> 1;
   for (int y = 0; y < (count + 1) >> 1; y++) {
     unsigned char *cb_to = f->source[1] + (size_t)((y0 >> 1) + y) * (size_t)cs;
@@ -1714,24 +1765,47 @@ static int reserve(Frame *f, int used, int more) {
 }
 
 /**
- * Encode the picture that was fed in.
- * @returns the size of the OBUs (sequence header, then the frame), 0 on failure; see output( )
+ * The sequence header OBU, then the frame header: what comes before the
+ * tiles of the bands, which encode.ts puts together. Needs begin( ) first,
+ * for any band. See output( ).
+ * @returns their size; the sequence header OBU is 2 + its second byte long
+ */
+__attribute__((export_name("head"))) SMALL int head(void) {
+  Frame *f = frame;
+  f->out = grab(128);
+  if (!f->out) return 0;
+  int size = write_sequence_header(f, f->out);
+  Bits hb = {f->out + size, 0};
+  write_frame_header(f, &hb);
+  if (f->tile_cols * f->tile_rows > 1) {
+    put(&hb, 0, 1); // tile_start_and_end_present_flag
+    align(&hb);
+  }
+  f->out_start = 0;
+  return size + (hb.bits >> 3);
+}
+
+/**
+ * Encode what was fed in.
+ * @returns for the whole picture the size of the OBUs (sequence header, then
+ *   the frame); for a band the size of its tiles, each with its four-byte
+ *   size except the last tile of the picture; 0 on failure; see output( )
  */
 __attribute__((export_name("finish"))) SMALL int finish(void) {
   Frame *f = frame;
   if (!f) return 0;
   // Pad the planes downwards by repeating the last row.
-  for (int p = 0; p < 3; p++) {
-    int have = p ? (f->height + 1) >> 1 : f->height;
+  for (int p = 0; p < f->planes; p++) {
+    int have = p ? (f->height + 1) >> 1 : f->height, end = p ? f->y1 >> 1 : f->y1;
     const unsigned char *from = f->source[p] + (size_t)(have - 1) * (size_t)f->stride[p];
-    for (int y = have; y < f->rows[p]; y++) memcpy(f->source[p] + (size_t)y * (size_t)f->stride[p], from, (size_t)f->stride[p]);
+    for (int y = have; y < end; y++) memcpy(f->source[p] + (size_t)y * (size_t)f->stride[p], from, (size_t)f->stride[p]);
   }
-  layout_tiles(f);
   f->out_size = GROW;
   f->out = grab(GROW);
   if (!f->out) return 0;
   unsigned char *out = f->out;
-  int size = write_sequence_header(f, out);
+  int whole = f->band < 0;
+  int size = whole ? write_sequence_header(f, out) : 0;
 
   // The frame OBU: its header, then the tiles; its size is known only at the end.
   unsigned char header[64];
@@ -1742,18 +1816,19 @@ __attribute__((export_name("finish"))) SMALL int finish(void) {
     put(&hb, 0, 1); // tile_start_and_end_present_flag
     align(&hb);
   }
-  int header_bytes = hb.bits >> 3;
+  int header_bytes = whole ? hb.bits >> 3 : 0;
   unsigned char *payload = out + size + 16; // room for the OBU header and its size
   for (int i = 0; i < header_bytes; i++) payload[i] = header[i];
   int at = header_bytes;
-  for (int tile = 0; tile < tiles; tile++) {
+  int first = whole ? 0 : f->band * f->tile_cols, last = whole ? tiles : first + f->tile_cols;
+  for (int tile = first; tile < last; tile++) {
     int row = tile / f->tile_cols, col = tile % f->tile_cols;
     f->mi_row_start = f->row_starts[row];
     f->mi_row_end = f->row_starts[row + 1];
     f->mi_col_start = f->col_starts[col];
     f->mi_col_end = f->col_starts[col + 1];
     cdfs_start(&f->cdfs, f->qindex);
-    for (int p = 0; p < 3; p++) {
+    for (int p = 0; p < f->planes; p++) {
       memset(f->above_level[p], 0, (size_t)f->stride[p] / 4);
       memset(f->above_dc[p], 0, (size_t)f->stride[p] / 4);
     }
@@ -1777,6 +1852,10 @@ __attribute__((export_name("finish"))) SMALL int finish(void) {
     }
     at += room + ec.size;
   }
+  if (!whole) {
+    f->out_start = 16;
+    return at;
+  }
   // OBU header and size, then move the payload next to it.
   Bits o = {out + size, 0};
   put(&o, (6 << 3) | 2, 8); // OBU_FRAME, obu_has_size_field
@@ -1784,10 +1863,11 @@ __attribute__((export_name("finish"))) SMALL int finish(void) {
   int head = o.bits >> 3;
   unsigned char *to = out + size + head;
   for (int i = 0; i < at; i++) to[i] = payload[i];
+  f->out_start = 0;
   return size + head + at;
 }
 
-__attribute__((export_name("output"))) unsigned char *output(void) { return frame->out; }
+__attribute__((export_name("output"))) unsigned char *output(void) { return frame->out + frame->out_start; }
 
 /** seq_level_idx of the picture, for the av1C box and the brands. */
 __attribute__((export_name("level"))) int level(void) { return level_for(frame->width, frame->height); }
@@ -1799,7 +1879,7 @@ __attribute__((export_name("planeStride"))) int plane_stride(int index) { return
 /** How many 8x8 cells belong to blocks of 8, 16 and 32 samples (bsl 1, 2, 3); for tests and measurements. */
 __attribute__((export_name("blocks"))) int blocks(int bsl) {
   int count = 0;
-  for (int r = 0; r < frame->mi_rows >> 1; r++)
+  for (int r = frame->y0 >> 3; r < imin(frame->mi_rows >> 1, frame->y1 >> 3); r++)
     for (int c = 0; c < frame->mi_cols >> 1; c++) count += frame->sizes[r * frame->cells + c] == bsl;
   return count;
 }

@@ -16,8 +16,9 @@ PORT=4174 node scripts/serve.mjs test/consumers/next/out   # http://localhost:41
 
 Each page makes the browser behave like Safari (canvas returns PNG when asked
 for WebP), converts a generated image and prints a report. Expected:
-`"ok": true, "encoder": "own", "riff": "RIFFWEBP", "workers": 3, "metadata": "ok", "jpeg": "own image/jpeg ffd8 640x400"`
-(three conversions, one worker each: two to WebP, one to JPEG), and
+`"ok": true, "encoder": "own", "riff": "RIFFWEBP", "workers": 4, "metadata": "ok", "jpeg": "own image/jpeg ffd8 640x400"`,
+`"avif": "own image/avif ftypavif 640x400"`
+(four conversions, one worker each: two to WebP, one to JPEG, one to AVIF, whose small picture is one band), and
 `"heic": "library image/png 64x48"` in Chrome (read through the video decoder),
 `"browser image/png 64x48"` in Safari.
 In Safari `"metadata"` is `"unexpected"`, and that is right: its canvas puts an
@@ -32,6 +33,8 @@ Then `useConvertImages`: three files with a broken one in the middle, and a batc
 cancelled after its first file. Expected in `document.body.dataset.batch`:
 `"all":["hook.webp own","decode-failed","hook.webp own"]`, `"cancelled":true`, and a
 `progress` that ends with `converting 1/3, idle 1/3`.
+Last, AVIF through both hooks. Expected in `document.body.dataset.avif`:
+`"hook":"hook.avif image/avif own"`, `"batch":["hook.avif own","hook.avif own"]`.
 
 `CSP=1 node scripts/serve.mjs` serves the same files with
 `script-src 'self'; worker-src 'self'`, to check a strict Content-Security-Policy.

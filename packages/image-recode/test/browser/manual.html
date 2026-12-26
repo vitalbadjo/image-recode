@@ -42,7 +42,7 @@
       <option value="webp">webp</option>
       <option value="jpeg">jpeg</option>
       <option value="jpeg444">jpeg, chroma 4:4:4</option>
-      <option value="avif">avif (own encoder, not in the API yet)</option>
+      <option value="avif">avif</option>
     </select>
   </label>
   <label>quality <input id="quality" type="number" min="0" max="100" value="80" style="width:70px"></label>
@@ -105,7 +105,7 @@
 <img id="editPreview" alt="">
 
 <h2>4. Speed of our encoders</h2>
-<p class="muted">Encodes pictures generated on this page with the library's own WebP and JPEG encoders at quality 80, and 12 MP with the browser's own JPEG encoder for comparison. Every run starts a new worker, as <code>convertImage</code> does. Keep the page in front and the phone unlocked while it runs; on a phone it takes about a minute.</p>
+<p class="muted">Encodes pictures generated on this page with the library's own WebP, JPEG and AVIF encoders at quality 80, and 12 MP with the browser's own JPEG encoder for comparison; AVIF with one, two and four workers, then a 12 MP photo with metadata through <code>convertImage</code>. Every run starts new workers, as <code>convertImage</code> does. Keep the page in front and the phone unlocked while it runs: Safari slows down and then stops a page that is not on screen. On a phone it takes a few minutes.</p>
 <p><button id="speedRun">Measure speed</button> <button id="speedCopy" hidden>Copy result</button> <span id="speedCopied" class="muted"></span></p>
 <p id="speedStatus" class="muted"></p>
 <textarea id="speedResult" readonly hidden style="width:100%;height:190px;font:13px/1.4 ui-monospace,Menlo,monospace;box-sizing:border-box"></textarea>
@@ -113,6 +113,8 @@
 <h2>5. Transparency, as our encoder writes it</h2>
 <p class="muted">Filled in by the automatic checks. The checkerboard should show through the corner and the right side should fade out smoothly, without a dark fringe.</p>
 <img id="alpha" alt="" class="checker">
+<p class="muted">The same with AVIF: a soft fade to the right, a transparent corner, an opaque disc.</p>
+<img id="alphaAvif" alt="" class="checker">
 
 <script type="module">
 import { convertImage, convertImages, editMetadata, readMetadata, stripMetadata, ImageRecodeError } from '/dist/index.js';
@@ -242,8 +244,8 @@ async function testPng(width, height, transparent) {
  * A JPEG as a phone writes it: stored sideways (300x200) with EXIF
  * orientation 6, a GPS position, a MakerNote, a thumbnail and an XMP packet.
  */
-async function testJpegWithMetadata(exif = sampleExif(), xmp = sampleXmp()) {
-  const jpeg = new Uint8Array(await (await canvasBlob(drawTestImage(300, 200, false), 'image/jpeg', 0.9)).arrayBuffer());
+async function testJpegWithMetadata(exif = sampleExif(), xmp = sampleXmp(), picture = drawTestImage(300, 200, false)) {
+  const jpeg = new Uint8Array(await (await canvasBlob(picture, 'image/jpeg', 0.9)).arrayBuffer());
   const text = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
   const segment = (prefix, data) => {
     const length = 2 + prefix.length + data.length;
@@ -1171,7 +1173,7 @@ async function runAll() {
     }
   }
 
-  // The AVIF encoder (not in convertImage yet): blocks of 8, 16 and 32, every intra mode, no loop filter, so a
+  // The AVIF encoder: blocks of 8, 16 and 32, every intra mode, no loop filter, so a
   // decoder must show exactly the encoder's own reconstruction. Checked twice: the browser's AV1 video decoder
   // returns the planes, which are compared sample by sample; the browser's image reader opens the file, whose
   // colours are compared with the reconstruction turned to RGB (BT.601, full range) within a few levels.
@@ -1271,16 +1273,110 @@ async function runAll() {
         check(`AVIF encoder: ${w}x${h}`, false, failure(error));
       }
     }
+    const { encodeOffThread } = await import('/dist/avif/client.js');
     try {
-      const { encodeOffThread } = await import('/dist/avif/client.js');
+      // The bands of 12 MP shared by one, two and four workers: the same bytes, sooner.
       const pixels = drawPhotoLike(4000, 3000, false).data;
-      const t0 = performance.now();
-      const bytes = await encodeOffThread(pixels, 4000, 3000, 80);
-      const ms = Math.round(performance.now() - t0);
-      const d = await browserDecodes(new File([bytes], 'big.avif', { type: 'image/avif' }));
-      check('AVIF encoder: 12 MP in a worker, two tiles', d.width === 4000 && d.height === 3000, `${bytes.length} bytes, ${ms} ms, opens ${d.width}x${d.height}`);
+      const runs = [];
+      for (const most of [1, 2, 4]) {
+        const t0 = performance.now();
+        const bytes = await encodeOffThread(new Uint8ClampedArray(pixels), 4000, 3000, 80, undefined, most);
+        runs.push({ most, ms: Math.round(performance.now() - t0), bytes });
+      }
+      const same = runs.every((run) => run.bytes.length === runs[0].bytes.length && run.bytes.every((v, i) => v === runs[0].bytes[i]));
+      const d = await browserDecodes(new File([runs[0].bytes], 'big.avif', { type: 'image/avif' }));
+      const { parseHeif } = await import('/dist/heif/boxes.js');
+      const brands = parseHeif(runs[0].bytes).brands.join(' ');
+      check('AVIF encoder: 12 MP by 1, 2 and 4 workers, the same bytes', same && d.width === 4000 && d.height === 3000 && !brands.includes('MA1B'),
+        `${runs[0].bytes.length} bytes, ${runs.map((run) => `${run.most} worker${run.most > 1 ? 's' : ''} ${run.ms} ms`).join(', ')} (this device has ${navigator.hardwareConcurrency} cores); brands ${brands}; opens ${d.width}x${d.height}`);
     } catch (error) {
-      check('AVIF encoder: 12 MP in a worker', false, failure(error));
+      check('AVIF encoder: 12 MP by 1, 2 and 4 workers', false, failure(error));
+    }
+  }
+
+  // AVIF through convertImage: transparency, metadata, abort.
+  {
+    const { parseHeif } = await import('/dist/heif/boxes.js');
+    const { readHeifBlocks } = await import('/dist/heif/metadata.js');
+    const { readExif } = await import('/dist/metadata/image/fields.js');
+    try {
+      // A translucent picture: soft alpha on the right, a transparent corner, an opaque disc. Both sides go through
+      // the browser's canvas, which keeps colours premultiplied, so the colours are compared premultiplied too.
+      const w = 640, h = 427;
+      const picture = new ImageData(w, h);
+      const photo = drawPhotoLike(w, h, false).data;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const at = (y * w + x) * 4;
+        const disc = (x - w / 2) ** 2 + (y - h / 2) ** 2 < 120 ** 2;
+        picture.data.set(photo.subarray(at, at + 3), at);
+        picture.data[at + 3] = x < 80 && y < 60 ? 0 : disc ? 255 : Math.round(255 * (1 - x / w));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').putImageData(picture, 0, 0);
+      const png = new File([await canvasBlob(canvas, 'image/png')], 'translucent.png', { type: 'image/png' });
+      const source = await browserDecodes(png);
+      const { file, encoder } = await convertImage(png, { to: 'avif', quality: 80 });
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const heif = parseHeif(bytes);
+      const alphaItem = [...heif.items.keys()].some((id) => heif.references(id, 'auxl').includes(heif.primary));
+      const back = await browserDecodes(file);
+      let colour = 0, colourCount = 0, alpha = 0, alphaWorst = 0, corner = 0, disc = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const at = (y * w + x) * 4;
+        const a = Math.abs(back.data[at + 3] - source.data[at + 3]);
+        alpha += a;
+        alphaWorst = Math.max(alphaWorst, a);
+        if (x < 80 && y < 60) corner = Math.max(corner, back.data[at + 3]);
+        if ((x - w / 2) ** 2 + (y - h / 2) ** 2 < 110 ** 2) disc = Math.max(disc, 255 - back.data[at + 3]);
+        for (let c = 0; c < 3; c++) colour += Math.abs(back.data[at + c] * back.data[at + 3] - source.data[at + c] * source.data[at + 3]) / 255;
+        colourCount += 3;
+      }
+      alpha /= w * h;
+      colour /= colourCount;
+      $('alphaAvif').src = URL.createObjectURL(file);
+      check('convertImage to AVIF: a translucent picture read back', encoder === 'own' && file.type === 'image/avif' && alphaItem && alpha < 2 && colour < 5 && corner <= 2 && disc <= 2,
+        `${bytes.length} bytes, alpha item: ${alphaItem}; alpha off by ${alpha.toFixed(2)} on average (at most ${alphaWorst}), transparent corner at most ${corner}, opaque disc at least ${255 - disc}; colours (premultiplied) off by ${colour.toFixed(2)} on average`);
+      const opaque = parseHeif(new Uint8Array(await (await convertImage(await testPng(320, 200, false), { to: 'avif' })).file.arrayBuffer()));
+      check('convertImage to AVIF: an opaque picture has no alpha', opaque.items.size === 1, `${opaque.items.size} item(s)`);
+    } catch (error) {
+      check('convertImage to AVIF: transparency', false, failure(error));
+    }
+    try {
+      // A phone photo stored sideways with orientation 6: the pixels come out upright, the EXIF says 1.
+      const results = [];
+      let fine = true;
+      for (const metadata of ['strip', 'keep', 'keep-with-gps']) {
+        const { file, warnings } = await convertImage(await testJpegWithMetadata(), { to: 'avif', metadata, editMetadata: metadata === 'keep' ? { author: 'Edited on the page' } : undefined });
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const blocks = readHeifBlocks(bytes);
+        const values = blocks.exif ? readExif(blocks.exif) : {};
+        const d = await browserDecodes(file);
+        const want = metadata === 'strip' ? !blocks.exif && !blocks.xmp : blocks.exif && blocks.xmp && values.orientation === 1 && (values.location !== undefined) === (metadata === 'keep-with-gps') && (metadata !== 'keep' || values.author === 'Edited on the page');
+        fine &&= want && d.width === 200 && d.height === 300 && warnings.length === 0;
+        results.push(`${metadata}: ${d.width}x${d.height}, EXIF ${blocks.exif ? `orientation ${values.orientation}, place ${values.location ? 'kept' : 'none'}, author ${values.author ?? 'none'}` : 'none'}, XMP ${blocks.xmp ? 'yes' : 'none'}`);
+      }
+      check('convertImage to AVIF: metadata as items, upright pixels, orientation 1', fine, results.join('; '));
+    } catch (error) {
+      check('convertImage to AVIF: metadata', false, failure(error));
+    }
+    try {
+      // A photo-like 12 MP picture takes seconds; the abort comes once the workers are busy.
+      const controller = new AbortController();
+      const canvas = document.createElement('canvas');
+      canvas.width = 4000;
+      canvas.height = 3000;
+      canvas.getContext('2d').putImageData(drawPhotoLike(4000, 3000, false), 0, 0);
+      const big = new File([await canvasBlob(canvas, 'image/png')], 'big.png', { type: 'image/png' });
+      const t0 = performance.now();
+      const pending = convertImage(big, { to: 'avif', signal: controller.signal });
+      setTimeout(() => controller.abort(), 600);
+      const code = await pending.then(() => 'finished', (error) => error.code);
+      const ms = Math.round(performance.now() - t0);
+      check('convertImage to AVIF: abort stops the workers', code === 'aborted' && ms < 1000, `${code} after ${ms} ms (aborted at 600 ms)`);
+    } catch (error) {
+      check('convertImage to AVIF: abort', false, failure(error));
     }
   }
 
@@ -1301,8 +1397,8 @@ $('file').addEventListener('change', async () => {
     const resize = width || height ? { width, height, fit: $('rFit').value } : undefined;
     const t0 = performance.now();
     const to = $('to').value;
-    const { file, encoder, warnings } = to === 'avif' ? await ownAvif(input, Number($('quality').value), resize) : await convertImage(input, {
-      ...(to === 'webp' ? { to } : to === 'jpeg' ? { to } : { to: 'jpeg', chroma: '4:4:4' }),
+    const { file, encoder, warnings } = await convertImage(input, {
+      ...(to === 'jpeg444' ? { to: 'jpeg', chroma: '4:4:4' } : { to }),
       quality: Number($('quality').value),
       resize,
       metadata: $('metadata').value,
@@ -1320,15 +1416,6 @@ $('file').addEventListener('change', async () => {
     $('own').textContent = `Failed: ${error.code ?? ''} ${error.message}`;
   }
 });
-
-/** The AVIF encoder is not part of convertImage yet: decode with the library to PNG, then encode here. */
-async function ownAvif(input, quality, resize) {
-  const { file: png } = await convertImage(input, { to: 'png', resize });
-  const d = await browserDecodes(png);
-  const { encodeOffThread } = await import('/dist/avif/client.js');
-  const bytes = await encodeOffThread(new Uint8ClampedArray(d.data), d.width, d.height, quality);
-  return { file: new File([bytes], input.name.replace(/\.[^.]*$/, '') + '.avif', { type: 'image/avif' }), encoder: 'own AVIF', warnings: [] };
-}
 
 // Section 4: how fast the library's own encoder is on this device.
 let speedRan = false;
@@ -1413,6 +1500,40 @@ $('speedRun').addEventListener('click', async () => {
         await measure('JPEG by the browser', async () => (await canvasBlob(canvas, 'image/jpeg', 0.8))?.size ?? 0);
       }
     }
+    // AVIF: 12 MP by one, two and four workers, then a 12 MP photo with metadata through convertImage.
+    const avif = await import('/dist/avif/client.js');
+    lines.push('', `AVIF, ${navigator.hardwareConcurrency} cores reported:`);
+    const twelve = drawPhotoLike(4000, 3000, false).data;
+    for (const most of [1, 2, 4]) {
+      const times = [];
+      let size = 0;
+      for (let run = 0; run < 2; run++) {
+        status.textContent = `AVIF 12 MP, ${most} worker(s): run ${run + 1} of 2…`;
+        const started = performance.now();
+        size = (await avif.encodeOffThread(new Uint8ClampedArray(twelve), 4000, 3000, 80, undefined, most)).length;
+        times.push(performance.now() - started);
+      }
+      lines.push(`AVIF 12 MP (4000x3000), ${most} worker(s): ${times.map(Math.round).join(' and ')} ms, ${(12 / (Math.min(...times) / 1000)).toFixed(1)} MP/s, file ${Math.round(size / 1024)} KB`);
+    }
+    status.textContent = 'AVIF: a 12 MP photo with metadata…';
+    const sideways = document.createElement('canvas');
+    sideways.width = 4000;
+    sideways.height = 3000;
+    sideways.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(twelve), 4000, 3000), 0, 0);
+    const phone = await testJpegWithMetadata(sampleExif(), sampleXmp(), sideways);
+    const started = performance.now();
+    const { file, warnings } = await convertImage(phone, { to: 'avif', quality: 80, metadata: 'keep' });
+    const ms = Math.round(performance.now() - started);
+    const { readHeifBlocks } = await import('/dist/heif/metadata.js');
+    const { readExif } = await import('/dist/metadata/image/fields.js');
+    const blocks = readHeifBlocks(new Uint8Array(await file.arrayBuffer()));
+    const values = blocks.exif ? readExif(blocks.exif) : {};
+    const shown = await createImageBitmap(file);
+    lines.push(
+      `convertImage 12 MP JPEG (orientation 6) to AVIF with metadata 'keep': ${ms} ms, file ${Math.round(file.size / 1024)} KB, ` +
+        `${shown.width}x${shown.height}, EXIF orientation ${values.orientation ?? 'none'}, place ${values.location ? 'kept' : 'none'}, XMP ${blocks.xmp ? 'yes' : 'none'}, warnings ${JSON.stringify(warnings)}`,
+    );
+    shown.close();
     status.textContent = 'Done. Copy the result below and send it.';
   } catch (error) {
     lines.push(`Failed: ${error.code ?? ''} ${error.message}`);

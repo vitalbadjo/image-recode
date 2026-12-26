@@ -28,9 +28,11 @@ export function transferMetadata(
   output: Uint8Array,
   options: TransferOptions,
   heif?: Blocks,
+  avif?: (file: Uint8Array, blocks: Blocks) => Uint8Array,
 ): { bytes: Uint8Array; warnings: ConvertWarning[] } {
   const warnings: ConvertWarning[] = [];
-  const format: ImageFormat | null = detectFormat(output);
+  // An AVIF result is written by this library; its items take EXIF and XMP of any size.
+  const format: ImageFormat | 'avif' | null = avif ? 'avif' : detectFormat(output);
   const found = heif ?? readBlocks(source);
   if (!found || !format) {
     return { bytes: output, warnings: [found ? 'metadata-failed' : 'metadata-source-unsupported'] };
@@ -51,17 +53,18 @@ export function transferMetadata(
     else blocks.xmp = xmp;
   }
   try {
-    return { bytes: writeBlocks(output, format, blocks), warnings };
+    return { bytes: format === 'avif' ? avif!(output, blocks) : writeBlocks(output, format, blocks), warnings };
   } catch {
     return { bytes: output, warnings: [...warnings, 'metadata-failed'] };
   }
 }
 
-/** The same, for any input: the reader of HEIC and AVIF is fetched only for such a file. */
+/** The same, for any input and output: the code for HEIC and AVIF is fetched only for such a file. */
 export async function carryMetadata(
   source: Uint8Array,
   output: Uint8Array,
   options: TransferOptions,
 ): Promise<{ bytes: Uint8Array; warnings: ConvertWarning[] }> {
-  return transferMetadata(source, output, options, brandsOf(source) && (await import('../heif/metadata.ts')).readHeifBlocks(source));
+  const avif = brandsOf(output)?.[0] === 'avif' ? (await import('../avif/metadata.ts')).withBlocks : undefined;
+  return transferMetadata(source, output, options, brandsOf(source) && (await import('../heif/metadata.ts')).readHeifBlocks(source), avif);
 }

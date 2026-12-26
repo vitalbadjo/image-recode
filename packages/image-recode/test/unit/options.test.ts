@@ -18,7 +18,7 @@ async function codeOf(options: unknown): Promise<string> {
 }
 
 test('rejects unknown formats and bad numbers with invalid-options', async () => {
-  assert.equal(await codeOf({ to: 'avif' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'gif' }), 'invalid-options');
   assert.equal(await codeOf({}), 'invalid-options');
   assert.equal(await codeOf(undefined), 'invalid-options');
   assert.equal(await codeOf({ to: 'webp', quality: 101 }), 'invalid-options');
@@ -48,6 +48,9 @@ test('background is a colour string and only for JPEG', async () => {
 test('chroma is an option of JPEG only', async () => {
   assert.equal(await codeOf({ to: 'webp', chroma: '4:4:4' }), 'invalid-options');
   assert.equal(await codeOf({ to: 'png', chroma: '4:2:0' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'avif', chroma: '4:2:0' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'avif', quality: 101 }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'avif', quality: 50 }), 'decode-failed');
   await assert.rejects(convertImage(blob, { to: 'webp', chroma: '4:4:4' } as unknown as ConvertOptions), /Unknown option `chroma`/);
   // With JPEG it gets past the checks; its value is checked where the encoder is loaded (test/unit/jpeg-worker.test.ts).
   assert.equal(await codeOf({ to: 'jpeg', chroma: '4:4:4' }), 'decode-failed');

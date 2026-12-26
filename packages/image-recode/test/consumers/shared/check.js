@@ -1,7 +1,7 @@
 // Shared by the three consumer apps. Makes the browser behave like Safari
 // (canvas returns PNG when asked for WebP), converts a generated image and
 // reports which encoder ran, whether it ran in a worker, whether the
-// metadata code loaded, whether JPEG came from the library's encoder and
+// metadata code loaded, whether JPEG and AVIF came from the library's encoders and
 // how a small HEIC file (written by macOS from a generated picture) was read.
 
 /**
@@ -58,6 +58,16 @@ export async function runCheck(convertImage) {
     const jpeg = await convertImage(new File([png], 'photo.png', { type: 'image/png' }), { to: 'jpeg', chroma: '4:4:4' });
     const jpegHead = new Uint8Array(await jpeg.file.slice(0, 2).arrayBuffer());
     const jpegBitmap = await createImageBitmap(jpeg.file);
+    // AVIF comes from the library's own encoder too: WebAssembly in workers of its own.
+    let avif;
+    try {
+      const out = await convertImage(new File([png], 'photo.png', { type: 'image/png' }), { to: 'avif', quality: 60 });
+      const avifHead = new Uint8Array(await out.file.slice(4, 12).arrayBuffer());
+      const avifBitmap = await createImageBitmap(out.file);
+      avif = `${out.encoder} ${out.file.type} ${String.fromCharCode(...avifHead)} ${avifBitmap.width}x${avifBitmap.height}`;
+    } catch (error) {
+      avif = `${error.code}: ${error.message}`;
+    }
     // HEIC: the browser itself where it can, the lazy HEIF chunks and the video decoder elsewhere.
     const heicBytes = Uint8Array.from(atob(HEIC), (c) => c.charCodeAt(0));
     let heic;
@@ -81,6 +91,7 @@ export async function runCheck(convertImage) {
       workers,
       metadata: kept.file.size === file.size && kept.warnings.length === 0 ? 'ok' : 'unexpected',
       jpeg: `${jpeg.encoder} ${jpeg.file.type} ${jpegHead[0].toString(16)}${jpegHead[1].toString(16)} ${jpegBitmap.width}x${jpegBitmap.height}`,
+      avif,
       heic,
     });
   } catch (error) {

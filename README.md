@@ -78,28 +78,29 @@ JPEG is the exception: the library writes it with its own encoder in every brows
 
 ## What works today
 
-- `convertImage(file, options)` for WebP, JPEG and PNG, with resizing to a width, a box or an exact size (`inside`, `cover`, `contain`).
+- `convertImage(file, options)` for WebP, JPEG, AVIF and PNG, with resizing to a width, a box or an exact size (`inside`, `cover`, `contain`).
 - `convertImages(files, options)` for several files, one at a time.
 - `useConvertImage()` and `useConvertImages()` for React, from `image-recode/react`.
 - Shrinking with the library's own filter in browsers whose canvas skips pixels, found out by a check of the browser, not by its name.
 - A lossy WebP (VP8) encoder written in TypeScript from [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386) and [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649). No WebAssembly, no runtime dependencies.
 - Transparency in WebP. Colour is lossy, the alpha channel is stored exactly.
 - A baseline JPEG encoder written in TypeScript from [ITU-T T.81](https://www.itu.int/rec/T-REC-T.81), used in every browser. No WebAssembly either.
-- AVIF and HEIC on input. AVIF is opened by the browser. HEIC is opened by the browser where it can (Safari); elsewhere the library reads the HEIC container itself and hands the coded picture to the browser's video decoder (WebCodecs), as in Chrome on a Mac. See [AVIF and HEIC](#avif-and-heic).
+- An AVIF encoder for photos, written in C from the AV1 specification and built to WebAssembly, in up to four workers. See [AVIF output](#avif-output).
+- AVIF and HEIC on input. AVIF is opened by the browser. HEIC is opened by the browser where it can (Safari); elsewhere the library reads the HEIC container itself and hands the coded picture to the browser's video decoder (WebCodecs), as in Chrome on a Mac. See [AVIF and HEIC input](#avif-and-heic-input).
 - EXIF and XMP carried from JPEG, PNG, WebP, AVIF and HEIC inputs to any of the three outputs, with or without the place the photo was taken.
 - `readMetadata(file)` and `editMetadata(file, edit)` for author, description, copyright, date, place and orientation in JPEG, PNG and WebP. The compressed image is copied byte for byte.
 - `stripMetadata(file)` removes all metadata from JPEG, PNG and WebP without re-encoding.
 - The encoders and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
 - Errors carry a stable `code`. You never get a file in a different format.
 
-Not yet: AVIF and HEIC output, editing the metadata of AVIF and HEIC files.
+Not yet: HEIC output, AVIF without WebAssembly SIMD, editing the metadata of AVIF and HEIC files with `editMetadata()`.
 
 ## Options
 
 | Option | Applies to | Meaning |
 | --- | --- | --- |
-| `to` | all | `'webp'`, `'jpeg'` or `'png'` |
-| `quality` | webp, jpeg | 0..100, default 80 |
+| `to` | all | `'webp'`, `'jpeg'`, `'avif'` or `'png'` |
+| `quality` | webp, jpeg, avif | 0..100, default 80 |
 | `resize` | all | `{ width, height, fit, upscale }`. See [Resizing](#resizing) |
 | `background` | jpeg, and `fit: 'contain'` in any format | CSS colour. In JPEG it is painted under transparent areas and in the margins, default `'#ffffff'`. In WebP and PNG it fills only the margins of `'contain'` |
 | `chroma` | jpeg | `'4:2:0'` (default) or `'4:4:4'`. See [JPEG](#jpeg) |
@@ -124,7 +125,24 @@ await convertImage(screenshot, { to: 'jpeg', chroma: '4:4:4' });
 - **The file is baseline JPEG in JFIF**, not progressive, with Huffman tables made for the picture. It has no colour profile and no EXIF of its own; Safari's canvas used to add a small EXIF block, which is gone.
 - **If the worker cannot start** (a Content-Security-Policy without `worker-src`, a bundler that does not emit it), the browser's canvas writes the JPEG as in 0.1 and `encoder` is `'native'`. The own encoder is not run on the page's thread: with a large photo it would hold the page.
 
-## AVIF and HEIC
+## AVIF output
+
+```js
+const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 'keep' });
+```
+
+`to: 'avif'` downloads the library's AVIF encoder (43.7 KB, most of it the WebAssembly module) and runs it in workers; `encoder` in the result is `'own'`.
+
+- **Workers.** A picture is cut into horizontal bands of about 1.5 megapixels, which AV1 codes as independent tiles; up to four workers code them at once, never more than the device reports cores. A picture of one band uses one worker. The bands depend only on the size of the picture, so the bytes are the same with one worker or four. 12 megapixels at quality 80 on an Apple M4: about 2.5 s with one worker, 1.3 s with two, 0.8 s with four in Chrome; 2.8, 1.45 and 0.89 s in Safari. The tiles make the file 0.2% to 0.3% larger than one tile would.
+- **The file** is one 8-bit 4:2:0 AV1 picture with the brands `avif`, `mif1` and `miaf`, and `MA1B` (the baseline profile) for pictures of at most 8.9 megapixels, which that profile allows. 24 and 48 megapixels were coded and opened in Chrome and Safari on a Mac. AV1 allows 65536 pixels per side; beyond that the call ends in `too-large`, as it does when the encoder runs out of memory.
+- **Transparency** is a second, grey picture in the same file, coded with finer steps than the colours. Opaque pictures do not get one.
+- **Metadata** goes into the file as separate EXIF and XMP parts, by the same rules as in the other formats: `'strip'` by default, `'keep'` without the place, `'keep-with-gps'` with it. The pixels are written upright, and the EXIF says orientation 1, so the turn is not applied twice. The `editMetadata` option works on AVIF output; the `editMetadata()` function does not edit AVIF files yet.
+- **It needs WebAssembly with SIMD** (Chrome 91, Firefox 89, Safari 16.4 or later). Without it the call ends in `encode-failed` with a message that says so. A Content-Security-Policy must allow WebAssembly: add `'wasm-unsafe-eval'` to `script-src`; without it, too, `encode-failed` says so.
+- **If no worker can start**, the encoder runs on the page's thread, and the page is held while it works.
+- **Keep the page in front.** Safari slows down the workers of a tab that is not on screen and then stops them: a 12-megapixel picture that takes 3 s in front took 85 s in a hidden tab, and then did not finish at all.
+- No loop filter, no 10-bit, no lossless mode and no animation. Not checked in Firefox or on a phone yet.
+
+## AVIF and HEIC input
 
 Both are accepted as input; nothing changes in the call.
 
@@ -389,9 +407,10 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 3.11 KB |
+| Core | Always | 3.07 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 12.78 KB |
 | JPEG encoder and worker | Only for `to: 'jpeg'` | 3.76 KB |
+| AVIF encoder, its WebAssembly module and worker | Only for `to: 'avif'` | 43.71 KB |
 | Reading HEIC and the metadata of AVIF and HEIC | Only for a file the browser cannot open (0.59 KB), the rest only for HEIC and for metadata from AVIF and HEIC | 4.30 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
@@ -551,7 +570,7 @@ What was run where, for this version:
 
 ## Limitations
 
-- **Formats.** Output is WebP, JPEG and PNG. Input is whatever the browser's `createImageBitmap` can decode, and HEIC where the browser has WebCodecs with an HEVC decoder. No AVIF or HEIC output, and no animation: one still picture comes out (of a HEIC sequence or burst, the main picture).
+- **Formats.** Output is WebP, JPEG, AVIF and PNG. Input is whatever the browser's `createImageBitmap` can decode, and HEIC where the browser has WebCodecs with an HEVC decoder. No HEIC output, and no animation: one still picture comes out (of a HEIC sequence or burst, the main picture).
 - **JPEG is baseline only**: 8 bits, `4:2:0` or `4:4:4`, no progressive scans, no colour profile in the file. Sizes are those of this encoder, not of the browser's, so they differ from version 0.1.
 - **The own WebP encoder is lossy only**; how it compares with libwebp is under [Measurements](#measurements). It is used only where the browser cannot write WebP. A very large detailed picture (tens of megapixels at high quality) is coded with simpler prediction, so that it fits the format, and comes out larger.
 - **One picture is decoded in memory at a time**, at full size: about 4 bytes per pixel, more while the own encoder or the own shrinking filter works. Phones limit canvas memory; a photo they cannot hold ends as `too-large` or `encode-failed`.
