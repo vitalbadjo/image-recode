@@ -32,7 +32,9 @@ Open an issue with:
    npm run size
    ```
 
-   `npm run size` fails if the core grows past its budget. The budget is part of the library's promise; a change that needs more room has to say so in its issue.
+   Run them in the root of the repository: they cover both packages, `packages/image-recode` and `packages/edit-metadata`. The metadata code lives in `edit-metadata` and is compiled into `image-recode`, so a change there has to keep the tests of both green.
+
+   `npm run size` fails if the core of `image-recode` grows past its budget. The budget is part of the library's promise; a change that needs more room has to say so in its issue.
 5. For a change to the WebP encoder, add the output of `npm run bench -- path/to/images 50 75 90` before and after the change.
 
 Codec tests need `cwebp` and `dwebp` on `PATH`, metadata tests need Python with Pillow and `webpmux`. Tests whose tools are missing are skipped, so install them when you touch that code.

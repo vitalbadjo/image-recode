@@ -24,11 +24,14 @@ jobs:
       - name: No runtime dependencies
         run: |
           node -e "
-            const pkg = require('./package.json');
-            const found = Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.bundledDependencies });
-            if (found.length) { console.error('Runtime dependencies are not allowed: ' + found.join(', ')); process.exit(1); }
-            const peers = Object.keys(pkg.peerDependencies ?? {});
-            if (peers.join() !== 'react' || !pkg.peerDependenciesMeta?.react?.optional) { console.error('The only peer dependency is an optional react.'); process.exit(1); }
+            for (const name of ['image-recode', 'edit-metadata']) {
+              const pkg = require('./packages/' + name + '/package.json');
+              const found = Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.bundledDependencies });
+              if (found.length) { console.error(name + ': runtime dependencies are not allowed: ' + found.join(', ')); process.exit(1); }
+              const peers = Object.keys(pkg.peerDependencies ?? {});
+              const wanted = name === 'image-recode' ? 'react' : '';
+              if (peers.join() !== wanted || (wanted && !pkg.peerDependenciesMeta?.react?.optional)) { console.error(name + ': the only peer dependency allowed is an optional react in image-recode.'); process.exit(1); }
+            }
           "
       - name: Lint
         run: npm run lint
@@ -38,7 +41,7 @@ jobs:
         run: npm test
       - name: Build and size budgets
         run: npm run size
-      - name: What the package would ship
-        run: npm pack --dry-run
+      - name: What the packages would ship
+        run: npm pack --dry-run --workspaces
       - name: Apps that install the packed library (Vite, webpack, Next, no bundler)
         run: npm run consumers

@@ -1,6 +1,7 @@
-# Stages a version on npm when a tag v* is pushed, through npm trusted
-# publishing (OIDC): there is no npm token in this repository. The tag must
-# equal the version in package.json and its commit must be in main.
+# Stages a version of image-recode on npm when a tag v* is pushed, through npm
+# trusted publishing (OIDC): there is no npm token in this repository. The tag
+# must equal the version in packages/image-recode/package.json and its commit
+# must be in main. The second package, edit-metadata, is not published from here.
 #
 # A staged version cannot be installed. The maintainer releases it with
 # `npm stage approve <stage-id>` (see `npm stage list image-recode`), which
@@ -37,7 +38,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          version="v$(node -p "require('./package.json').version")"
+          version="v$(node -p "require('./packages/image-recode/package.json').version")"
           if [ "$TAG" != "$version" ]; then
             echo "Tag $TAG, but package.json says $version." >&2
             exit 1
@@ -83,5 +84,7 @@ jobs:
             if (!ok) { console.error('npm ' + process.argv[1] + ' is too old for trusted publishing.'); process.exit(1); }
           " "$(npm --version)"
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - run: npm run build -w image-recode
+      # prepack builds once more; README and LICENSE are taken from the package folder.
       - run: npm stage publish
+        working-directory: packages/image-recode
