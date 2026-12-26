@@ -37,12 +37,14 @@ Open an issue with:
    `npm run size` fails if the core of `image-recode` grows past its budget. The budget is part of the library's promise; a change that needs more room has to say so in its issue.
 5. For a change to the WebP encoder, add the output of `npm run bench -- path/to/images 50 75 90` before and after the change.
 
-Codec tests need `cwebp` and `dwebp` on `PATH`, metadata tests need Python with Pillow and `webpmux`. Tests whose tools are missing are skipped, so install them when you touch that code.
+Codec tests need `cwebp` and `dwebp` on `PATH`, metadata tests need Python with Pillow and `webpmux`, the AVIF encoder tests need `dav1d`. Tests whose tools are missing are skipped, so install them when you touch that code.
+
+The AVIF encoder (work in progress, not in the API yet) is written in C in `packages/image-recode/src/avif/c` and kept built in `src/avif/wasm.ts`, so neither the tests nor users need a compiler. After a change to the C code, rebuild it with `npm run build:avif` in `packages/image-recode` and commit both. That needs LLVM with `wasm-ld` (on macOS: `brew install llvm lld`; `LLVM_BIN` and `LLD_BIN` point the script elsewhere); `wasm-opt` comes from the `binaryen` dev dependency. The same sources give the same bytes. Its tables are taken from the AV1 specification by `scripts/av1-tables.mjs`.
 
 ## Rules for the code
 
 - **No runtime dependencies.** The package ships only its own code.
-- **Do not copy or translate code from libwebp or any other encoder**, whatever its licence. Work from the public specifications ([RFC 6386](https://www.rfc-editor.org/rfc/rfc6386), [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649), the EXIF, XMP and container specifications) and name the section your code follows in a comment.
+- **Do not copy or translate code from libwebp, libaom or any other encoder or decoder**, whatever its licence. Work from the public specifications ([RFC 6386](https://www.rfc-editor.org/rfc/rfc6386), [RFC 9649](https://www.rfc-editor.org/rfc/rfc9649), the [AV1](https://aomediacodec.github.io/av1-spec/) and [AVIF](https://aomediacodec.github.io/av1-avif/) specifications, the EXIF, XMP and container specifications) and name the section your code follows in a comment.
 - Send only code that you have the right to give under this project's licence (MIT). By opening a pull request you agree that your contribution is published under it.
 - TypeScript without `any`.
 

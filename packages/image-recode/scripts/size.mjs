@@ -3,6 +3,8 @@
 //   encoder  the WebP encoder and its worker, fetched only when the browser
 //            cannot write WebP itself
 //   jpeg     the JPEG encoder and its worker, fetched for `to: 'jpeg'`
+//   avif     the AVIF encoder (stage 1, not in the API yet), its worker and
+//            the WebAssembly module in it, for the manual page
 //   heif     what a file the browser cannot open fetches: the check of what it
 //            is, and for HEIC the container reader that feeds the video decoder
 //   metadata the EXIF/XMP code, fetched only for metadata: 'keep' modes
@@ -17,10 +19,10 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 // The core was 3072 B until it learnt to refuse unknown option names.
-const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024 };
+const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 45 * 1024 };
 
 const result = await build({
-  entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js'],
+  entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js'],
   bundle: true,
   splitting: true,
   format: 'esm',
@@ -47,11 +49,11 @@ const visit = (name) => {
 };
 visit('out/index.js');
 
-const total = { core: 0, encoder: 0, jpeg: 0, heif: 0, metadata: 0, resize: 0 };
+const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, heif: 0, metadata: 0, resize: 0 };
 for (const [name, output] of Object.entries(outputs)) {
   const bytes = sizeOf(name.replace(/^out\//, ''));
   const inputs = Object.keys(output.inputs);
-  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.includes('/heif/')) && !inputs.some((file) => file.includes('/metadata/')) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : 'encoder';
+  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/')) && !inputs.some((file) => file.includes('/metadata/')) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : 'encoder';
   total[part] += bytes;
   console.log(`${part.padEnd(8)} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
 }
@@ -71,6 +73,7 @@ const kb = (n) => (n / 1024).toFixed(2) + ' KB';
 console.log(`\ncore     ${kb(total.core)} (budget ${kb(BUDGET.core)})`);
 console.log(`encoder  ${kb(total.encoder)} (budget ${kb(BUDGET.encoder)})`);
 console.log(`jpeg     ${kb(total.jpeg)} (budget ${kb(BUDGET.jpeg)})`);
+console.log(`avif     ${kb(total.avif)} (budget ${kb(BUDGET.avif)}); ${kb(download('dist/avif/client.js') + download('dist/avif/worker.js'))} downloaded for one picture, the worker included`);
 console.log(`heif     ${kb(total.heif)} (budget ${kb(BUDGET.heif)}); ${kb(download('dist/heif/open.js'))} of it for any file the browser cannot open`);
 console.log(`resize   ${kb(download('dist/resize/probe.js'))} for the check of the browser, on the first strong reduction; ${kb(download('dist/resize/client.js') + download('dist/resize/worker.js'))} more where the browser shrinks badly`);
 console.log(`metadata ${kb(download('dist/metadata/index.js'))} for 'keep' modes, ${kb(download('dist/metadata/edit.js'))} for editing, ${kb(download('dist/metadata/strip.js'))} for stripMetadata, ${kb(total.metadata)} all together`);
@@ -83,7 +86,7 @@ for (const file of ['dist/react.js', 'dist/conversion.js']) {
 console.log(`react    ${kb(hook)} for both hooks, on top of the core`);
 const coreBytes = total.core;
 const encoderBytes = total.encoder;
-if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif) {
+if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif || total.avif > BUDGET.avif) {
   console.error('size budget exceeded');
   process.exit(1);
 }
