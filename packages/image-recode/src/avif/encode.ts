@@ -50,13 +50,38 @@ export interface Av1Module {
 /** Rows handed to the module at a time (STRIP in encoder.c). */
 const STRIP = 32;
 
+/** 'wasm': WebAssembly with SIMD. 'js': the same code without SIMD, turned into JavaScript (plain.ts). */
+export type Engine = 'wasm' | 'js';
+
 let module: Promise<WebAssembly.Module> | undefined;
 
-/** A fresh instance: memory only grows, so each picture may get its own. */
-export async function instantiate(): Promise<Av1Module> {
-  module ??= inflate(WASM).then((bytes) => WebAssembly.compile(bytes));
-  const instance = await WebAssembly.instantiate(await module);
-  return instance.exports as unknown as Av1Module;
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** The JavaScript version, fetched only when it is needed. */
+async function plain(): Promise<Av1Module> {
+  return (await import('./plain.ts')).create() as unknown as Av1Module;
+}
+
+/**
+ * A fresh instance: memory only grows, so each picture may get its own.
+ * WebAssembly where the browser runs it with SIMD and the page allows it;
+ * otherwise the JavaScript version, which writes the same bytes, slower.
+ * `engine` asks for one of the two.
+ */
+export async function instantiate(engine?: Engine): Promise<Av1Module> {
+  if (engine === 'js') return plain();
+  try {
+    module ??= inflate(WASM).then((bytes) => WebAssembly.compile(bytes));
+    const instance = await WebAssembly.instantiate(await module);
+    return instance.exports as unknown as Av1Module;
+  } catch (error) {
+    if (engine === 'wasm') throw error;
+    try {
+      return await plain();
+    } catch (cause) {
+      throw new Error(`${reason(error)}; the JavaScript version did not load either: ${reason(cause)}`, { cause });
+    }
+  }
 }
 
 /** The module is kept deflated (zlib format) in base64: see scripts/build-avif.mjs. */

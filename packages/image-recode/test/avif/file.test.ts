@@ -16,7 +16,6 @@ import { type Av1Module, assemble, bandsOf, encodeAvif, encodeBand, encodePictur
 import { editAvif } from '../../src/avif/metadata.ts';
 import type { EncodeRequest, WorkerMessage } from '../../src/avif/protocol.ts';
 import { ImageRecodeError } from '../../src/errors.ts';
-import type { Surface } from '../../src/native.ts';
 import { parseHeif } from '../../src/heif/boxes.ts';
 import { readHeifBlocks } from '../../src/heif/metadata.ts';
 import { encodeJpeg } from '../../src/jpeg/encode.ts';
@@ -297,25 +296,11 @@ test('an abort stops every worker; a crash fails; no worker at all means this th
   assert.deepEqual(await encodeOffThread(new Uint8ClampedArray(small.data), 90, 60, 60), await encodeAvif(small, { quality: 60 }));
 });
 
-test('the encoder needs WebAssembly with SIMD, which Node has', () => {
+test('Node runs the WebAssembly version, with SIMD', () => {
   assert.equal(supported(), true);
 });
 
-test('without SIMD the conversion fails with a clear error, before any worker starts', async () => {
-  install(8);
-  const { encodeSurface } = await import('../../src/avif/client.ts');
-  const validate = WebAssembly.validate;
-  WebAssembly.validate = () => false;
-  try {
-    const surface = { width: 2, height: 2, context: { getImageData: () => ({ data: new Uint8ClampedArray(16) }) } };
-    await assert.rejects(encodeSurface(surface as unknown as Surface, 80, undefined, undefined), (error: unknown) => error instanceof ImageRecodeError && error.code === 'encode-failed' && /SIMD/.test(error.message));
-    assert.equal(FakeWorker.instances.length, 0);
-  } finally {
-    WebAssembly.validate = validate;
-  }
-});
-
-test('a Content-Security-Policy without wasm-unsafe-eval is named in the error', async () => {
+test('a Content-Security-Policy without wasm-unsafe-eval is named when neither version runs', async () => {
   install(8);
   FakeWorker.crashing = false;
   const { encodeOffThread } = await import('../../src/avif/client.ts');

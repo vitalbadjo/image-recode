@@ -2,13 +2,14 @@
 
 ## Not released yet (0.3)
 
-**AVIF output** (draft). `to: 'avif'` writes AVIF with the library's own encoder: C built to WebAssembly (43.71 KB gzipped, fetched only for `to: 'avif'`), in up to four workers.
+**AVIF output** (draft). `to: 'avif'` writes AVIF with the library's own encoder: C built to WebAssembly (43.83 KB gzipped, fetched only for `to: 'avif'`), in up to four workers.
 
 - The picture is cut into bands that AV1 codes as independent tiles, one worker each, at most four and never more than the device's cores. The bytes do not depend on the number of workers. 12 MP at quality 80 on an Apple M4: 0.8 s with four workers in Chrome, 0.9 s in Safari, about three times faster than with one.
 - Transparency is a second picture in the file; opaque pictures have none.
 - `metadata` and `editMetadata` work as for the other formats: EXIF and XMP as separate parts of the file, the place only with `'keep-with-gps'`, the pixels upright and orientation 1.
 - Pictures over 8.9 MP do not carry the baseline-profile brand. 24 and 48 MP open in Chrome and Safari.
-- Needs WebAssembly with SIMD, and `'wasm-unsafe-eval'` under a strict Content-Security-Policy; otherwise `encode-failed` says which. A version without SIMD is not there yet.
+- Where WebAssembly with SIMD cannot run (older browsers, browsers set to run no WebAssembly, a Content-Security-Policy without `'wasm-unsafe-eval'`), the same encoder runs as JavaScript, made by wasm2js of Binaryen from the same C: the same bytes, 45.57 KB more to fetch, 2 to 3.5 times slower (12 MP on an Apple M4: 2.7 s instead of 0.8 s with four workers in Chrome, 2.2 s instead of 0.9 s in Safari). Other browsers do not fetch it. Only if it cannot load either does `encode-failed` say so, naming `'wasm-unsafe-eval'` where the policy was the cause.
+- The package carries `THIRD-PARTY-LICENSES`: Binaryen's Apache License 2.0, for the code wasm2js writes around the encoder.
 - Safari slows down and then stops the workers of a hidden tab: keep the page in front while it converts.
 - The core stays at 3.07 KB.
 

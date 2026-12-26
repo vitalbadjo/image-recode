@@ -17,7 +17,11 @@ export const MOST_WORKERS = 4;
  */
 const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 8, 1, 6, 0, 65, 0, 253, 15, 11]);
 
-/** Whether this browser can run the encoder: WebAssembly with SIMD, and DecompressionStream for the module. */
+/**
+ * Whether this browser can run the WebAssembly version: SIMD, and
+ * DecompressionStream for the module. Elsewhere the JavaScript version runs.
+ * (A page whose policy forbids WebAssembly says so only when it is compiled.)
+ */
 export function supported(): boolean {
   try {
     return typeof DecompressionStream === 'function' && WebAssembly.validate(SIMD_PROBE);
@@ -36,7 +40,7 @@ const failed = (message: string): ImageRecodeError =>
     : new ImageRecodeError(
         'encode-failed',
         /Content.Security/i.test(message)
-          ? `The page's Content-Security-Policy does not allow WebAssembly, which the AVIF encoder needs: add 'wasm-unsafe-eval' to script-src (${message})`
+          ? `The page's Content-Security-Policy does not allow WebAssembly, and the JavaScript version of the AVIF encoder did not load either: add 'wasm-unsafe-eval' to script-src (${message})`
           : `AVIF encoder failed: ${message}`,
       );
 
@@ -165,12 +169,6 @@ export function encodeOffThread(
  * browser cannot run the encoder, and on abort (signal) as 'aborted'.
  */
 export async function encodeSurface(surface: Surface, quality: number, _chroma: unknown, signal: AbortSignal | undefined): Promise<Blob> {
-  if (!supported()) {
-    throw new ImageRecodeError(
-      'encode-failed',
-      'This browser cannot run the AVIF encoder: it needs WebAssembly with SIMD (Chrome 91, Firefox 89, Safari 16.4 or later).',
-    );
-  }
   const { width, height } = surface;
   if (width > 65536 || height > 65536) {
     throw new ImageRecodeError('too-large', `AV1 stores at most 65536 pixels per side; this image is ${width}x${height}. Set resize.`);

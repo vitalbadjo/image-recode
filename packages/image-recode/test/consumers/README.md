@@ -38,6 +38,8 @@ Last, AVIF through both hooks. Expected in `document.body.dataset.avif`:
 
 `CSP=1 node scripts/serve.mjs` serves the same files with
 `script-src 'self'; worker-src 'self'`, to check a strict Content-Security-Policy.
+That policy forbids WebAssembly, so AVIF is written by the JavaScript version of the
+encoder (`avif/plain`), with the same report: `"avif": "own image/avif ftypavif 640x400"`.
 (The Next export uses inline scripts of its own and needs a nonce-based policy.)
 
 The apps' `node_modules`, lock files and build output are not committed.

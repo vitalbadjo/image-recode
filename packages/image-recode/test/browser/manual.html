@@ -1275,6 +1275,27 @@ async function runAll() {
     }
     const { encodeOffThread } = await import('/dist/avif/client.js');
     try {
+      // The fallback for browsers without WebAssembly SIMD, or pages that forbid WebAssembly: the same C as
+      // JavaScript (wasm2js). Asked for here by name; convertImage takes it only where WebAssembly fails.
+      const sizes = [[1, 1, 80, false], [13, 7, 50, false], [641, 427, 80, true], [321, 203, 100, false]];
+      const lines = [];
+      let same = true;
+      for (const [w, h, quality, transparent] of sizes) {
+        const image = { data: drawPhotoLike(w, h, transparent).data, width: w, height: h };
+        const t0 = performance.now();
+        const wasm = await encodeAvif(image, { quality }, await instantiate('wasm'));
+        const t1 = performance.now();
+        const js = await encodeAvif(image, { quality }, await instantiate('js'));
+        const t2 = performance.now();
+        const equal = wasm.length === js.length && wasm.every((v, i) => v === js[i]);
+        same &&= equal;
+        lines.push(`${w}x${h}${transparent ? ' translucent' : ''}: ${equal ? 'same bytes' : 'DIFFERENT'}, ${Math.round(t1 - t0)} and ${Math.round(t2 - t1)} ms`);
+      }
+      check('AVIF encoder: the JavaScript version writes the bytes of the WebAssembly one', same, lines.join('; '));
+    } catch (error) {
+      check('AVIF encoder: the JavaScript version', false, failure(error));
+    }
+    try {
       // The bands of 12 MP shared by one, two and four workers: the same bytes, sooner.
       const pixels = drawPhotoLike(4000, 3000, false).data;
       const runs = [];
