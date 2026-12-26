@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2026-12-26)
 
 First version: the image entry, `edit-metadata/image`.
 

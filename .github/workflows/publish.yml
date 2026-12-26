@@ -85,6 +85,6 @@ jobs:
           " "$(npm --version)"
       - run: npm ci --ignore-scripts
       - run: npm run build -w image-recode
-      # prepack builds once more; README and LICENSE are taken from the package folder.
+      # prepack copies the README from the root of the repository and builds once more.
       - run: npm stage publish
         working-directory: packages/image-recode

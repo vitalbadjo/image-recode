@@ -5,3 +5,5 @@ test/.tmp
 .DS_Store
 .idea
 tmp
+# Copied from the root README when the package is packed.
+packages/image-recode/README.md

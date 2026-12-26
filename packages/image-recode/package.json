@@ -53,7 +53,7 @@
     "manual": "npm run build && node scripts/serve.mjs",
     "manual:lan": "npm run build && node scripts/serve.mjs --lan",
     "consumers": "node scripts/consumers.mjs",
-    "prepack": "npm run build"
+    "prepack": "node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\" && npm run build"
   },
   "peerDependencies": {
     "react": ">=16.8.0"

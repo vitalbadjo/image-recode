@@ -17,7 +17,11 @@ const { file: clean } = await stripMetadata(file);
 - **No dependencies**, TypeScript types included, MIT.
 - **Browser, worker and Node.** It needs `Blob`, `File`, `TextEncoder` and `TextDecoder`, nothing from the DOM.
 
-Status: not published to npm yet. The code is the metadata part of [`image-recode`](../image-recode) 0.1.1, moved here; `image-recode` is built from the same files.
+```sh
+npm install edit-metadata
+```
+
+The code is the metadata part of [`image-recode`](https://github.com/vitalbadjo/image-recode#readme) 0.1.1, moved here; `image-recode` is built from the same files.
 
 Each kind of file has its own entry, so that an application ships only the code for the files it handles. `edit-metadata/image` is the only one so far.
 
@@ -51,7 +55,7 @@ Each kind of file has its own entry, so that an application ships only the code 
 - **What `readMetadata` returns can be given back to `editMetadata` as it is.**
 - **`orientation` is refused for WebP** (`unsupported-field`): Safari turns a WebP by its EXIF tag and Chrome does not, so the same file would look different depending on who opens it.
 
-The rules in full, with what is and is not handled, are in the [README of image-recode](../image-recode/README.md#editing-metadata): the code is the same.
+The rules in full, with what is and is not handled, are in the [README of image-recode](https://github.com/vitalbadjo/image-recode#editing-metadata): the code is the same.
 
 ### inspectMetadata
 
@@ -86,7 +90,7 @@ The record is only found, not read or verified: a JUMBF box labelled `c2pa` in a
 
 ### stripMetadata
 
-Removes EXIF, XMP, IPTC, comments, text chunks and unknown blocks. What the picture needs to look the same stays: the colour profile and, if the file is stored turned, a 26-byte EXIF block with the orientation alone. The table of what goes and what stays in each format is in the [README of image-recode](../image-recode/README.md#removing-all-metadata).
+Removes EXIF, XMP, IPTC, comments, text chunks and unknown blocks. What the picture needs to look the same stays: the colour profile and, if the file is stored turned, a 26-byte EXIF block with the orientation alone. The table of what goes and what stays in each format is in the [README of image-recode](https://github.com/vitalbadjo/image-recode#removing-all-metadata).
 
 ## Errors
 
