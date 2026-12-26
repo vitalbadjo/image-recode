@@ -137,7 +137,7 @@ const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 
 - **The file** is one 8-bit 4:2:0 AV1 picture with the brands `avif`, `mif1` and `miaf`, and `MA1B` (the baseline profile) for pictures of at most 8.9 megapixels, which that profile allows. 24 and 48 megapixels were coded and opened in Chrome and Safari on a Mac. AV1 allows 65536 pixels per side; beyond that the call ends in `too-large`, as it does when the encoder runs out of memory.
 - **Transparency** is a second, grey picture in the same file, coded with finer steps than the colours. Opaque pictures do not get one.
 - **Metadata** goes into the file as separate EXIF and XMP parts, by the same rules as in the other formats: `'strip'` by default, `'keep'` without the place, `'keep-with-gps'` with it. The pixels are written upright, and the EXIF says orientation 1, so the turn is not applied twice. The `editMetadata` option works on AVIF output; the `editMetadata()` function does not edit AVIF files yet.
-- **Without WebAssembly** the same encoder runs as JavaScript. It is the same C, built without SIMD and turned into JavaScript by wasm2js of [Binaryen](https://github.com/WebAssembly/binaryen), and it writes the same bytes. The workers fetch it (45.57 KB) only where WebAssembly with SIMD cannot run: older browsers (before Chrome 91, Firefox 89, Safari 16.4), browsers set to run no WebAssembly, and pages whose Content-Security-Policy does not allow `'wasm-unsafe-eval'` in `script-src`. It uses no `eval`, so a strict policy allows it. It is slower: 12 megapixels at quality 80 on an Apple M4 took 8.5 s with one worker and 2.7 s with four in Chrome (3.4 and 3.3 times the WebAssembly time), 5.9 s and 2.2 s in Safari (2.1 and 2.5 times), and the page took about 100 to 200 MB more memory with four workers. Only if this version cannot load either does the call end in `encode-failed`, with a message that names `'wasm-unsafe-eval'` where the policy was the cause.
+- **Without WebAssembly** the same encoder runs as JavaScript. It is the same C, built without SIMD and translated into JavaScript when the package is built, and it writes the same bytes. The workers fetch it (44.18 KB) only where WebAssembly with SIMD cannot run: older browsers (before Chrome 91, Firefox 89, Safari 16.4), browsers set to run no WebAssembly, and pages whose Content-Security-Policy does not allow `'wasm-unsafe-eval'` in `script-src`. It uses no `eval`, so a strict policy allows it. It is slower: 12 megapixels at quality 80 on an Apple M4 took 8.5 s with one worker and 2.7 s with four in Chrome (3.4 and 3.3 times the WebAssembly time), 5.9 s and 2.2 s in Safari (2.1 and 2.5 times), and the page took about 100 to 200 MB more memory with four workers. Only if this version cannot load either does the call end in `encode-failed`, with a message that names `'wasm-unsafe-eval'` where the policy was the cause.
 - **If no worker can start**, the encoder runs on the page's thread, and the page is held while it works.
 - **Keep the page in front.** Safari slows down the workers of a tab that is not on screen and then stops them: a 12-megapixel picture that takes 3 s in front took 85 s in a hidden tab, and then did not finish at all.
 - No loop filter, no 10-bit, no lossless mode and no animation. Not checked in Firefox or on a phone yet.
@@ -410,8 +410,8 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | Core | Always | 3.07 KB |
 | WebP encoder and worker | Only when the browser cannot write WebP | 12.78 KB |
 | JPEG encoder and worker | Only for `to: 'jpeg'` | 3.76 KB |
-| AVIF encoder, its WebAssembly module and worker | Only for `to: 'avif'` | 43.83 KB |
-| AVIF encoder as JavaScript | Only for `to: 'avif'` where WebAssembly with SIMD cannot run | 45.57 KB |
+| AVIF encoder, its WebAssembly module and worker | Only for `to: 'avif'` | 43.81 KB |
+| AVIF encoder as JavaScript | Only for `to: 'avif'` where WebAssembly with SIMD cannot run | 44.18 KB |
 | Reading HEIC and the metadata of AVIF and HEIC | Only for a file the browser cannot open (0.59 KB), the rest only for HEIC and for metadata from AVIF and HEIC | 4.30 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
@@ -584,4 +584,4 @@ Browsers with `createImageBitmap` (with `imageOrientation: 'from-image'`), modul
 
 ## License
 
-MIT. The JavaScript version of the AVIF encoder (`dist/avif/plain.js`) also holds code written by wasm2js of Binaryen, under the Apache License 2.0, in `THIRD-PARTY-LICENSES` of the package.
+MIT.

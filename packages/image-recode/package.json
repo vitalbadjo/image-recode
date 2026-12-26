@@ -40,8 +40,7 @@
     }
   },
   "files": [
-    "dist",
-    "THIRD-PARTY-LICENSES"
+    "dist"
   ],
   "scripts": {
     "build": "node ../../scripts/clean.mjs dist .build && tsc -p tsconfig.build.json && node scripts/assemble.mjs",

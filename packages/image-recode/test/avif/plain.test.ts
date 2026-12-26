@@ -1,5 +1,5 @@
-// The JavaScript version of the AVIF encoder (plain.ts, made by wasm2js from
-// the same C without SIMD): the same bytes as WebAssembly, in whole pictures
+// The JavaScript version of the AVIF encoder (plain.ts, the same C without
+// SIMD, translated at build time): the same bytes as WebAssembly, in whole pictures
 // and in bands, and taken by itself where WebAssembly cannot run.
 
 import assert from 'node:assert/strict';
@@ -76,4 +76,14 @@ test('where WebAssembly cannot run, the JavaScript version does, with the same b
 test('the JavaScript version has no eval and no new Function, so a strict Content-Security-Policy allows it', () => {
   const code = readFileSync(new URL('../../src/avif/plain.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(code, /\beval\b|new Function|\bFunction\(|WebAssembly\./);
+});
+
+test('the JavaScript version holds only the translation of our C and our own code: no code of Binaryen', async () => {
+  // @ts-expect-error: a plain JavaScript module of the build, without types
+  const { binaryenTraces } = (await import('../../scripts/own-code.mjs')) as { binaryenTraces: (text: string) => string[] };
+  const code = readFileSync(new URL('../../src/avif/plain.ts', import.meta.url), 'utf8');
+  assert.deepEqual(binaryenTraces(code), []);
+  // The check finds what wasm2js writes around a translation.
+  const theirs = 'function asmFunc(imports) {\n var bufferView;\n var HEAP8 = new Int8Array(buffer);\n var Math_imul = Math.imul;\n function __wasm_memory_grow(pagesToAdd) {}\n}';
+  assert.equal(binaryenTraces(theirs).length, 5);
 });

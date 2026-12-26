@@ -143,7 +143,7 @@ static inline int price(const uint16_t *cdf, int s) {
 typedef struct {
   unsigned char *data;
   int size, capacity;
-  unsigned long long low;
+  unsigned low; // below 2^frame, plus at most one carry bit; 32 bits are enough (see renormalize)
   unsigned rng;
   int frame;  // bits of low that are not yet written, 15 + D - written
   int failed; // out of memory
@@ -184,17 +184,23 @@ static void emit(Coder *ec, unsigned byte) {
 static void renormalize(Coder *ec) {
   int d = 15 - floor_log2(ec->rng);
   ec->rng <<= d;
-  ec->low <<= d;
-  ec->frame += d;
-  if (ec->low >> ec->frame) {
-    carry(ec);
-    ec->low -= 1ull << ec->frame;
-  }
-  // Bits more than 16 above the bottom can only change by a carry, which reaches back into the buffer.
-  while (ec->frame >= 24) {
-    emit(ec, (unsigned)(ec->low >> (ec->frame - 8)));
-    ec->frame -= 8;
-    ec->low &= (1ull << ec->frame) - 1;
+  // low is below 2^frame + 2^16 with frame at most 23 here, so a shift of at most 8 keeps it below 2^32;
+  // after each such step whole bytes go out and frame is again below 24. The bytes are those of one shift by d.
+  while (d > 0) {
+    int s = d < 8 ? d : 8;
+    d -= s;
+    ec->low <<= s;
+    ec->frame += s;
+    if (ec->low >> ec->frame) {
+      carry(ec);
+      ec->low -= 1u << ec->frame;
+    }
+    // Bits more than 16 above the bottom can only change by a carry, which reaches back into the buffer.
+    while (ec->frame >= 24) {
+      emit(ec, ec->low >> (ec->frame - 8));
+      ec->frame -= 8;
+      ec->low &= (1u << ec->frame) - 1;
+    }
   }
 }
 
@@ -249,12 +255,13 @@ static void literal(Coder *ec, unsigned value, int n) {
  * (its length is at least 2^15), written down to that one bit.
  */
 static SMALL void coder_finish(Coder *ec) {
-  unsigned long long low = ec->low;
-  unsigned long long k = low <= (1u << 14) ? 0 : (low - (1u << 14) + (1u << 15) - 1) >> 15;
-  unsigned long long value = (k << 15) + (1u << 14);
+  // low is below 2^24 here (frame < 24), so all of this fits in 32 bits.
+  unsigned low = ec->low;
+  unsigned k = low <= (1u << 14) ? 0 : (low - (1u << 14) + (1u << 15) - 1) >> 15;
+  unsigned value = (k << 15) + (1u << 14);
   if (value >> ec->frame) {
     carry(ec);
-    value -= 1ull << ec->frame;
+    value -= 1u << ec->frame;
   }
   int n = ec->frame - 14; // bits from the top of the frame down to the one bit
   value >>= 14;
@@ -1523,7 +1530,8 @@ static SMALL void layout_tiles(Frame *f) {
   for (int start = 0; start < sb_cols; start += width) f->col_starts[i++] = start << 4;
   f->col_starts[i] = f->mi_cols;
   f->tile_cols = i;
-  int bands = imin(tile_log2(1, (int)(((long long)f->width * f->height + TILE_AREA / 2) / TILE_AREA)), tile_log2(1, sb_rows));
+  // In double, not in 64-bit integers: exact for these sizes, and the JavaScript version needs no 64-bit division.
+  int bands = imin(tile_log2(1, (int)(((double)f->width * f->height + TILE_AREA / 2) / TILE_AREA)), tile_log2(1, sb_rows));
   f->tile_rows_log2 = imin(imax(min_tiles - min_cols, bands), 6);
   int height = (sb_rows + (1 << f->tile_rows_log2) - 1) >> f->tile_rows_log2;
   i = 0;
