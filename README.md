@@ -429,9 +429,9 @@ On transparent images the colour part is as close to libwebp as on opaque ones. 
 - At Chrome's quality 50 the gain is −10%, and it shrinks to about −5% at quality 20.
 - At the same quality number, not at equal SSIM, a photo's file is on average (geometric mean) 11% smaller than Chrome's at quality 50, 20% at 80 and 27% at 90, with the same mean SSIM over the set. The gain is uneven: smooth photos shrink more and lose a little SSIM, detailed ones shrink less and gain some. Summed over the set the bytes are 4%, 10% and 17% fewer.
 - SSIM is a number, not an eye. No comparison by viewers was made.
-- Other JPEG encoders were not measured. Encoders such as mozjpeg use the same kinds of technique with more of them (progressive scans among others); expect them to do as well or better.
+- Against mozjpeg 4.1.5 (`cjpeg -sample 2x2`, the same photos and the same comparison at its qualities 60 to 90) the result depends on what mozjpeg is asked to optimise. Tuned for SSIM (`-tune-ssim`) and progressive, its files are 2% smaller than this library's; tuned for SSIM and baseline, 3% larger. With its defaults (progressive, tuned for PSNR-HVS) they are 8% larger by this measure, which is not the one those defaults aim at. So: about level with mozjpeg where both aim at SSIM, and behind it once progressive scans are counted.
 
-**JPEG speed.** 12 megapixels at quality 80 take about 0.4 s in Node 24, 0.35 s in Safari 27.2 and 0.5 s in Chrome 158 on an Apple M4, on one thread. Not measured on a phone; the manual page has a button for it. While encoding, the encoder holds the symbols of the picture until its Huffman tables are known: about three times the size of the finished file (16 MB for a 12-megapixel photo at quality 80), on top of the pixels.
+**JPEG speed.** 12 megapixels at quality 80 take about 0.4 s in Node 24, 0.35 s in Safari 27.2 and 0.5 s in Chrome 158 on an Apple M4, on one thread. On an iPhone (iOS 27.2, Chrome 159) the same 12 megapixels take 14.7 s, about 0.8 megapixels per second, against 0.13 s for that browser's own JPEG encoder; 3 megapixels take 4.3 s. JavaScript in a worker runs there about as fast as without a compiler, and the WebP encoder is slower still (0.4 megapixels per second). Safari itself on an iPhone was not measured. The manual page has a button for this measurement. While encoding, the encoder holds the symbols of the picture until its Huffman tables are known: about three times the size of the finished file (16 MB for a 12-megapixel photo at quality 80), on top of the pixels.
 
 - Not measured: a current Firefox (only version 101 was at hand; it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Safari on iPhone, Chrome on Android, Safari without `OffscreenCanvas`. The manual page shows what the check finds and measures the quality in the browser in front of you.
 
@@ -515,6 +515,7 @@ What was run where, for this version:
 | Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks, JPEG with the worker blocked | |
 | Safari 27.2, macOS | The manual page (all checks), JPEG with the worker blocked, the same JPEG bytes as Chrome on 11 photos; quality and speed of shrinking | The apps built with bundlers, the React hooks |
 | Firefox | | Everything. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
+| Chrome 159, iPhone (iOS 27.2) | The manual page (all checks), speed of both encoders up to 12 megapixels | Safari itself, memory with large photos |
 | Safari on iPhone and iPad, Chrome on Android | | Everything, speed and memory with large photos included |
 
 `npm run manual` serves the page that runs these checks in the browser in front of you.

@@ -9,6 +9,7 @@
 - The same pixels give the same bytes in every browser. Sizes and bytes differ from 0.1 everywhere: do not compare files with ones made by 0.1.
 - `encoder` in the result is `'own'` for JPEG. It is `'native'` only when the encoder's worker cannot start; the browser's canvas then writes the file, as in 0.1.
 - The file is baseline JPEG in JFIF without EXIF of its own. Safari's canvas used to add a small EXIF block; it is gone unless `metadata` or `editMetadata` asks for metadata.
+- On an iPhone the encoder is slow: about 0.8 megapixels per second in Chrome on iOS 27.2 (4 s for 3 megapixels, 15 s for 12), where the browser's canvas takes a fraction of a second. Set `resize` for photos from a phone.
 - New option `chroma` for JPEG: `'4:2:0'` (default) or `'4:4:4'`, colour at full resolution for screenshots and drawings.
 - The JPEG encoder is a lazy chunk of 3.76 KB, loaded by the first conversion to JPEG. The core is 3.12 KB (was 3.05 KB).
 - WebP, PNG, resizing and metadata work as before.
