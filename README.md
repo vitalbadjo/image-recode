@@ -431,7 +431,17 @@ On transparent images the colour part is as close to libwebp as on opaque ones. 
 - SSIM is a number, not an eye. No comparison by viewers was made.
 - Against mozjpeg 4.1.5 (`cjpeg -sample 2x2`, the same photos and the same comparison at its qualities 60 to 90) the result depends on what mozjpeg is asked to optimise. Tuned for SSIM (`-tune-ssim`) and progressive, its files are 2% smaller than this library's; tuned for SSIM and baseline, 3% larger. With its defaults (progressive, tuned for PSNR-HVS) they are 8% larger by this measure, which is not the one those defaults aim at. So: about level with mozjpeg where both aim at SSIM, and behind it once progressive scans are counted.
 
-**JPEG speed.** 12 megapixels at quality 80 take about 0.4 s in Node 24, 0.35 s in Safari 27.2 and 0.5 s in Chrome 158 on an Apple M4, on one thread. On an iPhone (iOS 27.2, Chrome 159) the same 12 megapixels take 14.7 s, about 0.8 megapixels per second, against 0.13 s for that browser's own JPEG encoder; 3 megapixels take 4.3 s. JavaScript in a worker runs there about as fast as without a compiler, and the WebP encoder is slower still (0.4 megapixels per second). Safari itself on an iPhone was not measured. The manual page has a button for this measurement. While encoding, the encoder holds the symbols of the picture until its Huffman tables are known: about three times the size of the finished file (16 MB for a 12-megapixel photo at quality 80), on top of the pixels.
+**JPEG speed.** 12 megapixels at quality 80 take about 0.4 s in Node 24, 0.35 s in Safari 27.2 and 0.5 s in Chrome 158 on an Apple M4, on one thread. The manual page has a button for this measurement.
+
+**Speed on an iPhone** (Safari 27.2, the manual page, quality 80, medians, every run starts a new worker):
+
+| Picture | Own JPEG | Own WebP | The browser's JPEG |
+| --- | --- | --- | --- |
+| 1 megapixel | 82 ms | 349 ms | |
+| 3 megapixels | 137 ms | 585 ms | |
+| 12 megapixels | 314 ms | 1453 ms | 114 ms |
+
+These numbers were taken with the Safari feature flag "Enhanced Security Heuristics" turned off, because the page came over plain http from a computer on the local network. With Safari as it ships, the same page ran dozens of times slower: 15.1 s for the 12-megapixel JPEG and 29.2 s for the WebP, in Safari and in Chrome for iOS alike. iOS 27 appears to run JavaScript without its compiler on pages that are not served securely ([WebKit bug 324968](https://bugs.webkit.org/show_bug.cgi?id=324968), not confirmed by Apple). Over https, as a real site is served, the speed was not measured; it is expected to be the fast one. On a page served over plain http, expect the slow one. While encoding, the encoder holds the symbols of the picture until its Huffman tables are known: about three times the size of the finished file (16 MB for a 12-megapixel photo at quality 80), on top of the pixels.
 
 - Not measured: a current Firefox (only version 101 was at hand; it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Safari on iPhone, Chrome on Android, Safari without `OffscreenCanvas`. The manual page shows what the check finds and measures the quality in the browser in front of you.
 
@@ -514,8 +524,8 @@ What was run where, for this version:
 | --- | --- | --- |
 | Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks, JPEG with the worker blocked | |
 | Safari 27.2, macOS | The manual page (all checks), JPEG with the worker blocked, the same JPEG bytes as Chrome on 11 photos; quality and speed of shrinking | The apps built with bundlers, the React hooks |
-| Firefox | | Everything. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
-| Chrome 159, iPhone (iOS 27.2) | The manual page (all checks), speed of both encoders up to 12 megapixels | Safari itself, memory with large photos |
+| Firefox | | Everything, the JPEG encoder included. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
+| Chrome 159 and Safari 27.2, iPhone | The manual page (all checks, in Chrome), speed of both encoders up to 12 megapixels over plain http, with and without Safari's protection for such pages | A page served over https, memory with large photos |
 | Safari on iPhone and iPad, Chrome on Android | | Everything, speed and memory with large photos included |
 
 `npm run manual` serves the page that runs these checks in the browser in front of you.
