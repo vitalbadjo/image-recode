@@ -42,6 +42,7 @@
       <option value="webp">webp</option>
       <option value="jpeg">jpeg</option>
       <option value="jpeg444">jpeg, chroma 4:4:4</option>
+      <option value="avif">avif (own encoder, stage 1, not in the API yet)</option>
     </select>
   </label>
   <label>quality <input id="quality" type="number" min="0" max="100" value="80" style="width:70px"></label>
@@ -1170,6 +1171,116 @@ async function runAll() {
     }
   }
 
+  // The AVIF encoder, stage 1 (not in convertImage yet): every block 8x8, DC prediction, no loop filter, so a
+  // decoder must show exactly the encoder's own reconstruction. Checked twice: the browser's AV1 video decoder
+  // returns the planes, which are compared sample by sample; the browser's image reader opens the file, whose
+  // colours are compared with the reconstruction turned to RGB (BT.601, full range) within a few levels.
+  {
+    const { encodeAvif, instantiate } = await import('/dist/avif/encode.js');
+    const toRgb = (av1, w, h) => {
+      const planes = [0, 1, 2].map((p) => new Uint8Array(av1.memory.buffer, av1.plane(p), av1.planeStride(p) * (p ? (h + 1) >> 1 : h)));
+      const out = new Uint8Array(w * h * 3);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const Y = planes[0][y * av1.planeStride(0) + x];
+        const cb = planes[1][(y >> 1) * av1.planeStride(1) + (x >> 1)] - 128;
+        const cr = planes[2][(y >> 1) * av1.planeStride(2) + (x >> 1)] - 128;
+        const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+        out.set([clamp(Y + 1.402 * cr), clamp(Y - 0.344136 * cb - 0.714136 * cr), clamp(Y + 1.772 * cb)], (y * w + x) * 3);
+      }
+      return out;
+    };
+    /** Planes from the browser's AV1 decoder against the reconstruction: undefined when there is no such decoder. */
+    const videoPlanes = async (av1, file, w, h) => {
+      if (typeof VideoDecoder === 'undefined') return undefined;
+      const { parseHeif } = await import('/dist/heif/boxes.js');
+      const heif = parseHeif(file);
+      const level = String(av1.level()).padStart(2, '0');
+      const config = { codec: `av01.0.${level}M.08`, codedWidth: w, codedHeight: h };
+      if (!(await VideoDecoder.isConfigSupported(config)).supported) return undefined;
+      const frame = await new Promise((resolve, reject) => {
+        const decoder = new VideoDecoder({ output: resolve, error: reject });
+        decoder.configure(config);
+        decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data: heif.data(heif.primary) }));
+        decoder.flush().catch(reject);
+      });
+      try {
+        const cw = (w + 1) >> 1, ch = (h + 1) >> 1;
+        // The decoder's own layout: I420, or NV12 with the two chroma planes interleaved.
+        const buffer = new Uint8Array(frame.allocationSize());
+        const layout = await frame.copyTo(buffer);
+        const nv12 = frame.format === 'NV12' && layout.length === 2;
+        const limited = frame.colorSpace.fullRange === false;
+        let bad = 0;
+        const where = [];
+        for (let p = 0; p < 3; p++) {
+          const pw = p ? cw : w, ph = p ? ch : h;
+          const stride = av1.planeStride(p);
+          const recon = new Uint8Array(av1.memory.buffer, av1.plane(p), stride * ph);
+          const { offset, stride: s } = layout[nv12 && p ? 1 : p];
+          // The hardware decoder of macOS (NV12) fills the last column and row of an odd size with values of its own; dav1d (in Node and in Chrome) does not.
+          const lastX = (limited || nv12) && w % 2 ? pw - 1 : pw;
+          const lastY = (limited || nv12) && h % 2 ? ph - 1 : ph;
+          for (let y = 0; y < lastY; y++) for (let x = 0; x < lastX; x++) {
+            const v = nv12 && p ? buffer[offset + y * s + 2 * x + p - 1] : buffer[offset + y * s + x];
+            const r = recon[y * stride + x];
+            // A decoder that gives limited range (the hardware one of macOS) turns the full-range samples itself.
+            if (limited ? Math.abs(v - (16 + (r * (p ? 224 : 219)) / 255)) > 1 : v !== r) {
+              if (bad++ < 4) where.push(`plane ${p} (${x}, ${y}): ${v} for ${r}`);
+            }
+          }
+        }
+        return { bad, where, format: `${frame.format}${limited ? ', turned to limited range by the decoder, compared within 1' : ''}${nv12 && (w % 2 || h % 2) ? ', the last column and row of an odd size left out' : ''}` };
+      } finally {
+        frame.close();
+      }
+    };
+    for (const [w, h, quality] of [[1, 1, 80], [13, 7, 50], [641, 427, 80], [5000, 120, 60]]) {
+      try {
+        const pixels = drawPhotoLike(w, h, false).data;
+        const av1 = await instantiate();
+        const t0 = performance.now();
+        const bytes = await encodeAvif({ data: pixels, width: w, height: h }, { quality }, av1);
+        const ms = Math.round(performance.now() - t0);
+        const file = new File([bytes], 'own.avif', { type: 'image/avif' });
+        // The hardware decoder of macOS refuses very small pictures; the image reader below still has to open them.
+        const planes = await videoPlanes(av1, bytes, w, h).catch((error) => ({ refused: failure(error) }));
+        let shown = 'the browser cannot open it';
+        let opens = false;
+        try {
+          const d = await browserDecodes(file);
+          const expected = toRgb(av1, w, h);
+          // Readers smooth the chroma when they enlarge it, so sharp edges differ; on average the colours must agree.
+          let worst = 0, sum = 0;
+          for (let i = 0, j = 0; j < expected.length; i += 4, j += 3) for (let c = 0; c < 3; c++) {
+            const diff = Math.abs(d.data[i + c] - expected[j + c]);
+            worst = Math.max(worst, diff);
+            sum += diff;
+          }
+          const mean = sum / expected.length;
+          opens = d.width === w && d.height === h && mean <= 3;
+          shown = `opens ${d.width}x${d.height}, colours ${mean.toFixed(2)} levels from the reconstruction on average (at most ${worst})`;
+        } catch (error) {
+          shown = failure(error);
+        }
+        const exact = planes === undefined ? 'no AV1 video decoder to compare planes' : planes.refused ? `the video decoder refused this size (${planes.refused.trim()})` : planes.bad === 0 ? `video decoder: every sample equal (${planes.format})` : `video decoder: ${planes.bad} samples differ (${planes.format}), such as ${planes.where.join('; ')}`;
+        check(`AVIF encoder, stage 1: ${w}x${h} at quality ${quality}`, opens && (planes === undefined || planes.refused !== undefined || planes.bad === 0), `${bytes.length} bytes, ${ms} ms; ${shown}; ${exact}`);
+      } catch (error) {
+        check(`AVIF encoder, stage 1: ${w}x${h}`, false, failure(error));
+      }
+    }
+    try {
+      const { encodeOffThread } = await import('/dist/avif/client.js');
+      const pixels = drawPhotoLike(4000, 3000, false).data;
+      const t0 = performance.now();
+      const bytes = await encodeOffThread(pixels, 4000, 3000, 80);
+      const ms = Math.round(performance.now() - t0);
+      const d = await browserDecodes(new File([bytes], 'big.avif', { type: 'image/avif' }));
+      check('AVIF encoder, stage 1: 12 MP in a worker, two tiles', d.width === 4000 && d.height === 3000, `${bytes.length} bytes, ${ms} ms, opens ${d.width}x${d.height}`);
+    } catch (error) {
+      check('AVIF encoder, stage 1: 12 MP in a worker', false, failure(error));
+    }
+  }
+
   $('verdict').textContent = ok ? 'All checks passed.' : 'Some checks failed.';
   $('verdict').className = ok ? 'pass' : 'fail';
   document.body.dataset.result = ok ? 'pass' : 'fail';
@@ -1187,7 +1298,7 @@ $('file').addEventListener('change', async () => {
     const resize = width || height ? { width, height, fit: $('rFit').value } : undefined;
     const t0 = performance.now();
     const to = $('to').value;
-    const { file, encoder, warnings } = await convertImage(input, {
+    const { file, encoder, warnings } = to === 'avif' ? await ownAvif(input, Number($('quality').value), resize) : await convertImage(input, {
       ...(to === 'webp' ? { to } : to === 'jpeg' ? { to } : { to: 'jpeg', chroma: '4:4:4' }),
       quality: Number($('quality').value),
       resize,
@@ -1206,6 +1317,15 @@ $('file').addEventListener('change', async () => {
     $('own').textContent = `Failed: ${error.code ?? ''} ${error.message}`;
   }
 });
+
+/** The AVIF encoder is not part of convertImage yet: decode with the library to PNG, then encode here. */
+async function ownAvif(input, quality, resize) {
+  const { file: png } = await convertImage(input, { to: 'png', resize });
+  const d = await browserDecodes(png);
+  const { encodeOffThread } = await import('/dist/avif/client.js');
+  const bytes = await encodeOffThread(new Uint8ClampedArray(d.data), d.width, d.height, quality);
+  return { file: new File([bytes], input.name.replace(/\.[^.]*$/, '') + '.avif', { type: 'image/avif' }), encoder: 'own AVIF, stage 1', warnings: [] };
+}
 
 // Section 4: how fast the library's own encoder is on this device.
 let speedRan = false;
