@@ -1,6 +1,7 @@
 // The AV1 encoder in WebAssembly (src/avif/c, built by scripts/build-avif.mjs)
-// and the AVIF file around its picture: square blocks of 8, 16 and 32
-// with DC prediction, sizes and coefficients chosen for error + lambda * bits.
+// and the AVIF file around its picture: square blocks of 8, 16 and 32, every
+// intra mode and angle, chroma from luma, DCT and ADST; sizes, modes,
+// transforms and coefficients chosen for error + lambda * bits.
 
 import { packAvif } from './container.ts';
 import { WASM } from './wasm.ts';
@@ -26,6 +27,11 @@ export interface Av1Module {
   plane(index: number): number;
   planeStride(index: number): number;
   blocks(bsl: number): number;
+  /**
+   * Blocks written of a kind: 0 DC, 1 directional, 2 smooth or Paeth luma; 3 chroma from luma, 4 other
+   * chroma; 5 no choice of transform (32x32 or nothing to code), 6 some ADST, 7 DCT both ways.
+   */
+  count(kind: number): number;
 }
 
 /**
@@ -58,7 +64,7 @@ async function inflate(base64: string): Promise<ArrayBuffer> {
 // Quality to the AV1 quantizer index: at 50..90 the index that gives the
 // luma SSIM of our WebP encoder at the same quality (median of 11 photos),
 // straight lines between, 255 at 0 and 1 at 100.
-const SCALE: [number, number][] = [[0, 255], [50, 137], [60, 130], [70, 123], [80, 106], [90, 64], [100, 1]];
+const SCALE: [number, number][] = [[0, 255], [50, 141], [60, 132], [70, 124], [80, 107], [90, 65], [100, 1]];
 
 /** Quality 0..100 to the AV1 quantizer index 255..1. */
 export function qindexFor(quality: number): number {

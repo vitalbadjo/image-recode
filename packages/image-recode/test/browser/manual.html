@@ -1171,7 +1171,7 @@ async function runAll() {
     }
   }
 
-  // The AVIF encoder (not in convertImage yet): blocks of 8, 16 and 32, DC prediction, no loop filter, so a
+  // The AVIF encoder (not in convertImage yet): blocks of 8, 16 and 32, every intra mode, no loop filter, so a
   // decoder must show exactly the encoder's own reconstruction. Checked twice: the browser's AV1 video decoder
   // returns the planes, which are compared sample by sample; the browser's image reader opens the file, whose
   // colours are compared with the reconstruction turned to RGB (BT.601, full range) within a few levels.
@@ -1266,7 +1266,7 @@ async function runAll() {
           shown = failure(error);
         }
         const exact = planes === undefined ? 'no AV1 video decoder to compare planes' : planes.refused ? `the video decoder refused this size (${planes.refused.trim()})` : planes.bad === 0 ? `video decoder: every sample equal (${planes.format})` : `video decoder: ${planes.bad} samples differ (${planes.format}), such as ${planes.where.join('; ')}`;
-        check(`AVIF encoder: ${w}x${h}${noise ? ' of noise' : ''} at quality ${quality}`, opens && (planes === undefined || planes.refused !== undefined || planes.bad === 0), `${bytes.length} bytes, ${ms} ms, blocks of 8/16/32: ${[1, 2, 3].map((size) => av1.blocks(size) >> (2 * size - 2)).join('/')}; ${shown}; ${exact}`);
+        check(`AVIF encoder: ${w}x${h}${noise ? ' of noise' : ''} at quality ${quality}`, opens && (planes === undefined || planes.refused !== undefined || planes.bad === 0), `${bytes.length} bytes, ${ms} ms, blocks of 8/16/32: ${[1, 2, 3].map((size) => av1.blocks(size) >> (2 * size - 2)).join('/')}; luma DC/directional/smooth or Paeth: ${[0, 1, 2].map((kind) => av1.count(kind)).join('/')}, chroma from luma ${av1.count(3)} of ${av1.count(3) + av1.count(4)}, ADST ${av1.count(6)} of ${av1.count(6) + av1.count(7)}; ${shown}; ${exact}`);
       } catch (error) {
         check(`AVIF encoder: ${w}x${h}`, false, failure(error));
       }

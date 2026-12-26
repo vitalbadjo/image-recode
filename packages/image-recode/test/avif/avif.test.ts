@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { parseHeif } from '../../src/heif/boxes.ts';
-import { type Av1Module, encodeAvif, instantiate } from '../../src/avif/encode.ts';
+import { type Av1Module, type RawImage, encodeAvif, instantiate } from '../../src/avif/encode.ts';
 import { makeImage } from '../fixtures/synthetic.ts';
 
 const dav1d = ((): string | undefined => {
@@ -104,6 +104,42 @@ test('blocks of every size: large ones where the picture is smooth, small ones a
   assert.ok(smooth.blocks(3) >= 0.9 * 512, `${smooth.blocks(3)} of 512 cells in blocks of 32`);
 });
 
+/** Stripes at a slant in two colours, a smooth ramp under them, and a band where only the brightness changes. */
+function slanted(width: number, height: number): RawImage {
+  const image = makeImage('gradient', width, height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      if (y < height / 3) {
+        // Each 64 columns another slope, so that several directions and angles win.
+        const slope = [0.2, 0.6, 1, 1.7, 4, -0.5, -1, -3][(x >> 6) & 7]!;
+        const on = Math.floor((x + slope * y) / 12) % 2 === 0;
+        image.data.set(on ? [230, 180, 40] : [30, 60, 150], at);
+      } else if (y < (2 * height) / 3) {
+        // One hue at changing brightness: the colour planes follow the luma.
+        const v = 0.3 + 0.7 * Math.abs(Math.sin(x / 9) * Math.cos(y / 7));
+        image.data.set([200 * v, 90 * v, 40 * v], at);
+      }
+    }
+  return image;
+}
+
+test('every kind of prediction and transform is chosen somewhere, and the decoder agrees', async () => {
+  for (const [width, height, quality] of [
+    [512, 192, 80],
+    [509, 191, 40], // the same past the last whole block
+    [4160, 96, 60], // across the edge between two tiles
+  ] as const) {
+    const av1 = await instantiate();
+    const file = await encodeAvif(slanted(width, height), { quality }, av1);
+    const kinds = [0, 1, 2, 3, 4, 5, 6, 7].map((kind) => av1.count(kind));
+    const named = `DC ${kinds[0]}, directional ${kinds[1]}, smooth or Paeth ${kinds[2]}; chroma from luma ${kinds[3]}, other chroma ${kinds[4]}; ADST ${kinds[6]}, DCT ${kinds[7]}`;
+    for (const kind of [0, 1, 2, 3, 4, 6, 7]) assert.ok(kinds[kind]! > 0, named);
+    assert.equal(kinds[0]! + kinds[1]! + kinds[2]!, kinds[3]! + kinds[4]!, 'a luma and a chroma mode for every block');
+    if (dav1d) assert.equal(differences(av1, decodeWithDav1d(file), width, height), 0, `${width}x${height} at ${quality}`);
+  }
+});
+
 test('the same picture twice gives the same bytes, in one instance or two', async () => {
   const image = makeImage('scene', 200, 120, 5);
   const av1 = await instantiate();
@@ -124,7 +160,7 @@ test('larger files for higher quality, and a flat picture is tiny', async () => 
 
 test('the quality scale: the ends, the measured points, never rising', async () => {
   const { qindexFor } = await import('../../src/avif/encode.ts');
-  assert.deepEqual([0, 50, 80, 90, 100].map(qindexFor), [255, 137, 106, 64, 1]);
+  assert.deepEqual([0, 50, 80, 90, 100].map(qindexFor), [255, 141, 107, 65, 1]);
   for (let q = 1; q <= 100; q++) assert.ok(qindexFor(q) <= qindexFor(q - 1), `quality ${q}`);
   assert.equal(qindexFor(-5), 255);
   assert.equal(qindexFor(120), 1);

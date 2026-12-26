@@ -1,11 +1,14 @@
 // A still AV1 picture (AV1 Bitstream and Decoding Process Specification,
 // version 1.0.0 with errata), written for an AVIF file. 8 bits, 4:2:0.
-// Blocks are square, 8x8, 16x16 or 32x32, each predicted from its edges
-// (DC_PRED) and transformed whole with a DCT (chroma at half the size).
-// Which size to use, and which coefficients to keep, is chosen for the
-// least error + lambda * bits. The arithmetic coder is that of section 8.2
-// run backwards. No loop filter, CDEF or restoration is switched on, so the
-// decoded picture is exactly the reconstruction kept here.
+// Blocks are square, 8x8, 16x16 or 32x32, each transformed whole (chroma at
+// half the size). A block is predicted from its edges in one of the thirteen
+// intra modes, the directional ones at any of their angles; chroma may also
+// be predicted from the luma of its block (CfL). The transform is a DCT, an
+// ADST or one of each up to 16x16. The size, the modes, the transform and the
+// coefficients to keep are chosen for the least error + lambda * bits. The
+// arithmetic coder is that of section 8.2 run backwards. No loop filter,
+// CDEF, restoration or edge filter is switched on, so the decoded picture is
+// exactly the reconstruction kept here.
 //
 // Section numbers below are those of the specification. Built with
 // clang --target=wasm32 and no C library: see scripts/build-avif.mjs.
@@ -19,6 +22,8 @@ typedef __UINTPTR_TYPE__ uintptr_t;
 // compiler and moves a function to the optimizing one only for later calls,
 // so one large function would run unoptimized for a whole picture.
 #define NOINLINE __attribute__((noinline))
+// For what runs once per block or less: the compiler's fast forms of these loops cost more bytes than they save time.
+#define SMALL __attribute__((minsize))
 
 // ---------------------------------------------------------------- memory
 
@@ -109,7 +114,7 @@ static float log2_of(float x) {
   return whole;
 }
 
-static void prices_start(void) {
+static SMALL void prices_start(void) {
   for (int i = 0; i < 256; i++) price_table[i] = (uint16_t)(256.0f * log2_of(((float)(256 + i) + 0.5f) / 256.0f) + 0.5f);
 }
 
@@ -243,7 +248,7 @@ static void literal(Coder *ec, unsigned value, int n) {
  * value is the one point of the form k * 2^15 + 2^14 inside the interval
  * (its length is at least 2^15), written down to that one bit.
  */
-static void coder_finish(Coder *ec) {
+static SMALL void coder_finish(Coder *ec) {
   unsigned long long low = ec->low;
   unsigned long long k = low <= (1u << 14) ? 0 : (low - (1u << 14) + (1u << 15) - 1) >> 15;
   unsigned long long value = (k << 15) + (1u << 14);
@@ -261,14 +266,17 @@ static void coder_finish(Coder *ec) {
 // ---------------------------------------------------------------- the CDFs of one tile
 
 typedef struct {
-  uint16_t y_mode[14];
-  uint16_t uv_mode[15];
+  uint16_t y_mode[5][5][14];
+  uint16_t uv_mode[13][15];
+  uint16_t angle[8][8];
+  uint16_t cfl_sign[9];
+  uint16_t cfl_alpha[6][17];
   uint16_t partition8[4][5];
   uint16_t partition16[4][11];
   uint16_t partition32[4][11];
   uint16_t partition64[4][11];
   uint16_t skip[3][3];
-  uint16_t tx_type[3][6];
+  uint16_t tx_type[3][13][6];
   uint16_t txb_skip[4][13][3];
   uint16_t eob16[2][2][6];
   uint16_t eob64[2][2][8];
@@ -282,10 +290,13 @@ typedef struct {
 } Cdfs;
 
 /** init_non_coeff_cdfs and init_coeff_cdfs of section 6.8.2, for the parts used here. */
-static void cdfs_start(Cdfs *t, int qindex) {
+static SMALL void cdfs_start(Cdfs *t, int qindex) {
   int q = qindex <= 20 ? 0 : qindex <= 60 ? 1 : qindex <= 120 ? 2 : 3;
   memcpy(t->y_mode, Default_Intra_Frame_Y_Mode_Cdf, sizeof t->y_mode);
   memcpy(t->uv_mode, Default_Uv_Mode_Cfl_Allowed_Cdf, sizeof t->uv_mode);
+  memcpy(t->angle, Default_Angle_Delta_Cdf, sizeof t->angle);
+  memcpy(t->cfl_sign, Default_Cfl_Sign_Cdf, sizeof t->cfl_sign);
+  memcpy(t->cfl_alpha, Default_Cfl_Alpha_Cdf, sizeof t->cfl_alpha);
   memcpy(t->partition8, Default_Partition_W8_Cdf, sizeof t->partition8);
   memcpy(t->partition16, Default_Partition_W16_Cdf, sizeof t->partition16);
   memcpy(t->partition32, Default_Partition_W32_Cdf, sizeof t->partition32);
@@ -307,7 +318,10 @@ static void cdfs_start(Cdfs *t, int qindex) {
 // ---------------------------------------------------------------- transforms
 //
 // A transform is named by t = 0..3 for 4x4, 8x8, 16x16 and 32x32, which is
-// also TX_4X4..TX_32X32 and the txSzCtx of the specification.
+// also TX_4X4..TX_32X32 and the txSzCtx of the specification, and by its
+// type: bit 0 is set for an ADST down the columns, bit 1 for an ADST along
+// the rows. These are DCT_DCT, ADST_DCT, DCT_ADST and ADST_ADST, in the
+// numbering of the specification; 32x32 is always DCT_DCT.
 
 static const uint16_t *const SCANS[4] = {Default_Scan_4x4, Default_Scan_8x8, Default_Scan_16x16, Default_Scan_32x32};
 
@@ -398,13 +412,63 @@ static NOINLINE void inverse_dct(int *t, int n) {
     for (int i = 0; i < 16; i++) hadamard(t, i, 31 - i, 0); // 29
 }
 
+/** The inverse ADST of sections 7.13.2.4 to 7.13.2.9 for 4, 8 and 16 points (n = 2..4). */
+static SMALL NOINLINE void inverse_adst(int *t, int n) {
+  if (n == 2) {
+    int s0 = 1321 * t[0], s1 = 2482 * t[0], s2 = 3344 * t[1], s3 = 3803 * t[2];
+    int s4 = 1321 * t[2], s5 = 2482 * t[3], s6 = 3803 * t[3];
+    int b7 = t[0] - t[2] + t[3];
+    s0 += s3 + s5;
+    s1 -= s4 + s6;
+    s3 = s2;
+    s2 = 3344 * b7;
+    t[0] = round2(s0 + s3, 12);
+    t[1] = round2(s1 + s3, 12);
+    t[2] = round2(s2, 12);
+    t[3] = round2(s0 + s1 - s3, 12);
+    return;
+  }
+  int n0 = 1 << n;
+  int copy[16];
+  for (int i = 0; i < n0; i++) copy[i] = t[i];
+  for (int i = 0; i < n0; i++) t[i] = copy[(i & 1) ? i - 1 : n0 - i - 1];
+  if (n == 3) {
+    for (int i = 0; i < 4; i++) butterfly(t, 2 * i, 2 * i + 1, 60 - 16 * i, 1);
+    for (int i = 0; i < 4; i++) hadamard(t, i, 4 + i, 0);
+    for (int i = 0; i < 2; i++) butterfly(t, 4 + 3 * i, 5 + i, 48 - 32 * i, 1);
+    for (int i = 0; i < 2; i++)
+      for (int j = 0; j < 2; j++) hadamard(t, 4 * j + i, 2 + 4 * j + i, 0);
+    for (int i = 0; i < 2; i++) butterfly(t, 2 + 4 * i, 3 + 4 * i, 32, 1);
+  } else {
+    for (int i = 0; i < 8; i++) butterfly(t, 2 * i, 2 * i + 1, 62 - 8 * i, 1);
+    for (int i = 0; i < 8; i++) hadamard(t, i, 8 + i, 0);
+    for (int i = 0; i < 2; i++) {
+      butterfly(t, 8 + 2 * i, 9 + 2 * i, 56 - 32 * i, 1);
+      butterfly(t, 13 + 2 * i, 12 + 2 * i, 8 + 32 * i, 1);
+    }
+    for (int i = 0; i < 4; i++)
+      for (int j = 0; j < 2; j++) hadamard(t, 8 * j + i, 4 + 8 * j + i, 0);
+    for (int i = 0; i < 2; i++)
+      for (int j = 0; j < 2; j++) butterfly(t, 4 + 8 * j + 3 * i, 5 + 8 * j + i, 48 - 32 * i, 1);
+    for (int i = 0; i < 2; i++)
+      for (int j = 0; j < 4; j++) hadamard(t, 4 * j + i, 2 + 4 * j + i, 0);
+    for (int i = 0; i < 4; i++) butterfly(t, 2 + 4 * i, 3 + 4 * i, 32, 1);
+  }
+  for (int i = 0; i < n0; i++) copy[i] = t[i];
+  for (int i = 0; i < n0; i++) {
+    int a = (i >> 3) & 1, b = ((i >> 2) ^ (i >> 3)) & 1, c = ((i >> 1) ^ (i >> 2)) & 1, d = (i ^ (i >> 1)) & 1;
+    int from = ((d << 3) | (c << 2) | (b << 1) | a) >> (4 - n);
+    t[i] = (i & 1) ? -copy[from] : copy[from];
+  }
+}
+
 /**
- * The 2D inverse transform of section 7.13.3 for DCT_DCT, and the
- * reconstruction of section 7.12.3: Dequant is in raster order, the result
- * is added to the prediction already in the picture. Rows from `rows` on
- * are all zero, and stay zero through the row pass.
+ * The 2D inverse transform of section 7.13.3, and the reconstruction of
+ * section 7.12.3: Dequant is in raster order, the result is added to the
+ * prediction already in the picture. Rows from `rows` on are all zero, and
+ * stay zero through the row pass.
  */
-static NOINLINE void inverse_add(const int *dequant, int t, int rows, unsigned char *pixels, int stride) {
+static NOINLINE void inverse_add(const int *dequant, int t, int type, int rows, unsigned char *pixels, int stride) {
   int log2n = t + 2, n = 1 << log2n;
   int row_shift = t == 0 ? 0 : t == 1 ? 1 : 2; // Transform_Row_Shift
   int residual[1024];
@@ -415,12 +479,14 @@ static NOINLINE void inverse_add(const int *dequant, int t, int rows, unsigned c
       continue;
     }
     for (int j = 0; j < n; j++) line[j] = dequant[i * n + j];
-    inverse_dct(line, log2n); // rowClampRange = BitDepth + 8
+    if (type & 2) inverse_adst(line, log2n);
+    else inverse_dct(line, log2n); // rowClampRange = BitDepth + 8
     for (int j = 0; j < n; j++) residual[i * n + j] = clip3(-32768, 32767, round2(line[j], row_shift)); // colClampRange 16
   }
   for (int j = 0; j < n; j++) {
     for (int i = 0; i < n; i++) line[i] = residual[i * n + j];
-    inverse_dct(line, log2n);
+    if (type & 1) inverse_adst(line, log2n);
+    else inverse_dct(line, log2n);
     for (int i = 0; i < n; i++) {
       unsigned char *p = pixels + i * stride + j;
       *p = (unsigned char)clip3(0, 255, *p + round2(line[i], 4));
@@ -429,30 +495,43 @@ static NOINLINE void inverse_add(const int *dequant, int t, int rows, unsigned c
 }
 
 /**
- * The forward DCT, scaled so that the inverse above brings it back: AV1
- * coefficients times their quantizer step are 8 times those of an
- * orthonormal 2D DCT for every size (at 32x32 a half of that is stored,
- * which the decoder's dqDenom of 2 stands for). The basis comes from the
- * same cosine table; BASIS[t][x][k] is function k at sample x.
+ * The forward transforms, scaled so that the inverse above brings them back:
+ * AV1 coefficients times their quantizer step are 8 times those of an
+ * orthonormal 2D transform for every size (at 32x32 a half of that is
+ * stored, which the decoder's dqDenom of 2 stands for). BASIS[kind][t][x][k]
+ * is function k at sample x, of the DCT (kind 0) or the ADST (kind 1). The
+ * DCT comes from the cosine table. The ADST is taken from the inverse
+ * transform itself, run on one coefficient at a time, so that it is the
+ * transform the decoder undoes whatever its order and signs.
  */
-static float BASIS[4][32 * 32];
+static float BASIS[2][4][32 * 32];
 
-static void basis_start(void) {
+static SMALL void basis_start(void) {
   for (int t = 0; t < 4; t++) {
     int n = 4 << t;
     float ac = t == 0 ? 0.70710678f : t == 1 ? 0.5f : t == 2 ? 0.35355339f : 0.25f; // sqrt(2 / n)
     for (int x = 0; x < n; x++)
-      for (int k = 0; k < n; k++) BASIS[t][x * n + k] = (float)cos128((16 >> t) * (2 * x + 1) * k) / 4096.0f * (k ? ac : ac * 0.70710678f);
+      for (int k = 0; k < n; k++) BASIS[0][t][x * n + k] = (float)cos128((16 >> t) * (2 * x + 1) * k) / 4096.0f * (k ? ac : ac * 0.70710678f);
+    if (t == 3) break;
+    for (int k = 0; k < n; k++) {
+      int line[16];
+      for (int x = 0; x < n; x++) line[x] = x == k ? 4096 : 0;
+      inverse_adst(line, t + 2);
+      float norm = 0;
+      for (int x = 0; x < n; x++) norm += (float)(line[x] * line[x]);
+      norm = __builtin_sqrtf(norm);
+      for (int x = 0; x < n; x++) BASIS[1][t][x * n + k] = (float)line[x] / norm;
+    }
   }
 }
 
-static NOINLINE void forward(int t, const int *residual, float *out) {
+/** The first half of a forward transform, along the rows: kind 0 is the DCT, 1 the ADST. */
+static NOINLINE void forward_rows(int t, int kind, const int *residual, float *out) {
   int n = 4 << t;
-  const float *basis = BASIS[t];
-  float tmp[1024];
-  // Along the rows: tmp[i][k] = sum over x of basis[x][k] * residual[i][x].
+  const float *basis = BASIS[kind][t];
+  // out[i][k] = sum over x of basis[x][k] * residual[i][x].
   for (int i = 0; i < n; i++) {
-    float *row = tmp + i * n;
+    float *row = out + i * n;
     for (int k = 0; k < n; k++) row[k] = 0;
     for (int x = 0; x < n; x++) {
       float v = (float)residual[i * n + x];
@@ -460,13 +539,19 @@ static NOINLINE void forward(int t, const int *residual, float *out) {
       for (int k = 0; k < n; k++) row[k] += b[k] * v;
     }
   }
-  // Down the columns: out[k][j] = 8 * sum over y of basis[y][k] * tmp[y][j].
+}
+
+/** The second half, down the columns of what forward_rows left. */
+static NOINLINE void forward_columns(int t, int kind, const float *rows, float *out) {
+  int n = 4 << t;
+  const float *basis = BASIS[kind][t];
+  // out[k][j] = 8 * sum over y of basis[y][k] * rows[y][j].
   for (int k = 0; k < n; k++) {
     float *row = out + k * n;
     for (int j = 0; j < n; j++) row[j] = 0;
     for (int y = 0; y < n; y++) {
       float b = 8.0f * basis[y * n + k];
-      const float *from = tmp + y * n;
+      const float *from = rows + y * n;
       for (int j = 0; j < n; j++) row[j] += b * from[j];
     }
   }
@@ -474,10 +559,26 @@ static NOINLINE void forward(int t, const int *residual, float *out) {
 
 // ---------------------------------------------------------------- the frame
 
+/** How one block is predicted and transformed. */
+typedef struct {
+  signed char y, y_delta;   // intra_frame_y_mode 0..12 and AngleDeltaY -3..3
+  signed char uv, uv_delta; // uv_mode 0..13 (13 is CfL) and AngleDeltaUV
+  signed char alpha_u, alpha_v; // CflAlphaU and CflAlphaV, -16..16
+  signed char tx;               // the type of the luma transform
+} Mode;
+
+#define CFL 13
+static inline int directional(int mode) { return mode >= 1 && mode <= 8; }
+/** Mode_To_Txfm of the specification: the transform type that a chroma block takes from its mode. */
+static const unsigned char MODE_TX[14] = {0, 1, 2, 0, 3, 1, 2, 2, 1, 3, 1, 2, 3, 0};
+/** Intra_Mode_Context of section 8.3.2. */
+static const unsigned char MODE_CONTEXT[13] = {0, 1, 2, 3, 4, 4, 4, 4, 3, 0, 1, 2, 0};
+
 /** What the search keeps for one 32x32 area: cells are 8x8, numbered in Z order, so a block's cells are consecutive. */
 typedef struct {
   int luma[1024], chroma[2][256]; // quantized coefficients, each block's in raster order at its first cell
   int eob[3][16];
+  Mode mode[16];
   unsigned char size[16]; // of the block that starts at the cell: 1, 2 or 3 for 8, 16 or 32
 } Area;
 
@@ -488,19 +589,23 @@ typedef struct {
   unsigned char *source[3]; // what is coded
   unsigned char *recon[3];  // what the decoder will show
   int qindex, dc_q, ac_q;
-  float lambda;
+  float lambda;     // against squared errors
+  float lambda_sad; // against sums of absolute differences, in the quick comparison of modes
   // Contexts, in 4-sample units of each plane, for the whole width; above
   // ones are cleared per tile, left ones per superblock row.
   unsigned char *above_level[3], *above_dc[3];
   unsigned char left_level[3][16], left_dc[3][16];
-  unsigned char *skips, *sizes; // per 8x8 cell of the padded picture
-  int cells;                    // cells in a row of those
+  unsigned char *skips, *sizes, *ymodes; // per 8x8 cell of the padded picture
+  int cells;                             // cells in a row of those
+  // BlockDecoded of section 5.11.3 for the superblock, per 8x8 cell, from -1 to 8 both ways.
+  unsigned char decoded[10][10];
   int tile_cols_log2, tile_rows_log2, tile_cols, tile_rows;
   int col_starts[65], row_starts[65];
   int mi_row_start, mi_row_end, mi_col_start, mi_col_end;
   unsigned char *strip; // RGBA rows on their way in
   unsigned char *out;
   int out_size;
+  int counts[8]; // for tests: blocks by kind
   Cdfs cdfs;
   Area area;
 } Frame;
@@ -517,24 +622,167 @@ static inline int cell_of(int r, int c) {
   return (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2);
 }
 
+// ---------------------------------------------------------------- prediction (section 7.11.2)
+
+/** The edge of a block: samples -1 to 2n - 1 above it and to its left, valid from index -1. */
+typedef struct {
+  unsigned char above_store[68], left_store[68];
+  unsigned char *above, *left;
+  int have_left, have_above;
+} Edge;
+
 /**
- * DC_PRED of section 7.11.2.5, into the reconstruction. A block may reach
- * past the coded area (a 32x32 one, by up to 16 samples); the edge is then
- * read no further than the last coded sample, as section 7.11.2 says.
+ * AboveRow and LeftCol of section 7.11.2 for the block of n samples at
+ * (x, y) of a plane, for the block at mi position (r, c) of 8 << (bsl - 1)
+ * luma samples. A block may reach past the coded area, and its edge past
+ * what is decoded: the last sample that exists is repeated.
  */
-static void predict_dc(unsigned char *p, int stride, int t, int have_left, int have_above, int last_x, int last_y) {
-  int log2n = t + 2, n = 1 << log2n;
-  int sum = 0, value;
-  if (have_above)
-    for (int k = 0; k < n; k++) sum += p[-stride + imin(k, last_x)];
-  if (have_left)
-    for (int k = 0; k < n; k++) sum += p[imin(k, last_y) * stride - 1];
-  if (have_left && have_above) value = (sum + n) / (2 * n);
-  else if (have_left || have_above) value = (sum + (n >> 1)) >> log2n;
-  else value = 128;
-  for (int i = 0; i < n; i++)
-    for (int j = 0; j < n; j++) p[i * stride + j] = (unsigned char)value;
+static SMALL void edge_of(const Frame *f, int plane, int r, int c, int bsl, Edge *e) {
+  int n = plane ? 4 << (bsl - 1) : 8 << (bsl - 1), n8 = 1 << (bsl - 1);
+  int x = plane ? c * 2 : c * 4, y = plane ? r * 2 : r * 4;
+  int stride = f->stride[plane];
+  const unsigned char *p = f->recon[plane] + y * stride + x;
+  int last_x = (plane ? f->mi_cols * 2 : f->mi_cols * 4) - 1 - x, last_y = (plane ? f->mi_rows * 2 : f->mi_rows * 4) - 1 - y;
+  int cy = (r >> 1) & 7, cx = (c >> 1) & 7;
+  int have_left = inside(f, r, c - 1), have_above = inside(f, r - 1, c);
+  int above_right = f->decoded[cy][cx + n8 + 1], below_left = f->decoded[cy + n8 + 1][cx];
+  unsigned char *above = e->above = e->above_store + 4, *left = e->left = e->left_store + 4;
+  e->have_left = have_left;
+  e->have_above = have_above;
+  if (have_above) {
+    int limit = imin(last_x, (above_right ? 2 * n : n) - 1);
+    for (int i = 0; i < 2 * n; i++) above[i] = p[imin(limit, i) - stride];
+  } else {
+    for (int i = 0; i < 2 * n; i++) above[i] = have_left ? p[-1] : 127;
+  }
+  if (have_left) {
+    int limit = imin(last_y, (below_left ? 2 * n : n) - 1);
+    for (int i = 0; i < 2 * n; i++) left[i] = p[imin(limit, i) * stride - 1];
+  } else {
+    for (int i = 0; i < 2 * n; i++) left[i] = have_above ? p[-stride] : 129;
+  }
+  above[-1] = left[-1] = have_above && have_left ? p[-stride - 1] : have_above ? p[-stride] : have_left ? p[-1] : 128;
 }
+
+static const uint8_t *const SMOOTH[4] = {Sm_Weights_Tx_4x4, Sm_Weights_Tx_8x8, Sm_Weights_Tx_16x16, Sm_Weights_Tx_32x32};
+
+/**
+ * One intra mode into n x n samples at `to` (n = 4 << t): DC (7.11.2.5),
+ * the directional modes at Mode_To_Angle + 3 * delta degrees (7.11.2.4,
+ * without the edge filter and upsampling, which the sequence header
+ * switches off), the smooth modes (7.11.2.6) and Paeth (7.11.2.2).
+ */
+static NOINLINE void predict(unsigned char *to, int stride, int t, int mode, int delta, const Edge *e) {
+  int log2n = t + 2, n = 1 << log2n;
+  const unsigned char *above = e->above, *left = e->left;
+  if (mode == 0) {
+    int sum = 0, value;
+    if (e->have_above)
+      for (int k = 0; k < n; k++) sum += above[k];
+    if (e->have_left)
+      for (int k = 0; k < n; k++) sum += left[k];
+    if (e->have_left && e->have_above) value = (sum + n) / (2 * n);
+    else if (e->have_left || e->have_above) value = (sum + (n >> 1)) >> log2n;
+    else value = 128;
+    for (int i = 0; i < n; i++) memset(to + i * stride, value, (size_t)n);
+  } else if (mode <= 8) {
+    int angle = Mode_To_Angle[mode] + 3 * delta;
+    if (angle == 90) {
+      for (int i = 0; i < n; i++) memcpy(to + i * stride, above, (size_t)n);
+    } else if (angle == 180) {
+      for (int i = 0; i < n; i++) memset(to + i * stride, left[i], (size_t)n);
+    } else if (angle < 90) {
+      // Each row is a stretch of the edge above, shifted by a fraction of a sample.
+      int dx = Dr_Intra_Derivative[angle], last = 2 * n - 1;
+      for (int i = 0; i < n; i++) {
+        int at = (i + 1) * dx, shift = (at >> 1) & 31, keep = 32 - shift;
+        const unsigned char *from = above + (at >> 6);
+        unsigned char *row = to + i * stride;
+        int run = clip3(0, n, last - (at >> 6));
+        for (int j = 0; j < run; j++) row[j] = (unsigned char)((from[j] * keep + from[j + 1] * shift + 16) >> 5);
+        for (int j = run; j < n; j++) row[j] = above[last];
+      }
+    } else if (angle < 180) {
+      // The right part of a row comes from above, the rest from the left edge.
+      int dx = Dr_Intra_Derivative[180 - angle], dy = Dr_Intra_Derivative[angle - 90];
+      for (int i = 0; i < n; i++) {
+        int back = -(i + 1) * dx, shift = (back >> 1) & 31, keep = 32 - shift;
+        const unsigned char *from = above + (back >> 6);
+        unsigned char *row = to + i * stride;
+        int start = imin(n, imax(0, -1 - (back >> 6)));
+        for (int j = 0; j < start; j++) {
+          int at = (i << 6) - (j + 1) * dy, base = at >> 6, part = (at >> 1) & 31;
+          row[j] = (unsigned char)((left[base] * (32 - part) + left[base + 1] * part + 16) >> 5);
+        }
+        for (int j = start; j < n; j++) row[j] = (unsigned char)((from[j] * keep + from[j + 1] * shift + 16) >> 5);
+      }
+    } else {
+      // Each column is a stretch of the left edge.
+      int dy = Dr_Intra_Derivative[270 - angle];
+      unsigned char column[32];
+      for (int j = 0; j < n; j++) {
+        int at = (j + 1) * dy, shift = (at >> 1) & 31, keep = 32 - shift;
+        const unsigned char *from = left + (at >> 6);
+        for (int i = 0; i < n; i++) column[i] = (unsigned char)((from[i] * keep + from[i + 1] * shift + 16) >> 5);
+        for (int i = 0; i < n; i++) to[i * stride + j] = column[i];
+      }
+    }
+  } else if (mode <= 11) {
+    const uint8_t *w = SMOOTH[t];
+    int right = above[n - 1], bottom = left[n - 1];
+    for (int i = 0; i < n; i++) {
+      unsigned char *row = to + i * stride;
+      int wi = w[i], edge = left[i], rest = (256 - wi) * bottom;
+      if (mode == 9)
+        for (int j = 0; j < n; j++) row[j] = (unsigned char)((wi * above[j] + rest + w[j] * edge + (256 - w[j]) * right + 256) >> 9);
+      else if (mode == 10)
+        for (int j = 0; j < n; j++) row[j] = (unsigned char)((wi * above[j] + rest + 128) >> 8);
+      else
+        for (int j = 0; j < n; j++) row[j] = (unsigned char)((w[j] * edge + (256 - w[j]) * right + 128) >> 8);
+    }
+  } else {
+    int corner = above[-1];
+    for (int i = 0; i < n; i++) {
+      unsigned char *row = to + i * stride;
+      int edge = left[i];
+      for (int j = 0; j < n; j++) {
+        int base = above[j] + edge - corner;
+        int by_left = iabs(base - edge), by_top = iabs(base - above[j]), by_corner = iabs(base - corner);
+        row[j] = (unsigned char)(by_left <= by_top && by_left <= by_corner ? edge : by_top <= by_corner ? above[j] : corner);
+      }
+    }
+  }
+}
+
+/**
+ * The luma of a block as chroma from luma takes it (section 7.11.5): the
+ * sum of each 2x2 group with three fractional bits, less its average over
+ * the block. For the chroma block of n = 4 << t samples at (x, y).
+ */
+static SMALL void cfl_luma(const Frame *f, int x, int y, int t, short *ac) {
+  int n = 4 << t, stride = f->stride[0], sum = 0;
+  const unsigned char *luma = f->recon[0] + 2 * y * stride + 2 * x;
+  for (int i = 0; i < n; i++, luma += 2 * stride)
+    for (int j = 0; j < n; j++) {
+      int v = (luma[2 * j] + luma[2 * j + 1] + luma[2 * j + stride] + luma[2 * j + stride + 1]) << 1;
+      ac[i * n + j] = (short)v;
+      sum += v;
+    }
+  int average = round2(sum, 2 * (t + 2));
+  for (int i = 0; i < n * n; i++) ac[i] = (short)(ac[i] - average);
+}
+
+/** Chroma from luma over a DC prediction already at `to`. */
+static SMALL void cfl_apply(unsigned char *to, int stride, int n, const short *ac, int alpha) {
+  for (int i = 0; i < n; i++)
+    for (int j = 0; j < n; j++) {
+      int scaled = alpha * ac[i * n + j];
+      scaled = scaled < 0 ? -((32 - scaled) >> 6) : (scaled + 32) >> 6; // Round2Signed
+      to[i * stride + j] = (unsigned char)clip3(0, 255, to[i * stride + j] + scaled);
+    }
+}
+
+// ---------------------------------------------------------------- coefficients
 
 // The contexts of section 8.3.2 for the levels of a 2D transform: `levels`
 // holds, in raster order, what the decoder knows of each coefficient while
@@ -653,29 +901,10 @@ static NOINLINE int quantize(const Frame *f, int t, int type, const float *targe
   return eob;
 }
 
-/**
- * Predict, transform and quantize one plane of a block, and reconstruct it
- * as the decoder will.
- * @param x, y where the block is in the plane
- * @param quant the levels, raster order
- * @returns the number of coefficients to code
- */
-static NOINLINE int make_block(Frame *f, int plane, int x, int y, int t, int have_left, int have_above, int *quant) {
-  int n = 4 << t, count = n * n;
-  int stride = f->stride[plane];
-  unsigned char *rec = f->recon[plane] + y * stride + x;
-  const unsigned char *src = f->source[plane] + y * stride + x;
-  int coded_w = plane ? f->mi_cols * 2 : f->mi_cols * 4, coded_h = plane ? f->mi_rows * 2 : f->mi_rows * 4;
-  predict_dc(rec, stride, t, have_left, have_above, coded_w - 1 - x, coded_h - 1 - y);
-  int residual[1024];
-  float coeff[1024];
-  for (int i = 0; i < n; i++)
-    for (int j = 0; j < n; j++) residual[i * n + j] = src[i * stride + j] - rec[i * stride + j];
-  forward(t, residual, coeff);
-  int eob = quantize(f, t, plane > 0, coeff, quant);
-  if (!eob) return 0;
-  // Section 7.12.3.
-  int *dequant = residual;
+/** Section 7.12.3: the levels of a transform block, dequantized, inverse transformed and added to the prediction at `rec`. */
+static SMALL NOINLINE void reconstruct(const Frame *f, int t, int type, const int *quant, unsigned char *rec, int stride) {
+  int count = 16 << (2 * t);
+  int dequant[1024];
   int rows = 0;
   for (int i = 0; i < count; i++) {
     int dq = quant[i] * (i ? f->ac_q : f->dc_q);
@@ -683,12 +912,15 @@ static NOINLINE int make_block(Frame *f, int plane, int x, int y, int t, int hav
     dequant[i] = clip3(-(1 << 15), (1 << 15) - 1, dq < 0 ? -magnitude : magnitude);
     if (dequant[i]) rows = (i >> (t + 2)) + 1;
   }
-  inverse_add(dequant, t, rows, rec, stride);
-  return eob;
+  inverse_add(dequant, t, type, rows, rec, stride);
 }
 
-/** coeffs( ) of section 5.11.39 for one transform block of type DCT_DCT, as large as its block. */
-static NOINLINE void write_coeffs(Frame *f, Coder *ec, int plane, int t, int x4, int y4, const int *quant, int eob) {
+/**
+ * coeffs( ) of section 5.11.39 for one transform block, as large as its
+ * block. A coder with dry = 2 only prices it: the contexts that the next
+ * blocks read stay as they are.
+ */
+static NOINLINE void write_coeffs(Frame *f, Coder *ec, int plane, int t, int x4, int y4, const int *quant, int eob, const Mode *mode) {
   Cdfs *cdfs = &f->cdfs;
   int log2n = t + 2, n = 1 << log2n, w4 = n >> 2;
   int type = plane > 0;
@@ -708,9 +940,10 @@ static NOINLINE void write_coeffs(Frame *f, Coder *ec, int plane, int t, int x4,
   code(ec, cdfs->txb_skip[t][ctx], 2, eob == 0);
   int cul = 0, dc_category = 0;
   if (eob) {
-    // transform_type: with reduced_tx_set the set is TX_SET_INTRA_2 up to 16x16, where DCT_DCT is
-    // symbol 1 of Tx_Type_Intra_Inv_Set2; 32x32 is always DCT_DCT.
-    if (!plane && t < 3) code(ec, cdfs->tx_type[t], 5, 1);
+    // transform_type: with reduced_tx_set the set is TX_SET_INTRA_2 up to 16x16, whose symbols 1 to 4 are
+    // DCT_DCT, ADST_ADST, ADST_DCT, DCT_ADST (Tx_Type_Intra_Inv_Set2); 32x32 is always DCT_DCT. A chroma
+    // block takes its type from its mode.
+    if (!plane && t < 3) code(ec, cdfs->tx_type[t][mode->y], 5, "\1\3\4\2"[mode->tx]);
     int eob_pt = eob < 3 ? eob : floor_log2((unsigned)(eob - 1)) + 2;
     if (t == 0) code(ec, cdfs->eob16[type][0], 5, eob_pt - 1);
     else if (t == 1) code(ec, cdfs->eob64[type][0], 7, eob_pt - 1);
@@ -771,6 +1004,7 @@ static NOINLINE void write_coeffs(Frame *f, Coder *ec, int plane, int t, int x4,
     }
     cul = imin(63, cul);
   }
+  if (ec->dry == 2) return;
   for (int i = 0; i < w4; i++) {
     f->above_level[plane][x4 + i] = (unsigned char)cul;
     f->above_dc[plane][x4 + i] = (unsigned char)dc_category;
@@ -779,24 +1013,51 @@ static NOINLINE void write_coeffs(Frame *f, Coder *ec, int plane, int t, int x4,
   }
 }
 
+/** intra_frame_y_mode and intra_angle_info_y( ) of section 5.11.7 for the block at mi position (r, c). */
+static SMALL void write_y_mode(Frame *f, Coder *ec, int r, int c, const Mode *m) {
+  int cell = (r >> 1) * f->cells + (c >> 1);
+  int above = MODE_CONTEXT[inside(f, r - 1, c) ? f->ymodes[cell - f->cells] : 0];
+  int left = MODE_CONTEXT[inside(f, r, c - 1) ? f->ymodes[cell - 1] : 0];
+  code(ec, f->cdfs.y_mode[above][left], 13, m->y);
+  if (directional(m->y)) code(ec, f->cdfs.angle[m->y - 1], 7, m->y_delta + 3);
+}
+
+/** uv_mode (every block here is one that allows CfL), read_cfl_alphas( ) and intra_angle_info_uv( ). */
+static SMALL void write_uv_mode(Frame *f, Coder *ec, const Mode *m) {
+  code(ec, f->cdfs.uv_mode[m->y], 14, m->uv);
+  if (m->uv == CFL) {
+    // CFL_SIGN_ZERO, CFL_SIGN_NEG, CFL_SIGN_POS
+    int u = m->alpha_u < 0 ? 1 : m->alpha_u > 0 ? 2 : 0, v = m->alpha_v < 0 ? 1 : m->alpha_v > 0 ? 2 : 0;
+    code(ec, f->cdfs.cfl_sign, 8, u * 3 + v - 1);
+    if (u) code(ec, f->cdfs.cfl_alpha[(u - 1) * 3 + v], 16, iabs(m->alpha_u) - 1);
+    if (v) code(ec, f->cdfs.cfl_alpha[(v - 1) * 3 + u], 16, iabs(m->alpha_v) - 1);
+  }
+  if (directional(m->uv)) code(ec, f->cdfs.angle[m->uv - 1], 7, m->uv_delta + 3);
+}
+
 /**
  * intra_frame_mode_info( ) and residual( ) of a block of 8 << (bsl - 1)
- * samples at mi position (r, c): skip, the two modes (DC_PRED, whose
- * context is 0), the coefficients.
+ * samples at mi position (r, c): skip, the modes, the coefficients.
  */
-static NOINLINE void write_block(Frame *f, Coder *ec, int r, int c, int bsl, const int *const quant[3], const int eob[3]) {
+static SMALL NOINLINE void write_block(Frame *f, Coder *ec, int r, int c, int bsl, const int *const quant[3], const int eob[3], const Mode *m) {
   int avail_u = inside(f, r - 1, c), avail_l = inside(f, r, c - 1);
   int skip = !eob[0] && !eob[1] && !eob[2];
   int cell = (r >> 1) * f->cells + (c >> 1), n8 = 1 << (bsl - 1);
   int ctx = (avail_u ? f->skips[cell - f->cells] : 0) + (avail_l ? f->skips[cell - 1] : 0);
   code(ec, f->cdfs.skip[ctx], 2, skip);
-  code(ec, f->cdfs.y_mode, 13, 0);
-  code(ec, f->cdfs.uv_mode, 14, 0);
+  write_y_mode(f, ec, r, c, m);
+  write_uv_mode(f, ec, m);
   for (int i = 0; i < n8; i++)
     for (int j = 0; j < n8; j++) {
       f->skips[cell + i * f->cells + j] = (unsigned char)skip;
       f->sizes[cell + i * f->cells + j] = (unsigned char)bsl;
+      f->ymodes[cell + i * f->cells + j] = (unsigned char)m->y;
     }
+  if (!ec->dry) {
+    f->counts[m->y == 0 ? 0 : directional(m->y) ? 1 : 2]++;
+    f->counts[m->uv == CFL ? 3 : 4]++;
+    f->counts[!eob[0] || bsl == 3 ? 5 : m->tx ? 6 : 7]++;
+  }
   if (skip) {
     // reset_block_context
     for (int plane = 0; plane < 3; plane++) {
@@ -809,9 +1070,9 @@ static NOINLINE void write_block(Frame *f, Coder *ec, int r, int c, int bsl, con
     }
     return;
   }
-  write_coeffs(f, ec, 0, bsl, c, r, quant[0], eob[0]);
-  write_coeffs(f, ec, 1, bsl - 1, c >> 1, r >> 1, quant[1], eob[1]);
-  write_coeffs(f, ec, 2, bsl - 1, c >> 1, r >> 1, quant[2], eob[2]);
+  write_coeffs(f, ec, 0, bsl, c, r, quant[0], eob[0], m);
+  write_coeffs(f, ec, 1, bsl - 1, c >> 1, r >> 1, quant[1], eob[1], m);
+  write_coeffs(f, ec, 2, bsl - 1, c >> 1, r >> 1, quant[2], eob[2], m);
 }
 
 /**
@@ -819,7 +1080,7 @@ static NOINLINE void write_block(Frame *f, Coder *ec, int r, int c, int bsl, con
  * (PARTITION_NONE) or split in four; at the edge of the picture, where a
  * block has to be split, the shorter symbol or none.
  */
-static void write_split(Frame *f, Coder *ec, int r, int c, int bsl, int split) {
+static SMALL void write_split(Frame *f, Coder *ec, int r, int c, int bsl, int split) {
   int half = 1 << (bsl - 1);
   int has_rows = r + half < f->mi_rows, has_cols = c + half < f->mi_cols;
   if (bsl == 1) {
@@ -849,10 +1110,10 @@ static void write_split(Frame *f, Coder *ec, int r, int c, int bsl, int split) {
 
 /** The contexts a block of this size touches, to put them back after a trial. */
 typedef struct {
-  unsigned char above_level[3][8], above_dc[3][8], left_level[3][8], left_dc[3][8], skips[16], sizes[16];
+  unsigned char above_level[3][8], above_dc[3][8], left_level[3][8], left_dc[3][8], skips[16], sizes[16], ymodes[16];
 } Contexts;
 
-static void contexts(Frame *f, int r, int c, int bsl, Contexts *s, int restore) {
+static SMALL void contexts(Frame *f, int r, int c, int bsl, Contexts *s, int restore) {
   int n8 = 1 << (bsl - 1);
 #define SWAP(kept, live) (restore ? (void)((live) = (kept)) : (void)((kept) = (live)))
   for (int p = 0; p < 3; p++) {
@@ -870,12 +1131,20 @@ static void contexts(Frame *f, int r, int c, int bsl, Contexts *s, int restore) 
     for (int j = 0; j < n8; j++) {
       SWAP(s->skips[i * 4 + j], f->skips[cell + i * f->cells + j]);
       SWAP(s->sizes[i * 4 + j], f->sizes[cell + i * f->cells + j]);
+      SWAP(s->ymodes[i * 4 + j], f->ymodes[cell + i * f->cells + j]);
     }
 #undef SWAP
 }
 
+/** Mark the cells of a block as decoded or not, for the edges of the blocks after it. */
+static SMALL void mark(Frame *f, int r, int c, int bsl, int decoded) {
+  int cy = (r >> 1) & 7, cx = (c >> 1) & 7, n8 = 1 << (bsl - 1);
+  for (int i = 0; i < n8; i++)
+    for (int j = 0; j < n8; j++) f->decoded[cy + i + 1][cx + j + 1] = (unsigned char)decoded;
+}
+
 /** Copy the reconstruction of a block out (restore = 0) or back in. */
-static void pixels(Frame *f, int r, int c, int bsl, unsigned char *kept, int restore) {
+static SMALL void pixels(Frame *f, int r, int c, int bsl, unsigned char *kept, int restore) {
   for (int p = 0; p < 3; p++) {
     int n = p ? 4 << (bsl - 1) : 8 << (bsl - 1);
     unsigned char *at = f->recon[p] + (p ? r * 2 : r * 4) * f->stride[p] + (p ? c * 2 : c * 4);
@@ -886,7 +1155,7 @@ static void pixels(Frame *f, int r, int c, int bsl, unsigned char *kept, int res
 }
 
 /** The squared error of a block against the source, over the part inside the coded area. */
-static NOINLINE int error_of(const Frame *f, int r, int c, int bsl) {
+static SMALL NOINLINE int error_of(const Frame *f, int r, int c, int bsl) {
   int sum = 0;
   for (int p = 0; p < 3; p++) {
     int n = p ? 4 << (bsl - 1) : 8 << (bsl - 1);
@@ -900,21 +1169,244 @@ static NOINLINE int error_of(const Frame *f, int r, int c, int bsl) {
 }
 
 /** Put the levels of a block coded whole where write_tree looks for them. */
-static void keep(Area *area, int cell, int bsl, const int *const quant[3], const int eob[3]) {
+static SMALL void keep(Area *area, int cell, int bsl, const int *const quant[3], const int eob[3], const Mode *m) {
   area->size[cell] = (unsigned char)bsl;
+  area->mode[cell] = *m;
   for (int p = 0; p < 3; p++) area->eob[p][cell] = eob[p];
   memcpy(area->luma + cell * 64, quant[0], sizeof(int) << (2 * bsl + 4));
   memcpy(area->chroma[0] + cell * 16, quant[1], sizeof(int) << (2 * bsl + 2));
   memcpy(area->chroma[1] + cell * 16, quant[2], sizeof(int) << (2 * bsl + 2));
 }
 
+/** The sum of absolute differences between a prediction and the source. */
+static NOINLINE int sad(const unsigned char *pred, const unsigned char *src, int stride, int n) {
+  int sum = 0;
+  for (int i = 0; i < n; i++, pred += n, src += stride)
+    for (int j = 0; j < n; j++) sum += iabs(pred[j] - src[j]);
+  return sum;
+}
+
+/** A way to predict a block, with its quick cost: differences from the source and the bits of the mode. */
+typedef struct {
+  float cost;
+  int bits; // of the mode, in 1/256
+  signed char mode, delta, alpha[2];
+} Candidate;
+
+/** Move the `keep` cheapest candidates to the front. */
+static SMALL void cheapest(Candidate *list, int count, int keep) {
+  for (int i = 0; i < keep && i < count; i++) {
+    int best = i;
+    for (int j = i + 1; j < count; j++)
+      if (list[j].cost < list[best].cost) best = j;
+    Candidate swap = list[i];
+    list[i] = list[best];
+    list[best] = swap;
+  }
+}
+
+/** Rough bits of a level, in bits: 3 + 2 * log2(level), filled in by begin( ). */
+static float RATE[16];
+
+/**
+ * What a transformed residual will cost, without quantizing and pricing
+ * it: for a coefficient that rounds to zero its squared error, for another
+ * the error of rounding and the rough bits of its level. Exact pricing of
+ * every candidate made files 2% smaller and took a third longer.
+ * @param some set to whether any coefficient is not zero
+ */
+static NOINLINE float estimate(const Frame *f, int t, const float *coeff, int *some) {
+  int count = 16 << (2 * t);
+  float per_step = 1.0f / (float)f->ac_q, rounding = (float)(f->ac_q * f->ac_q) * (1.0f / 12.0f / 64.0f), lambda = f->lambda;
+  float sum = 0;
+  int any = 0;
+  for (int i = 0; i < count; i++) {
+    float a = coeff[i] < 0 ? -coeff[i] : coeff[i];
+    int level = (int)(a * per_step + 0.5f);
+    any |= level;
+    sum += level ? rounding + lambda * RATE[imin(level, 15)] : a * a * (1.0f / 64.0f);
+  }
+  *some = any != 0;
+  return sum;
+}
+
+#define TRIED 3 // the modes that are transformed, after a quick look at all of them
+
+/**
+ * Choose the luma mode and transform of a block, and reconstruct it. All
+ * thirteen modes are compared by the differences they leave, then the
+ * other angles of the two best directions; the best few are transformed
+ * with a DCT, and the winner again with an ADST down, across and both ways.
+ */
+static SMALL NOINLINE void choose_luma(Frame *f, int r, int c, int bsl, Mode *m, int *quant, int *eob) {
+  int t = bsl, n = 4 << t, stride = f->stride[0];
+  unsigned char *rec = f->recon[0] + r * 4 * stride + c * 4;
+  const unsigned char *src = f->source[0] + r * 4 * stride + c * 4;
+  Edge edge;
+  edge_of(f, 0, r, c, bsl, &edge);
+  unsigned char pred[1024];
+  Candidate list[25];
+  int count = 0;
+  Coder dry;
+  coder_start(&dry, 0, 0);
+  dry.dry = 2;
+  Mode trial = {0};
+  for (int pass = 0; pass < 3; pass++) {
+    // The second and third pass are the other angles of the best and the second best direction.
+    int around = 0;
+    if (pass) {
+      float least = 0;
+      for (int i = 0; i < 13; i++)
+        if (directional(list[i].mode) && (pass == 1 || list[i].mode != list[13].mode) && (!around || list[i].cost < least)) around = list[i].mode, least = list[i].cost;
+    }
+    for (int k = pass ? -3 : 0; k < (pass ? 4 : 13); k++) {
+      if (pass && !k) continue;
+      trial.y = (signed char)(pass ? around : k);
+      trial.y_delta = (signed char)(pass ? k : 0);
+      predict(pred, n, t, trial.y, trial.y_delta, &edge);
+      dry.bits = 0;
+      write_y_mode(f, &dry, r, c, &trial);
+      list[count].cost = (float)sad(pred, src, stride, n) + f->lambda_sad * (float)dry.bits / 256.0f;
+      list[count].bits = (int)dry.bits;
+      list[count].mode = trial.y;
+      list[count++].delta = trial.y_delta;
+    }
+  }
+  cheapest(list, count, TRIED);
+  int residual[1024];
+  float rows[TRIED][1024], coeff[2][1024]; // the row passes of the DCT, and the coefficients: the best so far and the next
+  int at = 0, winner = 0, some = 0;
+  float best = 0;
+  for (int k = 0; k < TRIED + 3; k++) {
+    int type = k < TRIED ? 0 : k - TRIED + 1;
+    const Candidate *from = &list[k < TRIED ? k : winner];
+    if (k == TRIED && (t == 3 || !some)) break;
+    if (k < TRIED || (k == TRIED && winner != TRIED - 1)) {
+      predict(pred, n, t, from->mode, from->delta, &edge);
+      for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) residual[i * n + j] = src[i * stride + j] - pred[i * n + j];
+    }
+    // The ADST along the rows goes where the row pass of a loser was.
+    float *adst = rows[winner ? 0 : 1];
+    if (k < TRIED) forward_rows(t, 0, residual, rows[k]);
+    else if (k == TRIED) forward_rows(t, 1, residual, adst);
+    forward_columns(t, type & 1, type & 2 ? adst : rows[k < TRIED ? k : winner], coeff[!at]);
+    int bits = from->bits + (t < 3 ? price(f->cdfs.tx_type[t][from->mode], "\1\3\4\2"[type]) : 0), levels;
+    float cost = estimate(f, t, coeff[!at], &levels) + f->lambda * (float)bits / 256.0f;
+    if (!k || cost < best) {
+      best = cost;
+      at = !at;
+      some = levels;
+      if (k < TRIED) winner = k;
+      m->y = from->mode;
+      m->y_delta = from->delta;
+      m->tx = (signed char)type;
+    }
+  }
+  *eob = some ? quantize(f, t, 0, coeff[at], quant) : 0;
+  predict(rec, stride, t, m->y, m->y_delta, &edge);
+  if (*eob) reconstruct(f, t, m->tx, quant, rec, stride);
+}
+
+/**
+ * Choose the chroma mode of a block whose luma is reconstructed, and
+ * reconstruct both chroma planes. The thirteen modes (a direction that the
+ * luma took comes with the luma's angle) and chroma from luma are compared
+ * by the differences they leave; the best few are transformed.
+ */
+static SMALL NOINLINE void choose_chroma(Frame *f, int r, int c, int bsl, Mode *m, int *const quant[2], int *eob) {
+  int t = bsl - 1, n = 4 << t, stride = f->stride[1], x = c * 2, y = r * 2;
+  Edge edge[2];
+  short luma[256];
+  unsigned char pred[256];
+  edge_of(f, 1, r, c, bsl, &edge[0]);
+  edge_of(f, 2, r, c, bsl, &edge[1]);
+  cfl_luma(f, x, y, t, luma);
+  Candidate list[14];
+  Coder dry;
+  coder_start(&dry, 0, 0);
+  dry.dry = 2;
+  Mode trial = *m;
+  for (int k = 0; k < 14; k++) {
+    Candidate *to = &list[k];
+    to->mode = (signed char)k;
+    to->delta = (signed char)(k == m->y ? m->y_delta : 0);
+    to->alpha[0] = to->alpha[1] = 0;
+    to->cost = 0;
+    for (int p = 0; p < 2; p++) {
+      const unsigned char *src = f->source[p + 1] + y * stride + x;
+      predict(pred, n, t, k == CFL ? 0 : k, to->delta, &edge[p]);
+      if (k == CFL) {
+        // The alpha that leaves the least squared error, in eighths.
+        float with = 0, own = 0;
+        for (int i = 0; i < n; i++)
+          for (int j = 0; j < n; j++) {
+            float a = (float)luma[i * n + j];
+            with += a * (float)(src[i * stride + j] - pred[0]);
+            own += a * a;
+          }
+        float alpha = own > 0 ? 64.0f * with / own : 0;
+        to->alpha[p] = (signed char)clip3(-16, 16, (int)(alpha < 0 ? alpha - 0.5f : alpha + 0.5f));
+        cfl_apply(pred, n, n, luma, to->alpha[p]);
+      }
+      to->cost += (float)sad(pred, src, stride, n);
+    }
+    // Without a slope either way it is the DC mode at a higher price.
+    if (k == CFL && !to->alpha[0] && !to->alpha[1]) {
+      to->cost = 1e30f;
+      continue;
+    }
+    trial.uv = to->mode, trial.uv_delta = to->delta, trial.alpha_u = to->alpha[0], trial.alpha_v = to->alpha[1];
+    dry.bits = 0;
+    write_uv_mode(f, &dry, &trial);
+    to->bits = (int)dry.bits;
+    to->cost += f->lambda_sad * (float)dry.bits / 256.0f;
+  }
+  cheapest(list, 14, TRIED);
+  int residual[256];
+  float rows[256], coeff[2][2][256];
+  int at = 0, some[2] = {0, 0};
+  float best = 0;
+  for (int k = 0; k < TRIED; k++) {
+    const Candidate *from = &list[k];
+    if (from->cost >= 1e30f) break;
+    int type = MODE_TX[from->mode], levels[2];
+    float cost = f->lambda * (float)from->bits / 256.0f;
+    for (int p = 0; p < 2; p++) {
+      const unsigned char *src = f->source[p + 1] + y * stride + x;
+      predict(pred, n, t, from->mode == CFL ? 0 : from->mode, from->delta, &edge[p]);
+      if (from->mode == CFL) cfl_apply(pred, n, n, luma, from->alpha[p]);
+      for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) residual[i * n + j] = src[i * stride + j] - pred[i * n + j];
+      forward_rows(t, type >> 1, residual, rows);
+      forward_columns(t, type & 1, rows, coeff[!at][p]);
+      cost += estimate(f, t, coeff[!at][p], &levels[p]);
+    }
+    if (!k || cost < best) {
+      best = cost;
+      at = !at;
+      some[0] = levels[0], some[1] = levels[1];
+      m->uv = from->mode, m->uv_delta = from->delta, m->alpha_u = from->alpha[0], m->alpha_v = from->alpha[1];
+    }
+  }
+  for (int p = 0; p < 2; p++) {
+    unsigned char *rec = f->recon[p + 1] + y * stride + x;
+    eob[p] = some[p] ? quantize(f, t, 1, coeff[at][p], quant[p]) : 0;
+    predict(rec, stride, t, m->uv == CFL ? 0 : m->uv, m->uv_delta, &edge[p]);
+    if (m->uv == CFL) cfl_apply(rec, stride, n, luma, p ? m->alpha_v : m->alpha_u);
+    if (eob[p]) reconstruct(f, t, MODE_TX[m->uv], quant[p], rec, stride);
+  }
+}
+
+#define SETTLED 80 // bits: a block whose error + lambda * bits is under lambda times this is not split
+
 /**
  * Find how to code the block at (r, c): whole, or as four smaller ones,
  * each searched the same way. Leaves the reconstruction in the picture, the
- * levels and sizes in f->area, and the contexts as they are after the block.
+ * levels, modes and sizes in f->area, and the contexts as they are after the block.
  * @returns error + lambda * bits of what was chosen
  */
-static NOINLINE float search(Frame *f, int r, int c, int bsl) {
+static SMALL NOINLINE float search(Frame *f, int r, int c, int bsl) {
   int half = 1 << (bsl - 1);
   int whole = r + half < f->mi_rows && c + half < f->mi_cols;
   int cell = cell_of(r, c);
@@ -926,24 +1418,27 @@ static NOINLINE float search(Frame *f, int r, int c, int bsl) {
   // Levels and reconstruction of the block coded whole, until the split has been tried.
   int luma[1024], chroma[2][256], eob[3];
   unsigned char kept[1536];
+  Mode mode;
   const int *const quant[3] = {luma, chroma[0], chroma[1]};
+  int *const chroma_quant[2] = {chroma[0], chroma[1]};
   if (whole) {
-    int avail_u = inside(f, r - 1, c), avail_l = inside(f, r, c - 1);
     if (bsl > 1) contexts(f, r, c, bsl, &before, 0);
     write_split(f, &dry, r, c, bsl, 0);
-    eob[0] = make_block(f, 0, c * 4, r * 4, bsl, avail_l, avail_u, luma);
-    eob[1] = make_block(f, 1, c * 2, r * 2, bsl - 1, avail_l, avail_u, chroma[0]);
-    eob[2] = make_block(f, 2, c * 2, r * 2, bsl - 1, avail_l, avail_u, chroma[1]);
-    write_block(f, &dry, r, c, bsl, quant, eob);
+    choose_luma(f, r, c, bsl, &mode, luma, &eob[0]);
+    choose_chroma(f, r, c, bsl, &mode, chroma_quant, &eob[1]);
+    mark(f, r, c, bsl, 1);
+    write_block(f, &dry, r, c, bsl, quant, eob, &mode);
     best = (float)error_of(f, r, c, bsl) + f->lambda * (float)dry.bits / 256.0f;
-    // A block with nothing to code is not split: smaller ones would only add bits.
-    if (bsl == 1 || (!eob[0] && !eob[1] && !eob[2])) {
-      keep(&f->area, cell, bsl, quant, eob);
+    // A block with nothing to code is not split: smaller ones would only add bits. Nor is one that is
+    // cheap already: trying it cost a twentieth of the time and gained a five hundredth of the size.
+    if (bsl == 1 || (!eob[0] && !eob[1] && !eob[2]) || best < f->lambda * SETTLED) {
+      keep(&f->area, cell, bsl, quant, eob, &mode);
       return best;
     }
     pixels(f, r, c, bsl, kept, 0);
     contexts(f, r, c, bsl, &after, 0);
     contexts(f, r, c, bsl, &before, 1);
+    mark(f, r, c, bsl, 0);
   }
   dry.bits = 0;
   write_split(f, &dry, r, c, bsl, 1);
@@ -956,12 +1451,13 @@ static NOINLINE float search(Frame *f, int r, int c, int bsl) {
   if (best < 0 || split < best) return split;
   pixels(f, r, c, bsl, kept, 1);
   contexts(f, r, c, bsl, &after, 1);
-  keep(&f->area, cell, bsl, quant, eob);
+  mark(f, r, c, bsl, 1);
+  keep(&f->area, cell, bsl, quant, eob, &mode);
   return best;
 }
 
 /** decode_partition( ) of section 5.11.4 for what the search chose. */
-static void write_tree(Frame *f, Coder *ec, int r, int c, int bsl) {
+static SMALL void write_tree(Frame *f, Coder *ec, int r, int c, int bsl) {
   if (r >= f->mi_rows || c >= f->mi_cols) return;
   const Area *area = &f->area;
   int cell = cell_of(r, c), half = 1 << (bsl - 1);
@@ -970,14 +1466,19 @@ static void write_tree(Frame *f, Coder *ec, int r, int c, int bsl) {
   if (whole) {
     const int *const quant[3] = {area->luma + cell * 64, area->chroma[0] + cell * 16, area->chroma[1] + cell * 16};
     const int eob[3] = {area->eob[0][cell], area->eob[1][cell], area->eob[2][cell]};
-    write_block(f, ec, r, c, bsl, quant, eob);
+    write_block(f, ec, r, c, bsl, quant, eob, &area->mode[cell]);
     return;
   }
   for (int i = 0; i < 4; i++) write_tree(f, ec, r + (i >> 1) * half, c + (i & 1) * half, bsl - 1);
 }
 
 /** A 64x64 superblock: always split, then each 32x32 area is searched and written. */
-static void write_superblock(Frame *f, Coder *ec, int r, int c) {
+static SMALL void write_superblock(Frame *f, Coder *ec, int r, int c) {
+  // clear_block_decoded_flags( ) of section 5.11.3: the row above as far as the tile goes, the column to the left.
+  int across = (f->mi_col_end - c) >> 1, down = (f->mi_row_end - r) >> 1;
+  for (int y = -1; y <= 8; y++)
+    for (int x = -1; x <= 8; x++) f->decoded[y + 1][x + 1] = (unsigned char)(y < 0 ? x < across : x < 0 && y < down);
+  f->decoded[9][0] = 0;
   write_split(f, ec, r, c, 4, 1);
   for (int i = 0; i < 4; i++) {
     int rr = r + (i >> 1) * 8, cc = c + (i & 1) * 8;
@@ -997,7 +1498,7 @@ static int tile_log2(int block, int target) {
 }
 
 /** tile_info( ) of section 5.9.15 with uniform spacing and as few tiles as allowed. */
-static void layout_tiles(Frame *f) {
+static SMALL void layout_tiles(Frame *f) {
   int sb_cols = (f->mi_cols + 15) >> 4, sb_rows = (f->mi_rows + 15) >> 4;
   int min_cols = tile_log2(4096 >> 6, sb_cols);
   int min_tiles = imax(min_cols, tile_log2((4096 * 2304) >> 12, sb_rows * sb_cols));
@@ -1015,7 +1516,7 @@ static void layout_tiles(Frame *f) {
   f->tile_rows = i;
 }
 
-static void write_tile_info(const Frame *f, Bits *b) {
+static SMALL void write_tile_info(const Frame *f, Bits *b) {
   int sb_cols = (f->mi_cols + 15) >> 4, sb_rows = (f->mi_rows + 15) >> 4;
   put(b, 1, 1); // uniform_tile_spacing_flag
   if (f->tile_cols_log2 < tile_log2(1, imin(sb_cols, 64))) put(b, 0, 1); // increment_tile_cols_log2
@@ -1046,7 +1547,7 @@ static void leb128(Bits *b, unsigned value) {
 }
 
 /** sequence_header_obu( ) of section 5.5, reduced for a still picture. */
-static int write_sequence_header(const Frame *f, unsigned char *out) {
+static SMALL int write_sequence_header(const Frame *f, unsigned char *out) {
   unsigned char body[32];
   Bits b = {body, 0};
   int wbits = imax(1, floor_log2((unsigned)imax(f->width - 1, 1)) + 1);
@@ -1086,7 +1587,7 @@ static int write_sequence_header(const Frame *f, unsigned char *out) {
 }
 
 /** The uncompressed frame header of section 5.9 for this picture. */
-static void write_frame_header(const Frame *f, Bits *b) {
+static SMALL void write_frame_header(const Frame *f, Bits *b) {
   put(b, 0, 1); // disable_cdf_update: let the probabilities adapt
   put(b, 0, 1); // allow_screen_content_tools
   put(b, 0, 1); // render_and_frame_size_different
@@ -1122,7 +1623,7 @@ __attribute__((export_name("reset"))) void reset(void) {
  * @param lambda1000 lambda as thousandths of the squared AC step in the picture's units; encode.ts has the usual value
  * @returns where to put RGBA rows, at most STRIP of them at a time, for feed( ); 0 on failure
  */
-__attribute__((export_name("begin"))) unsigned char *begin(int width, int height, int qindex, int lambda1000) {
+__attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int height, int qindex, int lambda1000) {
   if (width < 1 || height < 1 || width > 65536 || height > 65536 || qindex < 1 || qindex > 255) return 0;
   basis_start();
   prices_start();
@@ -1149,13 +1650,16 @@ __attribute__((export_name("begin"))) unsigned char *begin(int width, int height
   size_t cells = (size_t)f->cells * (size_t)(f->rows[0] >> 3);
   f->skips = grab(cells);
   f->sizes = grab(cells);
+  f->ymodes = grab(cells);
   f->strip = grab((size_t)width * 4 * STRIP);
-  if (!f->skips || !f->sizes || !f->strip) return 0;
+  if (!f->skips || !f->sizes || !f->ymodes || !f->strip) return 0;
   f->qindex = qindex;
   f->dc_q = Dc_Qlookup[0][qindex];
   f->ac_q = Ac_Qlookup[0][qindex];
   float step = (float)f->ac_q / 8.0f;
   f->lambda = (float)lambda1000 / 1000.0f * step * step;
+  f->lambda_sad = __builtin_sqrtf(f->lambda);
+  for (int i = 1; i < 16; i++) RATE[i] = 3.0f + 2.0f * log2_of((float)i);
   frame = f;
   return f->strip;
 }
@@ -1213,7 +1717,7 @@ static int reserve(Frame *f, int used, int more) {
  * Encode the picture that was fed in.
  * @returns the size of the OBUs (sequence header, then the frame), 0 on failure; see output( )
  */
-__attribute__((export_name("finish"))) int finish(void) {
+__attribute__((export_name("finish"))) SMALL int finish(void) {
   Frame *f = frame;
   if (!f) return 0;
   // Pad the planes downwards by repeating the last row.
@@ -1299,3 +1803,9 @@ __attribute__((export_name("blocks"))) int blocks(int bsl) {
     for (int c = 0; c < frame->mi_cols >> 1; c++) count += frame->sizes[r * frame->cells + c] == bsl;
   return count;
 }
+
+/**
+ * How many blocks were written of each kind, for tests and measurements: 0 DC, 1 directional, 2 smooth or
+ * Paeth; 3 chroma from luma, 4 other chroma; 5 no choice of transform, 6 some ADST, 7 DCT both ways.
+ */
+__attribute__((export_name("count"))) int count(int kind) { return frame->counts[kind]; }
