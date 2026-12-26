@@ -1,80 +1,20 @@
 {
-  "name": "image-recode",
-  "version": "0.1.1",
-  "description": "Convert images in the browser and always get the format you asked for, Safari included.",
-  "keywords": [
-    "image",
-    "convert",
-    "webp",
-    "jpeg",
-    "png",
-    "resize",
-    "exif",
-    "metadata",
-    "browser",
-    "canvas",
-    "safari",
-    "react"
-  ],
-  "license": "MIT",
-  "author": "Vitaliy Zhalnin",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/vitalbadjo/image-recode.git"
-  },
-  "homepage": "https://github.com/vitalbadjo/image-recode#readme",
-  "bugs": {
-    "url": "https://github.com/vitalbadjo/image-recode/issues"
-  },
+  "name": "image-recode-workspace",
+  "private": true,
   "type": "module",
-  "sideEffects": false,
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./react": {
-      "types": "./dist/react.d.ts",
-      "default": "./dist/react.js"
-    }
-  },
-  "files": [
-    "dist"
+  "workspaces": [
+    "packages/*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "lint": "oxlint src test scripts",
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.ts\"",
-    "size": "npm run build && node scripts/size.mjs",
-    "bench": "node scripts/bench.ts",
-    "tables": "node scripts/gen-tables.mjs",
-    "manual": "npm run build && node scripts/serve.mjs",
-    "manual:lan": "npm run build && node scripts/serve.mjs --lan",
-    "consumers": "node scripts/consumers.mjs",
-    "prepack": "npm run build"
-  },
-  "peerDependencies": {
-    "react": ">=16.8.0"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "esbuild": "^0.28.2",
-    "oxlint": "^1.99.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "typescript": "^7.1.2"
-  },
-  "devEngines": {
-    "runtime": {
-      "name": "node",
-      "version": ">=22.18"
-    }
+    "build": "npm run build --workspaces",
+    "lint": "oxlint packages",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test --workspaces",
+    "size": "npm run size --workspaces",
+    "consumers": "npm run consumers -w image-recode",
+    "manual": "npm run manual -w image-recode",
+    "manual:lan": "npm run manual:lan -w image-recode",
+    "manual:metadata": "npm run manual -w edit-metadata",
+    "manual:metadata:lan": "npm run manual:lan -w edit-metadata"
   }
 }

@@ -6,5 +6,5 @@
     "no-useless-assignment": "error",
     "unicorn/no-new-array": "off"
   },
-  "ignorePatterns": ["dist", "tmp", "test/.tmp", "test/consumers"]
+  "ignorePatterns": ["**/dist", "**/.build", "tmp", "**/test/.tmp", "**/test/consumers"]
 }

@@ -1,0 +1,61 @@
+{
+  "name": "edit-metadata",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read, change and remove the metadata of files without re-encoding them. Images first: JPEG, PNG and WebP.",
+  "keywords": [
+    "metadata",
+    "exif",
+    "xmp",
+    "iptc",
+    "gps",
+    "jpeg",
+    "png",
+    "webp",
+    "strip",
+    "privacy",
+    "browser"
+  ],
+  "license": "MIT",
+  "author": "Vitaliy Zhalnin",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vitalbadjo/image-recode.git",
+    "directory": "packages/edit-metadata"
+  },
+  "homepage": "https://github.com/vitalbadjo/image-recode/tree/main/packages/edit-metadata#readme",
+  "bugs": {
+    "url": "https://github.com/vitalbadjo/image-recode/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./image": {
+      "types": "./dist/image/index.d.ts",
+      "default": "./dist/image/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "size": "npm run build && node scripts/size.mjs",
+    "manual": "npm run build && node ../image-recode/scripts/serve.mjs .",
+    "manual:lan": "npm run build && node ../image-recode/scripts/serve.mjs . --lan",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=22.18"
+    }
+  }
+}

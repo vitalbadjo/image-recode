@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "declaration": true,
+    "types": [],
+    // The shared metadata code lives in ../edit-metadata; scripts/assemble.mjs turns .build into dist.
+    "rootDir": "..",
+    "outDir": ".build"
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,55 @@
+// Carry EXIF and XMP from the input file over to the converted one.
+// Loaded only for `metadata: 'keep'` and 'keep-with-gps'.
+
+import { JPEG_SEGMENT_MAX, readBlocks, writeBlocks, type Blocks } from '../../../edit-metadata/src/image/container.ts';
+import { XMP_MAX } from '../../../edit-metadata/src/image/xmp.ts';
+import { detectFormat, type ImageFormat } from '../signature.ts';
+import type { ConvertWarning } from '../types.ts';
+import { rewriteExif } from './exif.ts';
+import { rewriteXmp } from './xmp.ts';
+
+export interface TransferOptions {
+  /** Keep the place the photo was taken. */
+  gps: boolean;
+  /** Size of the converted image. */
+  width: number;
+  height: number;
+}
+
+/**
+ * @param source the input file
+ * @param output the converted image, as encoded (it carries no metadata)
+ * @returns the converted image with metadata, and what had to be left out
+ */
+export function transferMetadata(
+  source: Uint8Array,
+  output: Uint8Array,
+  options: TransferOptions,
+): { bytes: Uint8Array; warnings: ConvertWarning[] } {
+  const warnings: ConvertWarning[] = [];
+  const format: ImageFormat | null = detectFormat(output);
+  const found = readBlocks(source);
+  if (!found || !format) {
+    return { bytes: output, warnings: [found ? 'metadata-failed' : 'metadata-source-unsupported'] };
+  }
+
+  const blocks: Blocks = {};
+  if (found.exif) {
+    const exif = rewriteExif(found.exif, options);
+    if (!exif) warnings.push('exif-invalid');
+    else if (format === 'jpeg' && exif.length + 6 > JPEG_SEGMENT_MAX) warnings.push('exif-too-large');
+    else if (exif.length) blocks.exif = exif;
+  }
+  if (found.xmp) {
+    const xmp = rewriteXmp(found.xmp, options);
+    if (found.xmp.length > XMP_MAX) warnings.push('xmp-too-large');
+    else if (!xmp) warnings.push('xmp-invalid');
+    else if (format === 'jpeg' && xmp.length + 29 > JPEG_SEGMENT_MAX) warnings.push('xmp-too-large');
+    else blocks.xmp = xmp;
+  }
+  try {
+    return { bytes: writeBlocks(output, format, blocks), warnings };
+  } catch {
+    return { bytes: output, warnings: [...warnings, 'metadata-failed'] };
+  }
+}

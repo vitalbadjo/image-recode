@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>edit-metadata: manual browser check</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 820px; padding: 20px; color: #1a1d21; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 28px 0 8px; }
+  p { margin: 0 0 12px; }
+  button, input[type=file] { font: inherit; }
+  button { padding: 8px 14px; margin: 0 8px 8px 0; border: 1px solid #c8cdd3; border-radius: 8px; background: #fff; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; }
+  td, th { border: 1px solid #e3e6ea; padding: 6px 8px; text-align: left; vertical-align: top; font-size: 0.92rem; overflow-wrap: anywhere; }
+  .pass { color: #0a7a3d; font-weight: 600; }
+  .fail { color: #c0392b; font-weight: 600; }
+  .muted { color: #5b6470; }
+  pre { background: #f5f6f8; padding: 10px; border-radius: 8px; overflow: auto; font: 13px/1.4 ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<h1>edit-metadata: manual browser check</h1>
+<p class="muted">Run <code>npm run manual:metadata</code> and open this page in the browser under test. Nothing leaves your computer.</p>
+<p id="ua" class="muted"></p>
+
+<h2>1. Automatic checks</h2>
+<p><button id="run">Run all checks</button></p>
+<table>
+  <thead><tr><th>Where</th><th>Check</th><th>Result</th><th>Details</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<p id="verdict"></p>
+
+<h2>2. Your own file</h2>
+<p><input id="file" type="file"></p>
+<pre id="seen" hidden></pre>
+<p><button id="strip" hidden>Remove all metadata</button> <a id="download" hidden>Download the result</a></p>
+
+<script type="module">
+import { inspectMetadata, stripMetadata } from '/dist/image/index.js';
+import { runChecks } from '/test/browser/checks.js';
+
+const $ = (id) => document.getElementById(id);
+$('ua').textContent = navigator.userAgent;
+
+const show = (where, results) => {
+  for (const { name, pass, details } of results) {
+    const row = $('rows').insertRow();
+    row.insertCell().textContent = where;
+    row.insertCell().textContent = name;
+    const cell = row.insertCell();
+    cell.textContent = pass ? 'pass' : 'FAIL';
+    cell.className = pass ? 'pass' : 'fail';
+    row.insertCell().textContent = details;
+  }
+};
+
+const inWorker = () =>
+  new Promise((resolve) => {
+    let worker;
+    const failed = (details) => resolve([{ name: 'The worker runs the checks', pass: false, details }]);
+    try {
+      worker = new Worker('/test/browser/worker.js', { type: 'module' });
+    } catch (error) {
+      failed(String(error));
+      return;
+    }
+    worker.onerror = (event) => failed(event.message || 'the worker did not start');
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data.failed) failed(data.failed);
+      else resolve([{ name: 'The worker has no document', pass: data.hasDocument === false, details: '' }, ...data.results]);
+    };
+    worker.postMessage('run');
+  });
+
+$('run').addEventListener('click', async () => {
+  $('run').disabled = true;
+  $('rows').textContent = '';
+  $('verdict').textContent = 'Running…';
+  const page = await runChecks();
+  show('page', page);
+  const worker = await inWorker();
+  show('worker', worker);
+  const all = [...page, ...worker];
+  const passed = all.filter((r) => r.pass).length;
+  $('verdict').textContent = `${passed} of ${all.length} passed`;
+  $('verdict').className = passed === all.length ? 'pass' : 'fail';
+  document.body.dataset.report = JSON.stringify({ passed, total: all.length, failed: all.filter((r) => !r.pass) });
+  $('run').disabled = false;
+});
+
+$('file').addEventListener('change', async () => {
+  const input = $('file').files[0];
+  if (!input) return;
+  $('seen').hidden = false;
+  $('download').hidden = true;
+  const seen = await inspectMetadata(input);
+  $('seen').textContent = `${input.name}, ${input.size} bytes\n${JSON.stringify(seen, null, 2)}`;
+  $('strip').hidden = seen.format === null;
+});
+
+$('strip').addEventListener('click', async () => {
+  const input = $('file').files[0];
+  try {
+    const { file } = await stripMetadata(input);
+    $('download').href = URL.createObjectURL(file);
+    $('download').download = file.name;
+    $('download').textContent = `Download the result (${file.size} bytes, was ${input.size})`;
+    $('download').hidden = false;
+  } catch (error) {
+    $('seen').textContent += `\nFailed: ${error.code ?? ''} ${error.message}`;
+  }
+});
+</script>
+</body>
+</html>
