@@ -554,6 +554,8 @@ async function runAll() {
     check('The JPEG encoder writes the same bytes here as in Node, Chrome and Safari', false, failure(error));
   }
 
+  check('HEIF code not downloaded before an AVIF or HEIC file comes', !loaded('heif'), loaded('heif') ? 'fetched' : 'not fetched');
+
   // Resizing, in every format.
   for (const to of ['jpeg', 'png', 'webp']) {
     try {
@@ -1102,6 +1104,70 @@ async function runAll() {
       `full encode: ${fullMs} ms; aborted run ended with "${code}" after ${abortedMs} ms`);
   } catch (error) {
     check('Abort while the worker is encoding 12 megapixels', false, failure(error));
+  }
+
+  // AVIF and HEIC on input (last: reading their metadata fetches the editing code). The samples in test/browser/heif were written by
+  // macOS (sips) from pictures made for this page: four coloured quarters, a
+  // transparent middle (left fully, right half), and one stored sideways with
+  // EXIF orientation 6. A browser that cannot read a format must say so.
+  {
+    const sample = async (name) => new File([await (await fetch(`/test/browser/heif/${name}`)).blob()], name);
+    const at = (d, x, y) => [...d.data.subarray((y * d.width + x) * 4, (y * d.width + x) * 4 + 4)];
+    const close = (pixel, expected, limit = 24) => expected.every((v, i) => Math.abs(pixel[i] - v) <= limit);
+    const quarters = (d) => close(at(d, d.width >> 3, d.height >> 3), [230, 30, 30]) && close(at(d, d.width - (d.width >> 3), d.height >> 3), [30, 200, 30]) &&
+      close(at(d, d.width >> 3, d.height - (d.height >> 3)), [30, 30, 230]) && close(at(d, d.width - (d.width >> 3), d.height - (d.height >> 3)), [230, 220, 30]);
+    const corners = (d) => [[1, 1], [7, 1], [1, 7], [7, 7]].map(([x, y]) => at(d, Math.floor((d.width * x) / 8), Math.floor((d.height * y) / 8)).slice(0, 3).join(',')).join(' ');
+    const cannot = (error, format) => error?.code === 'decode-failed' && new RegExp(`This browser cannot read ${format}`).test(error.message);
+    for (const format of ['AVIF', 'HEIC']) {
+      const ext = format.toLowerCase();
+      const how = async () => {
+        try {
+          await createImageBitmap(await sample(`picture.${ext}`));
+          return 'the browser itself';
+        } catch {
+          return 'the library (video decoder)';
+        }
+      };
+      const reader = format === 'AVIF' ? 'the browser itself' : await how();
+      try {
+        const t0 = performance.now();
+        const { file, warnings } = await convertImage(await sample(`picture.${ext}`), { to: 'png' });
+        const ms = Math.round(performance.now() - t0);
+        const d = await browserDecodes(file);
+        check(`${format}: a photo of tiles opens, at its own size and colours`, d.width === 1100 && d.height === 700 && quarters(d) && warnings.length === 0,
+          `${d.width}x${d.height}, read by ${reader}, ${ms} ms, colours ${corners(d)}`);
+
+        const resized = await convertImage(await sample(`picture.${ext}`), { to: 'webp', resize: { width: 550 } });
+        const r = await browserDecodes(resized.file);
+        check(`${format}: resize to WebP`, r.width === 550 && r.height === 350 && quarters(r), `${r.width}x${r.height}, encoder ${resized.encoder}`);
+
+        const alpha = await browserDecodes((await convertImage(await sample(`alpha.${ext}`), { to: 'png' })).file);
+        const clear = at(alpha, 110, 100)[3];
+        const half = at(alpha, 190, 100)[3];
+        // Chrome's video decoder treats the alpha picture as colour and returns about 149 for a stored 128.
+        check(`${format}: transparency kept`, clear === 0 && Math.abs(half - 128) <= 24 && quarters(alpha), `transparent ${clear}, half ${half} (128 stored), colours ${corners(alpha)}`);
+
+        // Turned: HEIC says so in the container, which the reader applies; the AVIF that macOS writes says so only in EXIF, which readers of AVIF do not apply.
+        const turned = await convertImage(await sample(`turned.${ext}`), { to: 'jpeg', metadata: 'keep' });
+        const t = await browserDecodes(turned.file);
+        const values = await readMetadata(turned.file);
+        const camera = await contains(turned.file, 'FixtureCamera');
+        const upright = format === 'HEIC' ? t.width === 300 && t.height === 200 && quarters(t) : t.width === 200 && t.height === 300;
+        check(`${format}: orientation applied once, EXIF carried with orientation 1`, upright && values.orientation === 1 && camera && turned.warnings.length === 0,
+          `${t.width}x${t.height}, orientation ${values.orientation}, camera name ${camera ? 'carried' : 'lost'}, warnings [${turned.warnings}]`);
+
+        const cut = new File([(await sample(`picture.${ext}`)).slice(0, 400)], `cut.${ext}`);
+        let code = '';
+        try {
+          await convertImage(cut, { to: 'png' });
+        } catch (error) {
+          code = `${error.code}: ${error.message}`;
+        }
+        check(`${format}: a cut file ends in a clear error`, code.startsWith('decode-failed'), code || 'converted');
+      } catch (error) {
+        check(`${format}: this browser cannot read it, and says so`, cannot(error, format), failure(error));
+      }
+    }
   }
 
   $('verdict').textContent = ok ? 'All checks passed.' : 'Some checks failed.';
