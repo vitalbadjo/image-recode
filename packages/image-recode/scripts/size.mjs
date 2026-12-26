@@ -3,7 +3,7 @@
 //   encoder  the WebP encoder and its worker, fetched only when the browser
 //            cannot write WebP itself
 //   jpeg     the JPEG encoder and its worker, fetched for `to: 'jpeg'`
-//   avif     the AVIF encoder (stage 1, not in the API yet), its worker and
+//   avif     the AVIF encoder (not in the API yet), its worker and
 //            the WebAssembly module in it, for the manual page
 //   heif     what a file the browser cannot open fetches: the check of what it
 //            is, and for HEIC the container reader that feeds the video decoder

@@ -1,5 +1,5 @@
 // Page side of the AVIF encoder. Not part of the public API yet: only the
-// manual page uses it, while the encoder is at its first stage.
+// manual page uses it, while the encoder is being built.
 
 import { offThread } from '../offthread.ts';
 import type { EncodeRequest } from './protocol.ts';

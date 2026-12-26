@@ -73,6 +73,8 @@ test('the decoder shows exactly the reconstruction: 1x1, odd sizes, several tile
     [257, 129, 60],
     [5000, 70, 30], // two tile columns
     [64, 4200, 80], // a tall picture
+    [33, 31, 70], // blocks of 32 cannot fit: the edge forces the split
+    [100, 100, 100],
   ];
   for (const [width, height, quality] of cases) {
     const av1 = await instantiate();
@@ -80,11 +82,36 @@ test('the decoder shows exactly the reconstruction: 1x1, odd sizes, several tile
     assert.equal(differences(av1, decodeWithDav1d(file), width, height), 0, `${width}x${height} at ${quality}`);
   }
   // The quantizer index at its ends: the largest coefficients (Exp-Golomb) and the coarsest steps.
-  for (const qindex of [1, 255]) {
+  for (const qindex of [1, 40, 120, 255]) {
     const av1 = await instantiate();
-    const file = await encodeAvif(makeImage('noise', 80, 48), { quality: 0, qindex }, av1);
-    assert.equal(differences(av1, decodeWithDav1d(file), 80, 48), 0, `qindex ${qindex}`);
+    const file = await encodeAvif(makeImage('noise', 200, 136), { quality: 0, qindex }, av1);
+    assert.equal(differences(av1, decodeWithDav1d(file), 200, 136), 0, `qindex ${qindex}`);
   }
+});
+
+test('blocks of every size: large ones where the picture is smooth, small ones at detail', async () => {
+  // Smooth on the left; on the right a flat field with one small bright square in the corner of every 32x32 area.
+  const image = makeImage('gradient', 256, 128);
+  for (let y = 0; y < 128; y++) for (let x = 160; x < 256; x++) for (let c = 0; c < 3; c++) image.data[(y * 256 + x) * 4 + c] = x % 32 < 3 && y % 32 < 3 ? 255 : 40;
+  const av1 = await instantiate();
+  await encodeAvif(image, { quality: 60 }, av1);
+  const cells = [1, 2, 3].map((size) => av1.blocks(size));
+  assert.equal(cells[0]! + cells[1]! + cells[2]!, (256 / 8) * (128 / 8), 'every 8x8 cell belongs to one block');
+  for (const count of cells) assert.ok(count > 0, `cells in blocks of 8, 16, 32: ${cells.join(', ')}`);
+  // A smooth picture takes the largest blocks almost everywhere.
+  const smooth = await instantiate();
+  await encodeAvif(makeImage('gradient', 256, 128), { quality: 60 }, smooth);
+  assert.ok(smooth.blocks(3) >= 0.9 * 512, `${smooth.blocks(3)} of 512 cells in blocks of 32`);
+});
+
+test('the same picture twice gives the same bytes, in one instance or two', async () => {
+  const image = makeImage('scene', 200, 120, 5);
+  const av1 = await instantiate();
+  const first = await encodeAvif(image, { quality: 70 }, av1);
+  const copy = first.slice();
+  await encodeAvif(makeImage('noise', 64, 64), { quality: 30 }, av1);
+  assert.deepEqual(await encodeAvif(image, { quality: 70 }, av1), copy);
+  assert.deepEqual(await encodeAvif(image, { quality: 70 }), copy);
 });
 
 test('larger files for higher quality, and a flat picture is tiny', async () => {
@@ -97,7 +124,7 @@ test('larger files for higher quality, and a flat picture is tiny', async () => 
 
 test('the quality scale: the ends, the measured points, never rising', async () => {
   const { qindexFor } = await import('../../src/avif/encode.ts');
-  assert.deepEqual([0, 50, 80, 90, 100].map(qindexFor), [255, 134, 100, 59, 1]);
+  assert.deepEqual([0, 50, 80, 90, 100].map(qindexFor), [255, 137, 106, 64, 1]);
   for (let q = 1; q <= 100; q++) assert.ok(qindexFor(q) <= qindexFor(q - 1), `quality ${q}`);
   assert.equal(qindexFor(-5), 255);
   assert.equal(qindexFor(120), 1);
