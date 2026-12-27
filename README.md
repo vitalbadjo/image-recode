@@ -133,7 +133,7 @@ const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 
 
 `to: 'avif'` downloads the library's AVIF encoder (53.25 KB, most of it the WebAssembly module) and runs it in workers; `encoder` in the result is `'own'`.
 
-> **On a phone AVIF is almost three times slower than on a Mac.** A 12-megapixel photo at quality 80 took 4.3 s with four workers on an iPhone (Safari 27.2, 4 cores) against 1.5 s on an Apple M4. For full-size camera photos, shrink them first with `resize`, or take WebP. On the iPhone only speed was measured; memory with large photos and HEIC input were not checked there.
+> **On a phone AVIF is almost three times slower than on a Mac.** A 12-megapixel photo at quality 80 took 4.3 s with four workers on an iPhone (Safari 27.2, 4 cores) against 1.5 s on an Apple M4. For full-size camera photos, shrink them first with `resize`, or take WebP. On the iPhone all checks of the manual page passed in Safari; memory with large photos and real HEIC photos from a camera were not checked there.
 
 **Size.** At equal quality a detailed photo's file is about 3% larger than libaom's at speed 6 (through jSquash), and 1% to 37% smaller than libaom's at speed 8; smooth photos are 8% larger by brightness and 9% smaller by colour. Screenshots, by brightness, are 24% to 64% smaller on four of six and 10% to 17% larger on two. Details and the method are under [Measurements](#avif-against-libaom).
 
@@ -147,7 +147,7 @@ const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 
 - **Without WebAssembly** the same encoder runs as JavaScript. It is the same C, built without SIMD and translated into JavaScript when the package is built, and it writes the same bytes. The workers fetch it (54.84 KB) only where WebAssembly with SIMD cannot run: older browsers (before Chrome 91, Firefox 89, Safari 16.4), browsers set to run no WebAssembly, and pages whose Content-Security-Policy does not allow `'wasm-unsafe-eval'` in `script-src`. It uses no `eval`, so a strict policy allows it. It is slower: 12 megapixels at quality 80 on an Apple M4 in Safari 27.2 took 13.2 s with one worker and 4.0 s with four, 2.6 times the WebAssembly time, and the page took about 100 to 200 MB more memory with four workers. Only if this version cannot load either does the call end in `encode-failed`, with a message that names `'wasm-unsafe-eval'` where the policy was the cause.
 - **If no worker can start**, the encoder runs on the page's thread, and the page is held while it works.
 - **Keep the page in front.** Safari slows down the workers of a tab that is not on screen and then stops them: a 12-megapixel picture that takes 3 s in front took 85 s in a hidden tab, and then did not finish at all.
-- 8 bits only, sRGB only (no wide colour, no HDR), no lossless mode and no animation. Not checked in Firefox. On a phone only its speed was measured.
+- 8 bits only, sRGB only (no wide colour, no HDR), no lossless mode and no animation. Not checked in Firefox.
 
 ## AVIF and HEIC input
 
@@ -533,7 +533,7 @@ Safari 27.2 on an iPhone that reports 4 cores, the manual page over plain http w
 - The file was 362 KB on the iPhone and in Safari, 352 KB in Chrome: the page draws its test picture with the browser's canvas, which draws it slightly differently.
 - `convertImage` from a 12-megapixel JPEG with orientation 6 to AVIF with `metadata: 'keep'` took 4.5 s on the iPhone (352 KB, XMP kept, no warnings) and 1.5 s in Chrome on the Mac.
 - With four workers the phone is almost three times slower than the Mac; with one, about twice. For full-size camera photos, shrink first with `resize`, or take WebP: the same picture took 1.3 s as WebP and 0.28 s as JPEG with the library's encoders on the iPhone, and 0.11 s with the browser's JPEG.
-- Only speed was measured on the iPhone: not memory with large photos, not HEIC input, not the other checks of the page.
+- All checks of the manual page passed on the iPhone in Safari 27.2, the small generated HEIC samples among them. Not checked there: memory with large photos, and real HEIC photos from a camera.
 
 **Speed on an iPhone** (Safari 27.2, the manual page, quality 80, medians, every run starts a new worker; measured for version 0.2):
 
@@ -628,7 +628,7 @@ What was run where, for this version:
 | Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks, JPEG with the worker blocked; AVIF by the browser and HEIC through the video decoder: tiles, transparency, every turn and mirror, resizing, metadata, 12 megapixels; AVIF output: all checks of the manual page, the JavaScript version under a strict Content-Security-Policy, 1, 2 and 4 workers, speed | Speed of the AVIF encoder as JavaScript |
 | Safari 27.2, macOS | The manual page (all checks), JPEG with the worker blocked, the same JPEG bytes as Chrome on 11 photos; quality and speed of shrinking; AVIF and HEIC by the browser; AVIF output: all checks of the manual page, 1, 2 and 4 workers, speed | The apps built with bundlers, the React hooks, HEIC through the video decoder (Safari opens it itself) |
 | Firefox | | Everything, the JPEG encoder and AVIF and HEIC input included. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
-| Chrome 159 and Safari 27.2, iPhone | The manual page (all checks, in Chrome), speed of both encoders up to 12 megapixels over plain http, with and without Safari's protection for such pages; speed of the AVIF encoder at 12 megapixels with 1, 2 and 4 workers (Safari) | A page served over https, memory with large photos; for AVIF output in Safari only speed was measured, not the checks of the page, memory or HEIC input |
+| Chrome 159 and Safari 27.2, iPhone | The manual page (all checks, in Chrome and, for this release, in Safari), speed of both encoders up to 12 megapixels over plain http, with and without Safari's protection for such pages; speed of the AVIF encoder at 12 megapixels with 1, 2 and 4 workers (Safari) | A page served over https, memory with large photos, real HEIC photos from a camera |
 | Safari on iPhone and iPad, Chrome on Android | | Everything, speed and memory with large photos included |
 
 `npm run manual` serves the page that runs these checks in the browser in front of you.
@@ -641,7 +641,7 @@ What was run where, for this version:
 - **One picture is decoded in memory at a time**, at full size: about 4 bytes per pixel, more while the own encoder or the own shrinking filter works. Phones limit canvas memory; a photo they cannot hold ends as `too-large` or `encode-failed`.
 - **Colour.** Pixels go through a canvas, so the result is 8 bits per channel in sRGB, in every output format, AVIF included; wide-gamut and HDR pictures lose that.
 - **Half-transparent HEIC in Chrome** comes out more opaque than stored (a stored 128 becomes about 149), because Chrome's video decoder treats the transparency picture as limited range; see [AVIF and HEIC input](#avif-and-heic-input).
-- **AVIF output on phones** is almost three times slower than on a Mac (4.3 s for 12 megapixels with four workers on an iPhone); its memory with large photos was not measured.
+- **AVIF output on phones** is almost three times slower than on a Mac (4.3 s for 12 megapixels with four workers on an iPhone); its memory with large photos was not measured, nor were real HEIC photos from a camera read there.
 - **Metadata** is carried from JPEG, PNG, WebP, AVIF and HEIC, and edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach or refuses is listed under [Editing metadata](#editing-metadata).
 
 ## Requirements
