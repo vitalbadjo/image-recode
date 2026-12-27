@@ -154,18 +154,18 @@ Minified and gzipped (`npm run size`). A bundler leaves out what you do not impo
 
 | You import | Size |
 | --- | --- |
-| Everything | 15.48 KB |
-| `readMetadata` alone | 4.45 KB |
-| `editMetadata` alone | 9.21 KB |
-| `stripMetadata` alone | 4.56 KB |
-| `inspectMetadata` alone | 9.11 KB |
-| `listMetadata` alone | 8.04 KB |
+| Everything | 21.82 KB |
+| `readMetadata` alone | 6.58 KB |
+| `editMetadata` alone | 14.08 KB |
+| `stripMetadata` alone | 9.11 KB |
+| `inspectMetadata` alone | 13.99 KB |
+| `listMetadata` alone | 11.13 KB |
 
 ## Where it runs
 
 ES modules with type declarations. The type check of this package runs without the DOM library, and its tests run in Node. `npm run manual` (in this folder, or `npm run manual:metadata` in the root of the repository) serves a page that runs the same functions in the browser in front of you, on the page and in a worker.
 
-Not handled: HEIC and AVIF, video, PDF. IPTC is read and written in no format; in JPEG its old values are removed.
+Not handled: video, PDF. IPTC is read and written in no format; in JPEG its old values are removed.
 
 ## Tests
 
