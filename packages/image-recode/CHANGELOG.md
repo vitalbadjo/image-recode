@@ -1,19 +1,23 @@
 # Changelog
 
-## Not released yet (0.3)
+## 0.3.0 (not released yet)
 
-**AVIF output** (draft). `to: 'avif'` writes AVIF with the library's own encoder: C built to WebAssembly (53.25 KB gzipped, fetched only for `to: 'avif'`), in up to four workers.
+> **Not measured on an iPhone yet.** AVIF output has run in Chrome and Safari on a Mac only.
 
-- The picture is cut into bands that AV1 codes as independent tiles, one worker each, at most four and never more than the device's cores. The bytes do not depend on the number of workers. 12 MP at quality 80 on an Apple M4: 1.5 s with four workers in Safari, about three times faster than with one.
-- Photos: each block's lambda follows the variance of its luma, the decoder smooths the picture (deblocking, CDEF on luma), and the transforms of the best mode, the chroma modes and the end of each block are chosen by their exact cost. At equal quality the median detailed photo is 3% larger than libaom at speed 6 (was 13.5% by luma, 8.7% by colour); smooth photos are 8% larger by luma and 9% smaller by colour. Photos take 1.6 to 2 times as long as before; screenshots got 1% to 7% smaller and 1.4 to 1.7 times slower.
+**AVIF output.** `to: 'avif'` writes AVIF with the library's own encoder: C built to WebAssembly (53.25 KB gzipped, fetched only for `to: 'avif'`), in up to four workers.
+
+- The picture is cut into bands that AV1 codes as independent tiles, one worker each, at most four and never more than the device's cores. The bytes do not depend on the number of workers. 12 MP at quality 80 on an Apple M4 in Safari: 5.0 s with one worker, 1.55 s with four.
+- Photos: each block's lambda follows the variance of its brightness, the decoder smooths the picture (deblocking, CDEF on brightness), and the transform of the best mode, the colour modes and the end of each block are chosen by their exact cost. At equal quality, against libaom through jSquash at speed 6, the median of 7 detailed photos is 3.1% larger by brightness (SSIM) and 3.0% by colour (PSNR of R, G, B); 4 smooth photos are 8.4% larger by brightness and 9.3% smaller by colour. Against speed 8 every median is smaller. See the README.
 - Transparency is a second picture in the file; opaque pictures have none.
-- Screenshots and drawings are told from photos by the encoder and get palettes, copies of earlier blocks, the identity transform and colour at full resolution (4:4:4, AV1 profile 1, brand `MA1A`): at equal quality 58% to 83% smaller than without, 44% to 76% smaller than this library's WebP, 2 to 3 times slower. Photos give the same bytes as without these tools.
+- Screenshots and drawings are told from photos by the encoder and get palettes, copies of earlier blocks, the identity transform and colour at full resolution (4:4:4, AV1 profile 1, brand `MA1A`): at equal quality 58% to 83% smaller than without, 44% to 76% smaller than this library's WebP.
 - `chroma` works for AVIF too: `'4:2:0'` or `'4:4:4'`; left out, the encoder chooses by the picture.
 - `metadata` and `editMetadata` work as for the other formats: EXIF and XMP as separate parts of the file, the place only with `'keep-with-gps'`, the pixels upright and orientation 1.
 - Pictures over 8.9 MP do not carry the baseline-profile brand. 24 and 48 MP open in Chrome and Safari.
-- Where WebAssembly with SIMD cannot run (older browsers, browsers set to run no WebAssembly, a Content-Security-Policy without `'wasm-unsafe-eval'`), the same encoder runs as JavaScript, translated from the same C when the package is built: the same bytes, 54.84 KB more to fetch, 2 to 3.5 times slower (12 MP on an Apple M4: 2.7 s instead of 0.8 s with four workers in Chrome, 2.2 s instead of 0.9 s in Safari, measured before the fuller search for photos). Other browsers do not fetch it. Only if it cannot load either does `encode-failed` say so, naming `'wasm-unsafe-eval'` where the policy was the cause.
+- Where WebAssembly with SIMD cannot run (older browsers, browsers set to run no WebAssembly, a Content-Security-Policy without `'wasm-unsafe-eval'`), the same encoder runs as JavaScript, translated from the same C when the package is built: the same bytes, 54.84 KB more to fetch, 2.6 to 2.8 times slower (12 MP in Safari on an Apple M4: 4.0 s instead of 1.55 s with four workers). Only if it cannot load either does `encode-failed` say so, naming `'wasm-unsafe-eval'` where the policy was the cause.
 - Safari slows down and then stops the workers of a hidden tab: keep the page in front while it converts.
 - The core stays at 3.07 KB.
+- The package now carries `LICENSE-AV1-PATENTS`, the Alliance for Open Media Patent License 1.0, which covers AV1. The library stays MIT.
+- 8 bits and sRGB only, as for the other formats.
 
 **AVIF and HEIC on input.** Nothing changes in the call; files that converted before convert as before.
 
@@ -21,8 +25,8 @@
 - HEIC is decoded by the browser where it can (Safari). Elsewhere the library reads the HEIC container and sends the coded picture to the browser's video decoder (WebCodecs): Chrome on a Mac now converts HEIC. Tiles, crop, turn, mirror and transparency are applied as the container says. Without WebCodecs or an HEVC decoder, `decode-failed` says *This browser cannot read HEIC: …*.
 - `metadata: 'keep'` and `'keep-with-gps'` carry EXIF and XMP from AVIF and HEIC into WebP, JPEG and PNG, with orientation 1. Such inputs used to give `metadata-source-unsupported`.
 - In Chrome, half-transparent pixels of HEIC come out slightly more opaque; see the README.
-- New lazy chunks of 4.30 KB in all, fetched only for a file the browser cannot open (0.59 KB of it), for HEIC, and for metadata from AVIF and HEIC. The core is 3.11 KB (was 3.12 KB); the metadata chunk for the `keep` modes is 4.46 KB (was 4.16 KB).
-- Not checked in Firefox.
+- New lazy chunks of 4.30 KB in all, fetched only for a file the browser cannot open (0.59 KB of it), for HEIC, and for metadata from AVIF and HEIC. The core was 3.12 KB and is 3.07 KB with all of 0.3; the metadata chunk for the `keep` modes is 4.46 KB (was 4.16 KB).
+- Not checked in a current Firefox.
 
 ## 0.2.0 (2026-12-26)
 
