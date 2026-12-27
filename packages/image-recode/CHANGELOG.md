@@ -13,6 +13,12 @@
 - Worker errors keep their code (`too-large`, `decode-failed`) instead of becoming `encode-failed`.
 - The WebP encoder is 13.35 KB (was 13.12): the GIF entry shares its bit writer and RIFF code, which moves a few functions into their own chunk.
 
+**HEIC fixes.**
+
+- Photos from Samsung phones (seen on a Galaxy S24 FE) ended in `decode-failed`: among the property numbers of the main picture they have 0, which ISO/IEC 23008-12 reserves for "no property", and the reader took it for damage. Number 0 is now skipped; a number past the properties is still an error. The reader is shared with `edit-metadata`, whose behaviour does not change: it never looks up properties.
+- iPhone photos came out paler in Chrome: their colour is given only by a Display P3 ICC profile, which was read as sRGB. A profile whose red, green and blue are those of Display P3 (compared by numbers, not by name) now makes the video decoder use P3 primaries with the sRGB curve. On a Display P3 HEIC written by macOS, the difference from Safari inside the bands of a test picture went from up to 115 of 255 (27 on average) to up to 21 (2 on average), the rest at the edge of sRGB; sRGB files, files with `nclx` and files without a colour box come out byte for byte as before. Reading HEIC is 4.55 KB (was 4.27).
+- `test/browser/phone.html`: a short page for a phone on the local network (`npm run manual:lan`): GIF to GIF and WebP, a HEIC photo from the phone, PASS or FAIL, a summary to copy without pictures.
+
 **Also in this version:**
 
 - `stripMetadata` on a multi-picture JPEG (an HDR photo with its gain map, a second view) now also cleans the pictures after the first: their EXIF, XMP, comments and other application segments become empty comments of the same length, so the index stays right. Before, GPS of a second picture stayed. XMP that describes an HDR gain map keeps only those properties, so an HDR photo stays HDR; before, the first picture lost them. A damaged index is an error (`metadata-invalid`). Changing or removing the place also removes it from the other pictures.

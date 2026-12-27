@@ -159,7 +159,7 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 | GIF | Only if you import `image-recode/gif`; WebP output adds 3.35 KB and the WebP encoder | 10.74 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |
 | AVIF encoder | Only for `to: 'avif'` | 53.35 KB |
-| Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.27 KB |
+| Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.55 KB |
 | Metadata | Only for the `'keep'` modes | 4.54 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |
 
