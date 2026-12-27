@@ -63,7 +63,15 @@ export type ConvertOptions =
        */
       chroma?: '4:2:0' | '4:4:4';
     })
-  | (LossyOptions & { to: 'avif' })
+  | (LossyOptions & {
+      to: 'avif';
+      /**
+       * How colour is stored. Left out, the encoder chooses: '4:4:4' (full
+       * resolution, AV1 profile 1) for screenshots and drawings, '4:2:0'
+       * (half) for photos.
+       */
+      chroma?: '4:2:0' | '4:4:4';
+    })
   | (CommonOptions & { to: 'png' });
 
 export interface ConvertResult {
@@ -131,10 +139,10 @@ function checkOptions(options: ConvertOptions): void {
       if (!names.test(key)) throw new ImageRecodeError('invalid-options', `Unknown option \`${key}\`.`);
     }
   };
-  // `chroma` belongs to JPEG only; its value is checked by the encoder, which is loaded later.
+  // `chroma` belongs to JPEG and AVIF, the formats before 'p'; its value is checked by the encoder, which is loaded later.
   known(
     options,
-    options.to === 'jpeg'
+    options.to < 'p'
       ? /^(to|quality|resize|background|metadata|editMetadata|signal|chroma)$/
       : /^(to|quality|resize|background|metadata|editMetadata|signal)$/,
   );

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { parseHeif } from '../../src/heif/boxes.ts';
-import { type Av1Module, type RawImage, encodeAvif, instantiate } from '../../src/avif/encode.ts';
+import { type Av1Module, type RawImage, drawn, encodeAvif, instantiate } from '../../src/avif/encode.ts';
 import { makeImage } from '../fixtures/synthetic.ts';
 
 const dav1d = ((): string | undefined => {
@@ -35,13 +35,16 @@ function decodeWithDav1d(file: Uint8Array): Uint8Array {
   return readFileSync(output);
 }
 
-/** Where the decoded planes differ from the encoder's reconstruction. */
-function differences(av1: Av1Module, yuv: Uint8Array, width: number, height: number): number {
+/** The tools of before the screen ones, and colour at half size: what a photo gets. */
+const PHOTO = { tools: 0, chroma: '4:2:0' } as const;
+
+/** Where the decoded planes differ from the encoder's reconstruction; colour at half size (sub 1) or full (0). */
+function differences(av1: Av1Module, yuv: Uint8Array, width: number, height: number, sub = 1): number {
   let offset = 0;
   let count = 0;
   for (let plane = 0; plane < 3; plane++) {
-    const w = plane ? (width + 1) >> 1 : width;
-    const h = plane ? (height + 1) >> 1 : height;
+    const w = plane ? (width + sub) >> sub : width;
+    const h = plane ? (height + sub) >> sub : height;
     const stride = av1.planeStride(plane);
     const recon = new Uint8Array(av1.memory.buffer, av1.plane(plane), stride * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) count += Number(yuv[offset + y * w + x] !== recon[y * stride + x]);
@@ -94,7 +97,7 @@ test('blocks of every size: large ones where the picture is smooth, small ones a
   const image = makeImage('gradient', 256, 128);
   for (let y = 0; y < 128; y++) for (let x = 160; x < 256; x++) for (let c = 0; c < 3; c++) image.data[(y * 256 + x) * 4 + c] = x % 32 < 3 && y % 32 < 3 ? 255 : 40;
   const av1 = await instantiate();
-  await encodeAvif(image, { quality: 60 }, av1);
+  await encodeAvif(image, { quality: 60, ...PHOTO }, av1);
   const cells = [1, 2, 3].map((size) => av1.blocks(size));
   assert.equal(cells[0]! + cells[1]! + cells[2]!, (256 / 8) * (128 / 8), 'every 8x8 cell belongs to one block');
   for (const count of cells) assert.ok(count > 0, `cells in blocks of 8, 16, 32: ${cells.join(', ')}`);
@@ -131,12 +134,47 @@ test('every kind of prediction and transform is chosen somewhere, and the decode
     [4160, 96, 60], // across the edge between two tiles
   ] as const) {
     const av1 = await instantiate();
-    const file = await encodeAvif(slanted(width, height), { quality }, av1);
+    const file = await encodeAvif(slanted(width, height), { quality, ...PHOTO }, av1);
     const kinds = [0, 1, 2, 3, 4, 5, 6, 7].map((kind) => av1.count(kind));
     const named = `DC ${kinds[0]}, directional ${kinds[1]}, smooth or Paeth ${kinds[2]}; chroma from luma ${kinds[3]}, other chroma ${kinds[4]}; ADST ${kinds[6]}, DCT ${kinds[7]}`;
     for (const kind of [0, 1, 2, 3, 4, 6, 7]) assert.ok(kinds[kind]! > 0, named);
     assert.equal(kinds[0]! + kinds[1]! + kinds[2]!, kinds[3]! + kinds[4]!, 'a luma and a chroma mode for every block');
     if (dav1d) assert.equal(differences(av1, decodeWithDav1d(file), width, height), 0, `${width}x${height} at ${quality}`);
+  }
+});
+
+test('a screenshot is told from a photo: the screen tools and full colour for one, the old way for the other', async () => {
+  for (const [kind, width, height] of [['scene', 640, 400], ['noise', 97, 65], ['gradient', 256, 128]] as const) {
+    const image = makeImage(kind, width, height);
+    assert.equal(drawn(image.data, width, height), false, kind);
+    const av1 = await instantiate();
+    const auto = await encodeAvif(image, { quality: 60 }, av1);
+    assert.deepEqual([8, 9, 10].map((k) => av1.count(k)), [0, 0, 0], `${kind}: no palette, copy or identity`);
+    assert.deepEqual(auto, await encodeAvif(image, { quality: 60, ...PHOTO }), `${kind}: the bytes of before`);
+  }
+  const screen = makeImage('screen', 640, 400);
+  assert.ok(drawn(screen.data, 640, 400));
+  const file = parseHeif(await encodeAvif(screen, { quality: 60 }));
+  assert.ok(file.brands.includes('MA1A') && !file.brands.includes('MA1B'), 'the advanced profile brand: 4:4:4');
+  const av1C = file.properties(file.primary).find((p) => p.type === 'av1C')!.data;
+  assert.deepEqual([av1C[1]! >> 5, av1C[2]! & 0b1100], [1, 0], 'av1C: profile 1, no subsampling');
+  const half = parseHeif(await encodeAvif(screen, { quality: 60, chroma: '4:2:0' }));
+  assert.ok(half.brands.includes('MA1B'), 'chroma 4:2:0 asked for: profile 0');
+});
+
+test('screenshots: palettes, copies of earlier blocks, identity transforms, and the decoder agrees', { skip: !dav1d && 'dav1d is not installed' }, async () => {
+  for (const [width, height, quality, chroma] of [
+    [640, 400, 80, undefined],
+    [509, 191, 40, undefined], // past the last whole block
+    [4160, 96, 60, undefined], // across the edge between two tiles: no copy from the other tile
+    [640, 400, 95, '4:2:0'], // copies at half a sample in the colour planes
+    [333, 250, 20, '4:2:0'],
+  ] as const) {
+    const av1 = await instantiate();
+    const file = await encodeAvif(makeImage('screen', width, height), { quality, chroma }, av1);
+    const named = `${width}x${height} at ${quality} ${chroma ?? '4:4:4'}: palette ${av1.count(8)}, copies ${av1.count(9)}, identity ${av1.count(10)}`;
+    for (const kind of [8, 9]) assert.ok(av1.count(kind) > 0, named);
+    assert.equal(differences(av1, decodeWithDav1d(file), width, height, chroma ? 1 : 0), 0, named);
   }
 });
 

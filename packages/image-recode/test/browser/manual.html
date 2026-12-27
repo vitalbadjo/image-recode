@@ -1179,25 +1179,26 @@ async function runAll() {
   // colours are compared with the reconstruction turned to RGB (BT.601, full range) within a few levels.
   {
     const { encodeAvif, instantiate } = await import('/dist/avif/encode.js');
-    const toRgb = (av1, w, h) => {
-      const planes = [0, 1, 2].map((p) => new Uint8Array(av1.memory.buffer, av1.plane(p), av1.planeStride(p) * (p ? (h + 1) >> 1 : h)));
+    // sub: the colour planes at half size (1) or full (0, 4:4:4).
+    const toRgb = (av1, w, h, sub = 1) => {
+      const planes = [0, 1, 2].map((p) => new Uint8Array(av1.memory.buffer, av1.plane(p), av1.planeStride(p) * (p ? (h + sub) >> sub : h)));
       const out = new Uint8Array(w * h * 3);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const Y = planes[0][y * av1.planeStride(0) + x];
-        const cb = planes[1][(y >> 1) * av1.planeStride(1) + (x >> 1)] - 128;
-        const cr = planes[2][(y >> 1) * av1.planeStride(2) + (x >> 1)] - 128;
+        const cb = planes[1][(y >> sub) * av1.planeStride(1) + (x >> sub)] - 128;
+        const cr = planes[2][(y >> sub) * av1.planeStride(2) + (x >> sub)] - 128;
         const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
         out.set([clamp(Y + 1.402 * cr), clamp(Y - 0.344136 * cb - 0.714136 * cr), clamp(Y + 1.772 * cb)], (y * w + x) * 3);
       }
       return out;
     };
     /** Planes from the browser's AV1 decoder against the reconstruction: undefined when there is no such decoder. */
-    const videoPlanes = async (av1, file, w, h) => {
+    const videoPlanes = async (av1, file, w, h, sub = 1) => {
       if (typeof VideoDecoder === 'undefined') return undefined;
       const { parseHeif } = await import('/dist/heif/boxes.js');
       const heif = parseHeif(file);
       const level = String(av1.level()).padStart(2, '0');
-      const config = { codec: `av01.0.${level}M.08`, codedWidth: w, codedHeight: h };
+      const config = { codec: `av01.${sub ? 0 : 1}.${level}M.08`, codedWidth: w, codedHeight: h };
       if (!(await VideoDecoder.isConfigSupported(config)).supported) return undefined;
       const frame = await new Promise((resolve, reject) => {
         const decoder = new VideoDecoder({ output: resolve, error: reject });
@@ -1206,7 +1207,7 @@ async function runAll() {
         decoder.flush().catch(reject);
       });
       try {
-        const cw = (w + 1) >> 1, ch = (h + 1) >> 1;
+        const cw = (w + sub) >> sub, ch = (h + sub) >> sub;
         // The decoder's own layout: I420, or NV12 with the two chroma planes interleaved.
         const buffer = new Uint8Array(frame.allocationSize());
         const layout = await frame.copyTo(buffer);
@@ -1294,6 +1295,75 @@ async function runAll() {
       check('AVIF encoder: the JavaScript version writes the bytes of the WebAssembly one', same, lines.join('; '));
     } catch (error) {
       check('AVIF encoder: the JavaScript version', false, failure(error));
+    }
+    // Screenshots, generated here: flat panels, coloured text, words that repeat. The encoder tells them from photos
+    // by itself and takes palettes, copies of earlier blocks, the identity transform and the colours at full size (4:4:4,
+    // AV1 profile 1, brand MA1A); with chroma: '4:2:0' asked for, profile 0 and copies at half a sample in the colour planes.
+    const drawScreen = (w, h, transparent) => {
+      const canvas = new OffscreenCanvas(w, h);
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#343c54'; g.fillRect(0, 0, w, 40);
+      g.fillStyle = '#eceef2'; g.fillRect(0, 40, 180, h);
+      const words = ['convert', 'image', 'quality', 'worker', 'band', 'tile', 'palette', 'copy', 'colour', 'size'];
+      const inks = ['#283040', '#1e5ac8', '#c82828', '#148c46'];
+      g.font = '13px sans-serif';
+      for (let y = 60, i = 0; y < h; y += 18) for (let x = y % 36 ? 196 : 12; x < w - 60; i++) {
+        g.fillStyle = inks[(i >> 3) & 3];
+        const word = words[(i * 7) % words.length];
+        g.fillText(word, x, y);
+        x += g.measureText(word).width + 6;
+        if (x > 170 && x < 196) break;
+      }
+      const data = g.getImageData(0, 0, w, h).data;
+      if (transparent) for (let i = 3; i < data.length; i += 4) data[i] = (i >> 2) % w < w / 3 ? 0 : 255;
+      return data;
+    };
+    for (const [w, h, quality, chroma] of [[1280, 800, 80, undefined], [641, 427, 40, undefined], [1280, 800, 80, '4:2:0']]) {
+      try {
+        const av1 = await instantiate();
+        const pixels = drawScreen(w, h, false);
+        const t0 = performance.now();
+        const bytes = await encodeAvif({ data: pixels, width: w, height: h }, { quality, chroma }, av1);
+        const ms = Math.round(performance.now() - t0);
+        const sub = chroma === '4:2:0' ? 1 : 0;
+        const { parseHeif } = await import('/dist/heif/boxes.js');
+        const brands = parseHeif(bytes).brands;
+        const planes = await videoPlanes(av1, bytes, w, h, sub).catch((error) => ({ refused: failure(error) }));
+        const d = await browserDecodes(new File([bytes], 'screen.avif', { type: 'image/avif' }));
+        const expected = toRgb(av1, w, h, sub);
+        let sum = 0;
+        for (let i = 0, j = 0; j < expected.length; i += 4, j += 3) for (let c = 0; c < 3; c++) sum += Math.abs(d.data[i + c] - expected[j + c]);
+        const mean = sum / expected.length;
+        const used = av1.count(8) > 0 && av1.count(9) > 0;
+        const exact = planes === undefined ? 'no AV1 video decoder to compare planes' : planes.refused ? `the video decoder refused it (${planes.refused.trim()})` : planes.bad === 0 ? `video decoder: every sample equal (${planes.format})` : `video decoder: ${planes.bad} samples differ, such as ${planes.where.join('; ')}`;
+        check(`AVIF encoder: a screenshot ${w}x${h} at quality ${quality}, ${sub ? '4:2:0 asked for' : 'chosen by itself'}`,
+          used && d.width === w && mean <= (sub ? 3 : 1.5) && brands.includes(sub ? 'MA1B' : 'MA1A') && (planes === undefined || planes.refused !== undefined || planes.bad === 0),
+          `${bytes.length} bytes, ${ms} ms, palettes ${av1.count(8)}, copies ${av1.count(9)}, identity ${av1.count(10)}; brands ${brands.join(' ')}; opens ${d.width}x${d.height}, colours ${mean.toFixed(2)} levels from the reconstruction on average; ${exact}`);
+      } catch (error) {
+        check(`AVIF encoder: a screenshot ${w}x${h}`, false, failure(error));
+      }
+    }
+    try {
+      const lines = [];
+      let same = true;
+      const image = { data: drawScreen(641, 427, true), width: 641, height: 427 };
+      const wasm = await encodeAvif(image, { quality: 70 }, await instantiate('wasm'));
+      const js = await encodeAvif(image, { quality: 70 }, await instantiate('js'));
+      same &&= wasm.length === js.length && wasm.every((v, i) => v === js[i]);
+      lines.push(`641x427 translucent, JavaScript version: ${same ? 'same bytes' : 'DIFFERENT'}`);
+      const big = drawScreen(1920, 2400, true); // two bands, and two more for the alpha
+      const runs = [];
+      for (const most of [1, 2, 4]) {
+        const t0 = performance.now();
+        runs.push({ most, bytes: await encodeOffThread(new Uint8ClampedArray(big), 1920, 2400, 70, undefined, most), ms: Math.round(performance.now() - t0) });
+      }
+      const workers = runs.every((run) => run.bytes.length === runs[0].bytes.length && run.bytes.every((v, i) => v === runs[0].bytes[i]));
+      const d = await browserDecodes(new File([runs[0].bytes], 'screen.avif', { type: 'image/avif' }));
+      lines.push(`1920x2400 translucent by ${runs.map((run) => `${run.most} worker(s) ${run.ms} ms`).join(', ')}: ${workers ? 'same bytes' : 'DIFFERENT'}, ${runs[0].bytes.length} bytes, opens ${d.width}x${d.height}`);
+      check('AVIF encoder: screenshots by the JavaScript version and by 1, 2 and 4 workers, the same bytes', same && workers && d.width === 1920, lines.join('; '));
+    } catch (error) {
+      check('AVIF encoder: screenshots by the JavaScript version and by workers', false, failure(error));
     }
     try {
       // The bands of 12 MP shared by one, two and four workers: the same bytes, sooner.

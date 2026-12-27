@@ -12,7 +12,7 @@ import { writeBlocks } from '../../../edit-metadata/src/image/container.ts';
 import { readExif } from '../../../edit-metadata/src/image/fields.ts';
 import { encodeOffThread, MOST_WORKERS, supported } from '../../src/avif/client.ts';
 import { levelOf } from '../../src/avif/container.ts';
-import { type Av1Module, assemble, bandsOf, encodeAvif, encodeBand, encodePicture, instantiate, settings } from '../../src/avif/encode.ts';
+import { type Av1Module, assemble, bandsOf, encodeAvif, encodeBand, encodePicture, instantiate, settings, toolsFor } from '../../src/avif/encode.ts';
 import { editAvif } from '../../src/avif/metadata.ts';
 import type { EncodeRequest, WorkerMessage } from '../../src/avif/protocol.ts';
 import { ImageRecodeError } from '../../src/errors.ts';
@@ -44,8 +44,8 @@ function lumaWithDav1d(obus: Uint8Array, width: number, height: number): Uint8Ar
 }
 
 /** A picture with soft and hard edges in its alpha: a ramp, a disc, a fully transparent corner. */
-function translucent(width: number, height: number): TestImage {
-  const image = makeImage('scene', width, height, 4);
+function translucent(width: number, height: number, kind: 'scene' | 'screen' = 'scene'): TestImage {
+  const image = makeImage(kind, width, height, 4);
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       const inside = (x - width / 2) ** 2 + (y - height / 2) ** 2 < (Math.min(width, height) / 3) ** 2;
@@ -60,9 +60,10 @@ function byBands(image: TestImage, quality: number, grey: boolean, modules: Av1M
   const starts = bandsOf(width, height);
   const tiles: Uint8Array[] = [];
   let head: Uint8Array | undefined;
+  const tools = toolsFor(image.data, width, height, { quality });
   for (let band = 0; band < starts.length - 1; band++) {
     const rows = image.data.subarray(starts[band]! * width * 4, starts[band + 1]! * width * 4);
-    const out = encodeBand(modules[band % modules.length]!, { width, height, ...settings({ quality }, grey), band, grey }, rows);
+    const out = encodeBand(modules[band % modules.length]!, { width, height, ...settings({ quality }, grey), band, grey, tools }, rows);
     head ??= out.head;
     tiles.push(out.tiles);
   }
@@ -78,16 +79,18 @@ test('the bands put together are the bytes of the whole picture, and the layout 
     [2049, 1153],
     [8000, 400], // two tiles in every band
   ] as const) {
-    const image = translucent(width, height);
-    for (const grey of [false, true]) {
-      const whole = encodePicture(modules[0]!, image, { quality: 60 }, grey);
-      assert.deepEqual(byBands(image, 60, grey, modules), whole, `${width}x${height}${grey ? ', alpha' : ''}`);
+    for (const kind of ['scene', 'screen'] as const) {
+      const image = translucent(width, height, kind);
+      for (const grey of [false, true]) {
+        const whole = encodePicture(modules[0]!, image, { quality: 60 }, grey, toolsFor(image.data, width, height, { quality: 60 }));
+        assert.deepEqual(byBands(image, 60, grey, modules), whole, `${kind} ${width}x${height}${grey ? ', alpha' : ''}`);
+      }
     }
   }
   const av1 = modules[0]!;
   for (const [width, height] of [[1, 1], [64, 64], [2000, 1200], [4000, 3000], [4032, 3024], [6000, 4000], [8000, 6000], [16384, 16384], [300, 65536]]) {
     av1.reset();
-    assert.ok(av1.begin(width!, height!, 100, 70, 0, 0), `${width}x${height}`);
+    assert.ok(av1.begin(width!, height!, 100, 70, 0, 0, 0), `${width}x${height}`);
     const starts = Array.from({ length: av1.bands() }, (_, i) => av1.bandStart(i));
     assert.deepEqual([...starts, height], bandsOf(width!, height!), `${width}x${height}`);
   }
@@ -97,9 +100,10 @@ test('the bands put together are the bytes of the whole picture, and the layout 
 
 test('the alpha is a picture of grey levels that a decoder shows exactly as coded', { skip: !dav1d && 'dav1d is not installed' }, async () => {
   const av1 = await instantiate();
-  for (const [width, height, quality] of [[1, 1, 80], [37, 23, 50], [640, 427, 80], [5000, 70, 100]] as const) {
-    const image = translucent(width, height);
-    const obus = encodePicture(av1, image, { quality }, true);
+  for (const [width, height, quality, kind] of [[1, 1, 80, 'scene'], [37, 23, 50, 'scene'], [640, 427, 80, 'scene'], [5000, 70, 100, 'scene'], [640, 427, 60, 'screen'], [4160, 200, 90, 'screen']] as const) {
+    const image = translucent(width, height, kind);
+    // With the tools of the colours: for a screenshot palettes and copies.
+    const obus = encodePicture(av1, image, { quality }, true, toolsFor(image.data, width, height, { quality }));
     const shown = lumaWithDav1d(obus, width, height);
     const stride = av1.planeStride(0);
     const recon = new Uint8Array(av1.memory.buffer, av1.plane(0), stride * height);
@@ -111,7 +115,7 @@ test('the alpha is a picture of grey levels that a decoder shows exactly as code
         error += Math.abs(recon[y * stride + x]! - image.data[(y * width + x) * 4 + 3]!);
       }
     assert.equal(bad, 0, `${width}x${height}`);
-    assert.ok(error / width / height < 2, `${width}x${height}: alpha off by ${(error / width / height).toFixed(2)} on average`);
+    assert.ok(error / width / height < 2, `${kind} ${width}x${height}: alpha off by ${(error / width / height).toFixed(2)} on average`);
   }
 });
 
@@ -130,12 +134,15 @@ test('an opaque image has one picture; a translucent one its alpha as an auxilia
 });
 
 test('large pictures: no baseline profile brand above 8.9 million pixels, level 6.0 up to 35.6 million, none above', async () => {
-  const brands = parseHeif(await encodeAvif(makeImage('flat', 3000, 2000), { quality: 50 })).brands;
+  // Flat: a drawing, so chroma at half size is asked for to keep profile 0; at full size the brand is MA1A.
+  const half = { quality: 50, chroma: '4:2:0' } as const;
+  const brands = parseHeif(await encodeAvif(makeImage('flat', 3000, 2000), half)).brands;
   assert.ok(brands.includes('MA1B'), 'six million pixels: baseline profile');
+  assert.ok(parseHeif(await encodeAvif(makeImage('flat', 3000, 2000), { quality: 50 })).brands.includes('MA1A'), 'advanced profile up to level 6.0');
   const av1 = await instantiate();
   const levelFor = (width: number, height: number): number => {
     av1.reset();
-    av1.begin(width, height, 100, 70, 0, 0);
+    av1.begin(width, height, 100, 70, 0, 0, 0);
     av1.head();
     return levelOf(new Uint8Array(av1.memory.buffer, av1.output(), 8));
   };
@@ -143,7 +150,7 @@ test('large pictures: no baseline profile brand above 8.9 million pixels, level 
   assert.equal(levelFor(4000, 3000), 16, 'level 6.0');
   assert.equal(levelFor(6000, 4000), 16, 'level 6.0');
   assert.equal(levelFor(8000, 6000), 31, 'above every level: seq_level_idx 31');
-  const big = parseHeif(await encodeAvif(makeImage('flat', 4000, 3000), { quality: 50 }));
+  const big = parseHeif(await encodeAvif(makeImage('flat', 4000, 3000), half));
   assert.deepEqual(big.brands, ['avif', 'avif', 'mif1', 'miaf']);
   assert.equal(big.items.size, 1, 'one picture, not a grid');
 });
@@ -245,14 +252,16 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
 }
 
 test('one, two or four workers give the same bytes as one module on this thread', async () => {
-  const image = translucent(1600, 1800); // two bands, and two more for the alpha
-  const here = await encodeAvif(image, { quality: 60 });
-  for (const most of [1, 2, 4]) {
-    install(8);
-    const bytes = await encodeOffThread(new Uint8ClampedArray(image.data), 1600, 1800, 60, undefined, most);
-    assert.deepEqual(bytes, here, `${most} workers`);
-    assert.equal(FakeWorker.instances.length, most);
-    assert.ok(FakeWorker.instances.every((worker) => worker.terminated && worker.jobs > 0));
+  for (const kind of ['scene', 'screen'] as const) {
+    const image = translucent(1600, 1800, kind); // two bands, and two more for the alpha
+    const here = await encodeAvif(image, { quality: 60 });
+    for (const most of [1, 2, 4]) {
+      install(8);
+      const bytes = await encodeOffThread(new Uint8ClampedArray(image.data), 1600, 1800, 60, undefined, most);
+      assert.deepEqual(bytes, here, `${kind}, ${most} workers`);
+      assert.equal(FakeWorker.instances.length, most);
+      assert.ok(FakeWorker.instances.every((worker) => worker.terminated && worker.jobs > 0));
+    }
   }
   assert.equal(MOST_WORKERS, 4);
 });

@@ -43,8 +43,10 @@ function compile(scratch, simd) {
       '--target=wasm32',
       '-std=c11',
       '-O2',
-      // Without SIMD the features are named one by one, so that clang adds none that wasm2js does not know.
-      ...(simd ? ['-msimd128', '-mbulk-memory'] : ['-mcpu=mvp', '-mbulk-memory', '-mnontrapping-fptoint', '-msign-ext', '-mmutable-globals']),
+      // Without SIMD the features are named one by one, so that clang adds none that wasm2js does not know;
+      // nor bulk memory, whose memory.copy and memory.fill wasm2js would write as helpers of its own: copies
+      // of structs then call our memcpy.
+      ...(simd ? ['-msimd128', '-mbulk-memory'] : ['-mcpu=mvp', '-mnontrapping-fptoint', '-msign-ext', '-mmutable-globals']),
       '-ffreestanding',
       '-nostdlib',
       '-fno-builtin',

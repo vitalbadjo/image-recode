@@ -21,7 +21,8 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 // The core was 3072 B until it learnt to refuse unknown option names.
-const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 45 * 1024, avifjs: 50 * 1024 };
+// AVIF: 45 and 50 KB until the tools for screenshots (palettes, copies of blocks, the identity transform, 4:4:4) added 7.9 and 9.3 KB.
+const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 52 * 1024, avifjs: 54 * 1024 };
 
 const result = await build({
   entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js'],

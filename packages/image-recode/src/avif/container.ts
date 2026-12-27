@@ -37,14 +37,22 @@ function full(type: string, version: number, flags: number, ...parts: number[][]
 /** seq_level_idx from the sequence header OBU that starts the data: after the OBU header and size, 3 + 1 + 1 bits, then 5. */
 export const levelOf = (obus: Uint8Array): number => ((obus[2]! & 7) << 2) | (obus[3]! >> 6);
 
-/** av1C (AV1 in ISOBMFF, 2.3): profile 0, the level, tier 0, 8 bits, 4:2:0 or grey levels, the position unknown, no OBUs. */
-const av1C = (obus: Uint8Array, grey: boolean): number[] => box('av1C', [0x81, levelOf(obus), grey ? 0b0001_1100 : 0b0000_1100, 0]);
+/** seq_profile: the first 3 bits of the sequence header; 1 (High) for 4:4:4. */
+const profileOf = (obus: Uint8Array): number => obus[2]! >> 5;
+
+/**
+ * av1C (AV1 in ISOBMFF, 2.3): the profile and level, tier 0, 8 bits, 4:2:0
+ * (position unknown), 4:4:4 or grey levels, no OBUs.
+ */
+const av1C = (obus: Uint8Array, grey: boolean): number[] =>
+  box('av1C', [0x81, (profileOf(obus) << 5) | levelOf(obus), grey ? 0b0001_1100 : profileOf(obus) ? 0 : 0b0000_1100, 0]);
 
 export function packAvif(parts: AvifParts): Uint8Array {
   const { color, alpha, width, height, exif, xmp } = parts;
   const level = Math.max(levelOf(color.obus), alpha ? levelOf(alpha.obus) : 0);
-  // MA1B, the baseline profile, covers 8 and 10 bits, 4:2:0 and grey levels, up to level 5.1 (8.9 million samples).
-  const brands = ['avif', 'mif1', 'miaf', ...(level <= 13 ? ['MA1B'] : [])];
+  // MA1B, the baseline profile, covers 8 and 10 bits, 4:2:0 and grey levels, up to level 5.1 (8.9 million samples);
+  // MA1A, the advanced profile, also 4:4:4 (AV1 High), up to level 6.0.
+  const brands = ['avif', 'mif1', 'miaf', ...(profileOf(color.obus) ? (level <= 16 ? ['MA1A'] : []) : level <= 13 ? ['MA1B'] : [])];
   const ftyp = box('ftyp', ascii('avif'), u32(0), ...brands.map(ascii));
 
   // The items, in the order of their bytes in mdat.

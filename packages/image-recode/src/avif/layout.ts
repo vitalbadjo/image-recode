@@ -30,6 +30,49 @@ export interface AvifOptions {
   qindex?: number;
   /** Lambda as a share of the squared AC step, for measurements; LAMBDA when left out. */
   lambda?: number;
+  /** The tools for screen content (SCREEN, INTRABC of encoder.c), for measurements; chosen from the picture when left out. */
+  tools?: number;
+  /**
+   * '4:4:4': the chroma at full size (AV1 profile 1); '4:2:0': at half size
+   * both ways. Left out: 4:4:4 for what looks like a screenshot, else 4:2:0.
+   */
+  chroma?: '4:2:0' | '4:4:4';
+}
+
+/** The flags of begin( ) in encoder.c. */
+const SCREEN = 1,
+  INTRABC = 2;
+export const FULL_CHROMA = 4;
+
+/**
+ * Whether the picture looks drawn rather than photographed: at least 30% of
+ * its 8x8 blocks, every third one each way, have one colour or up to 8. On
+ * photos even of a clear sky that is at most about 10%; on screenshots,
+ * diagrams and pages with photos in them 49% and more.
+ */
+export function drawn(data: Uint8Array | Uint8ClampedArray, width: number, height: number): boolean {
+  const seen: number[] = [];
+  let few = 0,
+    all = 0;
+  for (let by = 0; by + 8 <= height; by += 24)
+    for (let bx = 0; bx + 8 <= width; bx += 24, all++) {
+      seen.length = 0;
+      for (let y = 0; y < 8 && seen.length <= 8; y++)
+        for (let x = 0; x < 8 && seen.length <= 8; x++) {
+          const i = ((by + y) * width + bx + x) * 4;
+          const v = data[i]! | (data[i + 1]! << 8) | (data[i + 2]! << 16);
+          if (!seen.includes(v)) seen.push(v);
+        }
+      if (seen.length <= 8) few++;
+    }
+  return few >= 0.3 * all && all > 0;
+}
+
+/** The flags of begin( ) for a picture: the screen tools and full chroma for a drawn one, unless the options say. */
+export function toolsFor(data: Uint8Array | Uint8ClampedArray, width: number, height: number, options: AvifOptions): number {
+  const screen = options.tools === undefined ? drawn(data, width, height) : options.tools !== 0;
+  const tools = options.tools ?? (screen ? SCREEN | INTRABC : 0);
+  return tools | ((options.chroma ?? (screen ? '4:4:4' : '4:2:0')) === '4:4:4' ? FULL_CHROMA : 0);
 }
 
 /** What a band is made from, for encodeBand. */
@@ -42,6 +85,8 @@ export interface BandJob {
   band: number;
   /** The alpha (grey levels) instead of the colours. */
   grey: boolean;
+  /** Tools for screen content: 0, or SCREEN (1) and INTRABC (2) of encoder.c, and FULL_CHROMA; the same for every band. */
+  tools: number;
 }
 
 /**

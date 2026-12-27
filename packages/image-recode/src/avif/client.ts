@@ -5,7 +5,7 @@
 import { ImageRecodeError } from '../errors.ts';
 import type { Surface } from '../native.ts';
 import { packAvif, type AvifParts } from './container.ts';
-import { assemble, bandsOf, opaque, settings, type BandJob } from './layout.ts';
+import { assemble, bandsOf, opaque, settings, toolsFor, type AvifOptions, type BandJob } from './layout.ts';
 import type { EncodeRequest, WorkerMessage } from './protocol.ts';
 
 /** Workers at most: more gave little on 12 million pixels, and each holds its own module. */
@@ -59,11 +59,14 @@ export function encodeOffThread(
   quality: number,
   signal?: AbortSignal,
   most = MOST_WORKERS,
+  chroma?: AvifOptions['chroma'],
 ): Promise<Uint8Array> {
   const starts = bandsOf(width, height);
   const jobs: BandJob[] = [];
   const pictures = opaque(pixels) ? [false] : [false, true];
-  for (const grey of pictures) for (let band = 0; band < starts.length - 1; band++) jobs.push({ width, height, ...settings({ quality }, grey), band, grey });
+  // Chosen once from the whole picture: every band codes with the same tools.
+  const tools = toolsFor(pixels, width, height, { quality, chroma });
+  for (const grey of pictures) for (let band = 0; band < starts.length - 1; band++) jobs.push({ width, height, ...settings({ quality }, grey), band, grey, tools });
   const cores = (typeof navigator === 'object' && navigator.hardwareConcurrency) || 1;
   const count = Math.max(1, Math.min(most, cores, jobs.length));
 
@@ -168,7 +171,11 @@ export function encodeOffThread(
  * Encode what is on the canvas as AVIF, off the main thread. Throws when this
  * browser cannot run the encoder, and on abort (signal) as 'aborted'.
  */
-export async function encodeSurface(surface: Surface, quality: number, _chroma: unknown, signal: AbortSignal | undefined): Promise<Blob> {
+export async function encodeSurface(surface: Surface, quality: number, chroma: unknown, signal: AbortSignal | undefined): Promise<Blob> {
+  // Checked here and not with the other options: the core has no room for it.
+  if (chroma !== undefined && chroma !== '4:2:0' && chroma !== '4:4:4') {
+    throw new ImageRecodeError('invalid-options', "`chroma` must be '4:2:0' or '4:4:4'.");
+  }
   const { width, height } = surface;
   if (width > 65536 || height > 65536) {
     throw new ImageRecodeError('too-large', `AV1 stores at most 65536 pixels per side; this image is ${width}x${height}. Set resize.`);
@@ -180,6 +187,6 @@ export async function encodeSurface(surface: Surface, quality: number, _chroma: 
     throw new ImageRecodeError('too-large', 'The browser could not read the pixels of this image.', { cause });
   }
   if (signal?.aborted) throw aborted(signal);
-  const bytes = await encodeOffThread(pixels, width, height, quality, signal);
+  const bytes = await encodeOffThread(pixels, width, height, quality, signal, MOST_WORKERS, chroma);
   return new Blob([bytes as Uint8Array<ArrayBuffer>]);
 }

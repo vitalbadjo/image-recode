@@ -19,16 +19,18 @@ function random(seed: number): () => number {
   };
 }
 
-export type Kind = 'flat' | 'gradient' | 'noise' | 'scene';
+export type Kind = 'flat' | 'gradient' | 'noise' | 'scene' | 'screen';
 
 /**
  * - flat: one colour (every macroblock can be skipped)
  * - gradient: smooth ramps (prediction does most of the work)
  * - noise: independent random pixels (worst case for the entropy coder)
  * - scene: soft shapes, hard edges, texture and grain, a stand-in for a photo
+ * - screen: flat panels and lines of small coloured characters, words that repeat, a stand-in for a screenshot
  */
 export function makeImage(kind: Kind, width: number, height: number, seed = 1): TestImage {
   const rnd = random(seed);
+  if (kind === 'screen') return screen(width, height, rnd);
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -61,6 +63,31 @@ export function makeImage(kind: Kind, width: number, height: number, seed = 1): 
       data[i + 1] = Math.max(0, Math.min(255, g));
       data[i + 2] = Math.max(0, Math.min(255, b));
       data[i + 3] = 255;
+    }
+  }
+  return { data, width, height };
+}
+
+function screen(width: number, height: number, rnd: () => number): TestImage {
+  const data = new Uint8Array(width * height * 4);
+  // 24 characters of 5x7 dots, and 12 words of 2 to 7 of them.
+  const glyphs = Array.from({ length: 24 }, () => Array.from({ length: 35 }, () => rnd() < 0.45));
+  const words = Array.from({ length: 12 }, () => Array.from({ length: 2 + Math.floor(rnd() * 6) }, () => Math.floor(rnd() * 24)));
+  const inks = [[40, 40, 48], [30, 90, 200], [200, 40, 40], [20, 140, 70]];
+  const paint = (x: number, y: number, rgb: number[]): void => {
+    if (x >= 0 && y >= 0 && x < width && y < height) data.set([rgb[0]!, rgb[1]!, rgb[2]!, 255], (y * width + x) * 4);
+  };
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) paint(x, y, y < 40 ? [52, 60, 84] : x < 180 ? [236, 238, 242] : [255, 255, 255]);
+  for (let top = 52; top + 8 < height; top += 14) {
+    const ink = inks[Math.floor(rnd() * 4)]!;
+    let x = top % 3 === 0 ? 12 : 196;
+    while (x < width - 40) {
+      for (const g of words[Math.floor(rnd() * 12)]!) {
+        for (let i = 0; i < 35; i++) if (glyphs[g]![i]) paint(x + (i % 5), top + Math.floor(i / 5), ink);
+        x += 6;
+      }
+      x += 6;
+      if (x > 170 && x < 196) break; // the side panel holds one column of words
     }
   }
   return { data, width, height };

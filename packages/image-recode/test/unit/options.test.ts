@@ -45,10 +45,10 @@ test('background is a colour string and only for JPEG', async () => {
   assert.equal(await codeOf({ to: 'jpeg', background: 0xffffff }), 'invalid-options');
 });
 
-test('chroma is an option of JPEG only', async () => {
+test('chroma is an option of JPEG and AVIF only', async () => {
   assert.equal(await codeOf({ to: 'webp', chroma: '4:4:4' }), 'invalid-options');
   assert.equal(await codeOf({ to: 'png', chroma: '4:2:0' }), 'invalid-options');
-  assert.equal(await codeOf({ to: 'avif', chroma: '4:2:0' }), 'invalid-options');
+  assert.equal(await codeOf({ to: 'avif', chroma: '4:2:0' }), 'decode-failed');
   assert.equal(await codeOf({ to: 'avif', quality: 101 }), 'invalid-options');
   assert.equal(await codeOf({ to: 'avif', quality: 50 }), 'decode-failed');
   await assert.rejects(convertImage(blob, { to: 'webp', chroma: '4:4:4' } as unknown as ConvertOptions), /Unknown option `chroma`/);

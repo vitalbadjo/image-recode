@@ -24,6 +24,8 @@ test('the same bytes as WebAssembly: one pixel, odd sizes, noise at both ends of
     [makeImage('noise', 97, 65), 0],
     [translucent(321, 203), 80],
     [makeImage('scene', 2049, 40), 60],
+    [makeImage('screen', 640, 400), 80], // palettes, copies, identity, colour at full size
+    [makeImage('screen', 4160, 120), 30],
   ];
   for (const [image, quality] of cases) {
     const wasm = await encodeAvif(image, { quality }, await instantiate('wasm'));
@@ -43,7 +45,7 @@ test('bands coded by the JavaScript version fit those of WebAssembly, in any ord
     for (let band = starts.length - 2; band >= 0; band--) {
       const rows = image.data.subarray(starts[band]! * 1600 * 4, starts[band + 1]! * 1600 * 4);
       // Each band by the other kind of module than its neighbour.
-      const out = encodeBand(modules[band % 2]!, { width: 1600, height: 1800, ...settings({ quality: 60 }, grey), band, grey }, rows);
+      const out = encodeBand(modules[band % 2]!, { width: 1600, height: 1800, ...settings({ quality: 60 }, grey), band, grey, tools: 0 }, rows);
       tiles[band] = out.tiles;
       head ??= out.head;
     }
