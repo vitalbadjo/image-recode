@@ -2,11 +2,9 @@
 
 ## 0.3.0 (not released yet)
 
-> **Not measured on an iPhone yet.** AVIF output has run in Chrome and Safari on a Mac only.
-
 **AVIF output.** `to: 'avif'` writes AVIF with the library's own encoder: C built to WebAssembly (53.25 KB gzipped, fetched only for `to: 'avif'`), in up to four workers.
 
-- The picture is cut into bands that AV1 codes as independent tiles, one worker each, at most four and never more than the device's cores. The bytes do not depend on the number of workers. 12 MP at quality 80 on an Apple M4 in Safari: 5.0 s with one worker, 1.55 s with four.
+- The picture is cut into bands that AV1 codes as independent tiles, one worker each, at most four and never more than the device's cores. The bytes do not depend on the number of workers. 12 MP at quality 80 with four workers: 1.55 s in Safari and 1.5 s in Chrome on an Apple M4, 4.3 s on an iPhone (Safari 27.2), almost three times slower; for full-size camera photos on a phone, shrink first with `resize` or take WebP. On the iPhone only speed was measured, not memory or HEIC input.
 - Photos: each block's lambda follows the variance of its brightness, the decoder smooths the picture (deblocking, CDEF on brightness), and the transform of the best mode, the colour modes and the end of each block are chosen by their exact cost. At equal quality, against libaom through jSquash at speed 6, the median of 7 detailed photos is 3.1% larger by brightness (SSIM) and 3.0% by colour (PSNR of R, G, B); 4 smooth photos are 8.4% larger by brightness and 9.3% smaller by colour. Against speed 8 every median is smaller. See the README.
 - Transparency is a second picture in the file; opaque pictures have none.
 - Screenshots and drawings are told from photos by the encoder and get palettes, copies of earlier blocks, the identity transform and colour at full resolution (4:4:4, AV1 profile 1, brand `MA1A`): at equal quality 58% to 83% smaller than without, 44% to 76% smaller than this library's WebP.
