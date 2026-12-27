@@ -1,6 +1,6 @@
 # image-recode
 
-Convert, resize and compress images in the browser, and always get the format you asked for, Safari included. WebP, JPEG, AVIF and PNG out; whatever the browser opens, plus HEIC, in. No runtime dependencies, no server.
+Convert, resize and compress images in the browser, and always get the format you asked for, Safari included. WebP, JPEG, AVIF and PNG out; whatever the browser opens, plus HEIC, in. Animated GIF to smaller GIF or animated WebP. No runtime dependencies, no server.
 
 Try it on your own pictures: [webtricks.dev/image-recode](https://webtricks.dev/image-recode).
 
@@ -77,6 +77,21 @@ await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'c
 
 Nothing is enlarged unless you add `upscale: true`; a picture too small for `'cover'` is only cropped to the proportions. Sizes are counted after the picture is turned as its EXIF says. Some browsers skip pixels when they shrink a picture a lot; the library checks for that and then uses its own filter. [More about resizing](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#resizing).
 
+## Animated GIF
+
+```js
+import { convertGif } from 'image-recode/gif';
+
+const { file, warnings } = await convertGif(gif, {
+  to: 'webp', // 'webp' (animated) | 'gif'
+  quality: 80, // 100 keeps every pixel
+  resize: { width: 480 }, // as in convertImage
+  dither: true, // optional: left out, the library decides
+});
+```
+
+GIF to GIF writes only what changed in each frame and never returns a larger file (`'source-kept'`). GIF to WebP takes, frame by frame, the smaller of lossy and lossless. `dither` matters where colours are chosen again, mostly with `resize` to GIF; left out, the library dithers smooth areas only, never flat backgrounds or text, and keeps still parts still. `convertImage` on an animated GIF takes the first frame and warns `'animation-lost'`. [Details, limits and measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#animated-gif).
+
 ## React
 
 ```jsx
@@ -139,8 +154,9 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 3.07 KB |
-| WebP encoder | Only when the browser cannot write WebP | 13.12 KB |
+| Core | Always | 3.12 KB |
+| WebP encoder | Only when the browser cannot write WebP | 13.35 KB |
+| GIF | Only if you import `image-recode/gif`; WebP output adds 3.02 KB and the WebP encoder | 10.74 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |
 | AVIF encoder | Only for `to: 'avif'` | 53.35 KB |
 | Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.27 KB |
@@ -157,6 +173,16 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 | WebP with transparency, 5 images | libwebp at quality 75 | 17.5% larger on average |
 | AVIF, 14 camera photos | libaom at speed 6 (jSquash) | a median 3% larger, from 1% smaller to 22% larger on a smooth picture |
 | AVIF, 6 screenshots | libaom at speed 6 (jSquash) | 24% to 64% smaller on four, 10% and 17% larger on two |
+
+**Animated GIF** (five open GIFs; time in Safari 27.2 on an Apple M4):
+
+| GIF | GIF at quality 80 | WebP at quality 75 |
+| --- | --- | --- |
+| Video of a person, 540×304, 2.0 MB | −1.8%, 2.2 s | −61.8%, 1.1 s |
+| Video of a dancer, 4.4 MB | 0% (kept), 9 s in Node | −25.3%, 3.2 s in Node |
+| Animated faces, 768×256, 5.6 MB | −74.7%, 1.9 s | −91.5%, 1.2 s |
+| Terminal recording, 1776×764, 1.0 MB | −54.8%, 3.3 s | −65.6%, 3.6 s |
+| Terminal recording, 1200×600, 0.4 MB | −45.9%, 1.2 s | −39.2%, 0.8 s |
 
 **Time for 12 megapixels** at quality 80, with the library's encoders:
 
@@ -189,7 +215,7 @@ It needs `createImageBitmap` (with `imageOrientation: 'from-image'`), module wor
 - **AVIF is slow on phones**, almost three times slower than on a Mac. For full-size camera photos shrink first with `resize`, or take WebP.
 - **AVIF files wider than 2048 pixels made by version 0.3.0 may be broken.** Make them again with 0.3.1 or later. It concerns screenshots above all, and some dark or JPEG-saved photos.
 - **Screenshots saved as JPEG** before they become AVIF may be taken for photos and come out up to 30% larger than they could be.
-- **8 bits per channel, sRGB.** Wide colour and HDR are lost, in AVIF too. No animation, no HEIC output.
+- **8 bits per channel, sRGB.** Wide colour and HDR are lost, in AVIF too. No HEIC output. Animation only through `image-recode/gif`, from GIF.
 - **HEIC on input** needs a browser that opens it (Safari) or has a video decoder for it (Chrome on a Mac). Elsewhere the call ends in `decode-failed`.
 - **JPEG is baseline**, not progressive. The library's WebP is lossy only, with an exact alpha channel.
 - **Editing and removing metadata** covers JPEG, PNG and WebP, not AVIF and HEIC.

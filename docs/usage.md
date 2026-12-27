@@ -119,9 +119,51 @@ try {
 - **Wrong options stop everything at once.** `convertImages` throws when it is called, before any file is read. Options that can only be checked while converting, such as a `background` that is not a CSS colour, end the loop with the same error on the first file.
 - **To stop early**, leave the loop with `break` or `return`: files not yet reached are never read. Or abort the `signal`: the loop then throws with code `aborted`, also in the middle of a file.
 
+## Animated GIF
+
+`convertGif(file, options)` from `image-recode/gif` keeps the animation. `convertImage` draws only the first frame of a GIF, and then says so with the warning `'animation-lost'`.
+
+```js
+import { convertGif } from 'image-recode/gif';
+
+const { file, warnings } = await convertGif(gif, {
+  to: 'webp', // 'webp' (animated WebP) | 'gif'
+  quality: 80, // 0..100, default 80; 100 keeps every pixel
+  resize: { width: 480 }, // as in convertImage
+  dither: true, // optional; left out, the library decides
+  signal, // optional AbortSignal
+});
+warnings; // [], or 'source-kept', 'resize-limited'
+```
+
+| Option | Meaning |
+| --- | --- |
+| `to` | `'webp'` or `'gif'` |
+| `quality` | 100: every frame shows exactly the pixels of the original, for the same time. Lower: colours may move a little where that makes the file smaller. Flat areas never change, so no blotches appear on even backgrounds |
+| `resize` | `{ width, height, fit, upscale }`, the same sizes as `convertImage`. A GIF takes its new colours from the colour table of each frame, so no new colours appear |
+| `dither` | `true` or `false`. Matters only where the colours are chosen again, that is mostly with `resize` to GIF; for WebP and for GIF without `resize` the file is the same either way. See below |
+| `signal` | Aborts the conversion, also in the worker |
+
+**GIF to GIF.** Each frame writes only the rectangle that changed, with unchanged pixels transparent; equal frames are joined, their times added. A frame gets its own small colour table where that is shorter. With `quality` below 100, the compressor may write a close colour in place of the exact one when that makes a longer run. The result is never larger than the input: if it would be, `convertGif` returns the input itself with the warning `'source-kept'` (not with `resize`).
+
+**GIF to WebP.** An animated WebP, frame by frame the smaller of lossy (VP8) and lossless (VP8L, with a colour table of up to 256 colours). Screen recordings and text come out lossless; video comes out lossy. At quality 100 every frame is lossless. A frame time of 0 or 1 hundredths of a second plays as 100 ms, as browsers play such GIFs. The loop count is kept; a GIF without one plays once.
+
+**`dither`.** When a picture is shrunk, its new pixels are blends that the colour table may not hold. Without dithering each takes the nearest colour, which leaves bands in smooth gradients. With `dither: true` the error spreads to the next pixels (Floyd–Steinberg), which hides the bands and costs bytes. Left out, the library dithers only smooth areas: pixels whose neighbours are close but not equal. Flat backgrounds and text get no dots. A pixel that does not change from one frame to the next keeps its colour from the frame before, dithered or not, so still parts do not flicker. Measured on four GIFs halved in size, at quality 80 (bytes, and PSNR in dB after a 3×3 blur, which is close to how the eye sees fine dots):
+
+| File | Without dither | With dither | Left to the library |
+| --- | --- | --- | --- |
+| Video of a person (540×304) | 479,597 B, 40.2 dB | 604,826 B, 45.0 dB | 568,268 B, 42.8 dB |
+| Animated faces (768×256) | 385,786 B, 52.5 dB | 394,133 B, 55.6 dB | 390,821 B, 54.6 dB |
+| Terminal recording (1776×764) | 138,052 B, 54.8 dB | 178,690 B, 56.8 dB | 138,303 B, 54.9 dB |
+| Terminal recording (1200×600) | 100,197 B, 49.1 dB | 106,011 B, 52.3 dB | 101,631 B, 49.1 dB |
+
+Ordered dithering (a Bayer matrix) was measured too and lost to Floyd–Steinberg on both size and quality.
+
+**Limits.** Files up to 256 MB, a screen of up to 16.7 megapixels, 20,000 frames, 2^31 pixels across all frames; WebP also needs both sides at most 16383. Beyond that, `too-large`. A file that is not a GIF is `unsupported-format`; a damaged one is `decode-failed`, but a file cut short in its last frame still converts with what it has, as browsers show it. Frames without any colour table are drawn black, as Chrome draws them.
+
 ## Errors
 
-`convertImage`, `editMetadata`, `readMetadata` and `stripMetadata` reject with an `ImageRecodeError` whose `code` is one of:
+`convertImage`, `convertGif`, `editMetadata`, `readMetadata` and `stripMetadata` reject with an `ImageRecodeError` whose `code` is one of:
 
 | Code | Meaning |
 | --- | --- |
@@ -130,7 +172,7 @@ try {
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
 | `encode-failed` | No encoder produced the requested format. Some browsers report a canvas that is too large this way too |
-| `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP |
+| `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP. `convertGif`: the file is not a GIF |
 | `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely. `editMetadata` and `stripMetadata`: a WebP file that is cut short or has no image data |
 | `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB, JPEG only), or the XMP packet is larger than 256 KB |
 

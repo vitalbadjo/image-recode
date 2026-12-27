@@ -1,6 +1,19 @@
 # Changelog
 
-## Not released yet
+## 0.4.0 (not released yet)
+
+**Animated GIF.** A new entry, `image-recode/gif`: `convertGif(file, { to: 'gif' | 'webp', quality, resize, dither, signal })`. Written from the GIF89a specification and RFC 9649, in a worker, 10.74 KB gzipped (WebP output 3.02 KB more, plus the WebP encoder). Nothing of it reaches pages that do not import it.
+
+- **Reading:** LZW, interlaced frames, local and global colour tables, transparency, disposal 2 (to transparent) and 3 (to the previous picture), loop count. Lenient where browsers are: a missing trailer, a last frame cut short, indices past the table. Frames without any colour table are black, as in Chrome. Limits: 256 MB, 16.7 MP per screen, 20,000 frames; beyond them `too-large`. Damaged files end in `decode-failed`: 9,000 damaged files from the Pillow test GIFs gave no other error.
+- **GIF to GIF:** only the changed rectangle of each frame, unchanged pixels transparent, the disposal of each frame chosen for the next; equal frames joined; a frame's own colour table where shorter. Below quality 100 the LZW coder may take a close colour where that gives a longer string, never on flat areas. A frame that would not come out shorter is copied as it was. The result is never larger than the input (`'source-kept'`). At quality 100 every one of 38 readable Pillow test GIFs and 5 open GIFs shows the same pixels for the same time, in Chrome's own decoder too.
+- **GIF to WebP:** ANIM and ANMF, frame by frame the smaller of VP8 and a new VP8L encoder (colour table up to 256 colours with packed pixels, LZ77, colour cache). Delays of 0 and 1 hundredths play as 100 ms. Lossless at quality 100.
+- **`dither`:** where colours are chosen again (mostly `resize` to GIF). `true`: Floyd–Steinberg; `false`: nearest colour; left out: Floyd–Steinberg on smooth areas only, none on flat backgrounds and text. Pixels that do not change between frames keep their colour, so still parts do not flicker (without that, plain Floyd–Steinberg changed 0.3% to 26% of the still pixels from frame to frame). Chosen by measurement on two videos and two terminal recordings halved in size; ordered (Bayer) dithering lost. The table is in docs/usage.md.
+- Speed: a 1776×764 terminal recording of 55 frames to WebP in 3.6 s in Safari and 4.1 s in Chrome on an Apple M4.
+- **`convertImage` on an animated GIF** still takes the first frame, and now says so: the warning `'animation-lost'`. The core stays at 3.12 KB (3199 of 3200 bytes).
+- Worker errors keep their code (`too-large`, `decode-failed`) instead of becoming `encode-failed`.
+- The WebP encoder is 13.35 KB (was 13.12): the GIF entry shares its bit writer and RIFF code, which moves a few functions into their own chunk.
+
+**Also in this version:**
 
 - `stripMetadata` on a multi-picture JPEG (an HDR photo with its gain map, a second view) now also cleans the pictures after the first: their EXIF, XMP, comments and other application segments become empty comments of the same length, so the index stays right. Before, GPS of a second picture stayed. XMP that describes an HDR gain map keeps only those properties, so an HDR photo stays HDR; before, the first picture lost them. A damaged index is an error (`metadata-invalid`). Changing or removing the place also removes it from the other pictures.
 - Download sizes: removing metadata 7.44 KB (was 5.43), metadata editing 12.04 KB (was 10.43), all metadata code together 16.04 KB (was 14.34); the box reader of HEIC and AVIF is now shared with `edit-metadata`, 4.27 KB (was 4.26).
