@@ -167,7 +167,11 @@ export function parseHeif(file: Uint8Array, onFail: () => Error): Heif {
               const id = p.number(version ? 4 : 2);
               const list: number[] = [];
               // The top bit says whether a reader must understand the property; the rest is its number, from 1.
-              for (let n = p.number(1); n > 0; n--) list.push(flags & 1 ? p.number(2) & 0x7fff : p.number(1) & 0x7f);
+              // Number 0 means no property (ISO/IEC 23008-12, 9.3.3); Samsung phones write it.
+              for (let n = p.number(1); n > 0; n--) {
+                const index = flags & 1 ? p.number(2) & 0x7fff : p.number(1) & 0x7f;
+                if (index) list.push(index);
+              }
               uses.set(id, list);
             }
           }

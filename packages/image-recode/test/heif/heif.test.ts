@@ -90,6 +90,20 @@ test('reads items, their bytes, properties and references', () => {
   }
 });
 
+test('a property number 0 means no property, as Samsung phones write it; a number past the properties is an error', () => {
+  const withBlanks: Build = { ...sample, items: sample.items.map((item) => (item.id === 10 ? { ...item, blanks: 2 } : item)) };
+  const heif = parseHeif(buildHeif(withBlanks));
+  assert.deepEqual(heif.properties(10).map((p) => p.type), ['ispe', 'irot', 'imir']);
+  // Number 9 where there are fewer properties.
+  const file = buildHeif(withBlanks);
+  const ipma = file.findIndex((_, i) => file[i] === 0x69 && file[i + 1] === 0x70 && file[i + 2] === 0x6d && file[i + 3] === 0x61);
+  const broken = Uint8Array.from(file);
+  // The association of the first item: id (2 bytes), count (1), then its first number.
+  broken[ipma + 4 + 4 + 4 + 3] = 9;
+  const parsed = parseHeif(broken);
+  assert.throws(() => parsed.properties(parsed.items.keys().next().value!), (e: unknown) => e instanceof ImageRecodeError && e.code === 'decode-failed');
+});
+
 test('brands are read from the first bytes only, and only of an ISO media file', () => {
   assert.deepEqual(brandsOf(buildHeif({ ...sample, brands: ['avif', 'mif1', 'miaf'] }).subarray(0, 64)), ['avif', 'mif1', 'miaf']);
   assert.equal(brandsOf(bytes(0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0)), undefined);

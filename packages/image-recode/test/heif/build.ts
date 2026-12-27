@@ -26,6 +26,8 @@ export interface Item {
   mime?: string;
   /** Properties, as boxes. */
   properties?: Uint8Array[];
+  /** Property numbers 0 ("no property") written before the real ones. */
+  blanks?: number;
 }
 
 export interface Build {
@@ -65,7 +67,8 @@ export function buildHeif({ brands = ['heic', 'mif1', 'heic'], primary, items, r
       store.push(property);
       return store.length;
     });
-    return concat(u(item.id, 2), u(numbers.length, 1), ...numbers.map((n) => u(n, 1)));
+    const all = [...new Array<number>(item.blanks ?? 0).fill(0), ...numbers];
+    return concat(u(item.id, 2), u(all.length, 1), ...all.map((n) => u(n, 1)));
   });
   const iprp = box('iprp', box('ipco', ...store), full('ipma', 0, 0, u(items.length, 4), ...associations));
   const idatBytes = concat(...items.filter((item) => item.inIdat).map((item) => item.data));
