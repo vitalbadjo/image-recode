@@ -180,6 +180,30 @@ test('WebP at quality 100: every frame lossless, the same pictures and times, ev
   });
 });
 
+test('WebP: a scrolling screen is stored as whole frames where that is shorter, and plays exactly', async () => {
+  // Text-like rows that move up a row each frame: few pixels stay, but the rows repeat inside the frame.
+  const W = 64;
+  const H = 48;
+  const row = (r: number): number[] => Array.from({ length: W }, (_, x) => ((x * 7 + r * 13) % 11 < 4 ? 1 + (r % 3) : 0));
+  const frames = Array.from({ length: 6 }, (_, f) => ({ width: W, height: H, delay: 10, indices: Array.from({ length: H }, (_, y) => row(y + f)).flat() }));
+  const input = buildGif({ width: W, height: H, palette: spreadPalette(4), frames });
+  const webp = readAnimatedWebp(await convertGifBytes(input, { to: 'webp', quality: 100, dither: 'auto' }));
+  assert.ok(webp.frames.slice(1).some((f) => !f.blend), 'some frame replaces its rectangle');
+  const a = timeline(input);
+  const screen = new Uint32Array(W * H);
+  webp.frames.forEach((f, i) => {
+    const { argb } = decodeVp8l(f.vp8l!);
+    for (let y = 0; y < f.height; y++) {
+      for (let x = 0; x < f.width; x++) {
+        const v = argb[y * f.width + x];
+        const rgba = v >>> 24 === 0 ? 0 : ((v & 0xff00ff00) | ((v & 255) << 16) | ((v >>> 16) & 255)) >>> 0;
+        if (!f.blend || rgba !== 0) screen[(f.y + y) * W + f.x + x] = rgba;
+      }
+    }
+    assert.deepEqual(screen, a.pictures[i], `picture ${i}`);
+  });
+});
+
 test('WebP: delays of 0 and 1 hundredths play as 100 ms; a file without a loop extension plays once', async () => {
   const input = buildGif({ width: 2, height: 2, palette: spreadPalette(4), frames: [0, 1, 7].map((delay, n) => ({ width: 2, height: 2, indices: [n, n, n, n], delay })) });
   const webp = readAnimatedWebp(await convertGifBytes(input, { to: 'webp', quality: 75, dither: 'auto' }));

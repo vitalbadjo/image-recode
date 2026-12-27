@@ -3,7 +3,7 @@
 // stored as indices into a colour table (the colour indexing transform),
 // several indices to a pixel when there are 16 colours or fewer; the rest as
 // ARGB without transforms. Repeats are coded as backward references found
-// through hash chains. One prefix code group, no colour cache.
+// through hash chains, with a look one pixel ahead for short ones. One prefix code group and a colour cache.
 
 import { BitWriter, buildCode, codeLengths, lengthPrefix, writeCode, type PrefixCode } from '../webp/alpha.ts';
 
@@ -41,6 +41,8 @@ function distanceCode(distance: number, width: number): number {
 
 const MAX_LENGTH = 4096;
 const MIN_LENGTH = 3;
+/** Copies shorter than this are checked against a copy from the next pixel. */
+const LAZY = 32;
 const CHAIN = 32;
 const HASH_BITS = 16;
 /** The longest distance the 40 distance prefix codes reach. */
@@ -50,7 +52,7 @@ const MAX_DISTANCE = (1 << 20) - 120;
  * Backward references over `pixels`. Tokens: a pixel index for a literal
  * (length 0), or a copy (length >= MIN_LENGTH, distance in pixels).
  */
-function references(pixels: Uint32Array, width: number): { lengths: Uint16Array; distances: Uint32Array; count: number } {
+function references(pixels: Uint32Array, width: number, lazy: number): { lengths: Uint16Array; distances: Uint32Array; count: number } {
   const n = pixels.length;
   const head = new Int32Array(1 << HASH_BITS).fill(-1);
   const chain = new Int32Array(n);
@@ -69,35 +71,55 @@ function references(pixels: Uint32Array, width: number): { lengths: Uint16Array;
     while (l < limit && pixels[from + l] === pixels[i + l]) l++;
     return l;
   };
-  for (let i = 0; i < n; ) {
+  /** The longest copy for pixel i: [length, distance]. */
+  const find = (i: number): [number, number] => {
     const limit = Math.min(MAX_LENGTH, n - i);
     let bestLength = 0;
     let bestDistance = 0;
-    if (limit >= MIN_LENGTH) {
-      // The pixel on the left and the one above first: they code shortest.
-      for (const d of [1, width]) {
-        if (d <= i && d <= MAX_DISTANCE) {
-          const l = matchAt(i, i - d, limit);
-          if (l > bestLength) {
-            bestLength = l;
-            bestDistance = d;
-          }
-        }
-      }
-      if (bestLength < limit && i + 2 < n) {
-        let candidate = head[hash(i)];
-        for (let tries = 0; candidate >= 0 && i - candidate <= MAX_DISTANCE && tries < CHAIN && bestLength < limit; tries++, candidate = chain[candidate]) {
-          if (pixels[candidate + bestLength] !== pixels[i + bestLength]) continue;
-          const l = matchAt(i, candidate, limit);
-          // A longer copy, or as long and nearer.
-          if (l > bestLength) {
-            bestLength = l;
-            bestDistance = i - candidate;
-          }
+    if (limit < MIN_LENGTH) return [0, 0];
+    // The pixel on the left and the one above first: they code shortest.
+    for (const d of [1, width]) {
+      if (d <= i && d <= MAX_DISTANCE) {
+        const l = matchAt(i, i - d, limit);
+        if (l > bestLength) {
+          bestLength = l;
+          bestDistance = d;
         }
       }
     }
-    if (bestLength >= MIN_LENGTH) {
+    if (bestLength < limit && i + 2 < n) {
+      let candidate = head[hash(i)];
+      for (let tries = 0; candidate >= 0 && i - candidate <= MAX_DISTANCE && tries < CHAIN && bestLength < limit; tries++, candidate = chain[candidate]) {
+        if (pixels[candidate + bestLength] !== pixels[i + bestLength]) continue;
+        const l = matchAt(i, candidate, limit);
+        if (l > bestLength) {
+          bestLength = l;
+          bestDistance = i - candidate;
+        }
+      }
+    }
+    return [bestLength, bestDistance];
+  };
+  let next: [number, number] | null = null;
+  for (let i = 0; i < n; ) {
+    const [bestLength, bestDistance] = next ?? find(i);
+    next = null;
+    if (bestLength >= MIN_LENGTH && bestLength < lazy && i + 1 < n) {
+      // Lazy: if the copy from the next pixel is clearly longer, this pixel goes as a literal.
+      insert(i);
+      const after = find(i + 1);
+      if (after[0] > bestLength) {
+        lengths[count] = 0;
+        distances[count++] = i;
+        next = after;
+        i++;
+        continue;
+      }
+      lengths[count] = bestLength;
+      distances[count++] = bestDistance;
+      for (let k = 1; k < bestLength; k++) insert(i + k);
+      i += bestLength;
+    } else if (bestLength >= MIN_LENGTH) {
       lengths[count] = bestLength;
       distances[count++] = bestDistance;
       for (let k = 0; k < bestLength; k++) insert(i + k);
@@ -179,20 +201,23 @@ function tally(pixels: Uint32Array, lengths: Uint16Array, count: number, codes: 
 }
 
 /** Write an entropy-coded image (RFC 9649, section 3.7.2). `main` adds the meta prefix bit of the main image. */
-function writeImage(out: BitWriter, pixels: Uint32Array, width: number, main: boolean): void {
-  const { lengths, distances, count } = references(pixels, width);
+function writeImage(out: BitWriter, pixels: Uint32Array, width: number, main: boolean, lazy = LAZY): void {
+  const { lengths, distances, count } = references(pixels, width, lazy);
   const codes = new Uint32Array(count);
   for (let i = 0; i < count; i++) if (lengths[i]) codes[i] = distanceCode(distances[i], width);
   // The colour cache size that codes shortest, or none.
   let bits = 0;
   let best = Infinity;
-  for (const b of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+  for (let b = 0; b <= 10; b++) {
     const t = tally(pixels, lengths, count, codes, b, null);
     // A rough price for the code lengths themselves.
     const cost = entropy(t.green) + entropy(t.red) + entropy(t.blue) + entropy(t.alpha) + entropy(t.distance) + t.extra + (b ? (1 << b) * 2 : 0);
     if (cost < best) {
       best = cost;
       bits = b;
+    } else if (b > 1 && b > bits + 1) {
+      // The price rises with the size past its lowest point: stop at the second size that is worse.
+      break;
     }
   }
   const cached = new Int16Array(count);
@@ -254,8 +279,12 @@ function writeImage(out: BitWriter, pixels: Uint32Array, width: number, main: bo
 export function encodeVp8l(argb: Uint32Array, width: number, height: number): Uint8Array {
   let transparent = false;
   const colours = new Map<number, number>();
+  // Neighbours repeat: look up only when the colour changes.
+  let previous = -1;
   for (let i = 0; i < argb.length; i++) {
     const v = argb[i];
+    if (v === previous) continue;
+    previous = v;
     if (v >>> 24 !== 255) transparent = true;
     if (colours.size <= 256 && !colours.has(v)) colours.set(v, colours.size);
   }
@@ -266,8 +295,11 @@ export function encodeVp8l(argb: Uint32Array, width: number, height: number): Ui
   out.put(transparent ? 1 : 0, 1);
   out.put(0, 3);
   if (colours.size <= 256) {
-    // Colour indexing transform.
-    const table = [...colours.keys()];
+    // Colour indexing transform. The table in order of brightness: neighbours in it differ little, which codes the table
+    // and the bundled indices shorter than the order the colours first appear in.
+    const luma = (v: number): number => ((v >>> 16) & 255) * 2 + ((v >>> 8) & 255) * 5 + (v & 255) + (v >>> 24) * 8;
+    const table = [...colours.keys()].sort((a, b) => luma(a) - luma(b) || a - b);
+    table.forEach((v, i) => colours.set(v, i));
     out.put(1, 1);
     out.put(3, 2);
     out.put(table.length - 1, 8);
@@ -289,9 +321,15 @@ export function encodeVp8l(argb: Uint32Array, width: number, height: number): Ui
     const indexBits = 8 >> bits;
     const packedWidth = Math.ceil(width / per);
     const packed = new Uint32Array(packedWidth * height);
+    let last = -1;
+    let index = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        const index = colours.get(argb[y * width + x])!;
+        const v = argb[y * width + x];
+        if (v !== last) {
+          last = v;
+          index = colours.get(v)!;
+        }
         packed[y * packedWidth + (x >> bits)] |= index << (8 + (x & (per - 1)) * indexBits);
       }
     }
@@ -300,7 +338,8 @@ export function encodeVp8l(argb: Uint32Array, width: number, height: number): Ui
     writeImage(out, packed, packedWidth, true);
   } else {
     out.put(0, 1); // no transforms
-    writeImage(out, argb, width, true);
+    // Many colours, as in video: short copies abound, and checking each against the next pixel costs more than it saves.
+    writeImage(out, argb, width, true, 0);
   }
   return out.finish();
 }

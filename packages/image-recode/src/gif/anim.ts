@@ -3,8 +3,9 @@
 // inside it, pixels that stay are transparent and the frame is blended over
 // the canvas. Where a pixel has to turn transparent, or is only partly
 // transparent, the frame replaces the rectangle instead of blending. Each
-// frame is stored as the smaller of lossy VP8 (with an exact alpha plane)
-// and lossless VP8L.
+// frame is stored as the smallest of lossy VP8 (with an exact alpha plane),
+// lossless VP8L as above, and lossless VP8L of the whole rectangle replacing
+// it (shorter for scrolling text, whose rows repeat inside the frame).
 
 import { encodeAlpha } from '../webp/alpha.ts';
 import { fillTransparent, riff } from '../webp/encode.ts';
@@ -12,6 +13,13 @@ import { encodeVp8 } from '../webp/vp8.ts';
 import type { Canvas } from './decode.ts';
 import { encodeVp8l } from './vp8l.ts';
 import { distance, flat } from './write.ts';
+
+/** Pixels that differ from both the one on the left and the one above: a cheap measure of what LZ77 has to spell out. */
+function unpredicted(pixels: Uint32Array, width: number): number {
+  let count = 0;
+  for (let i = 1; i < pixels.length; i++) if (pixels[i] !== pixels[i - 1] && (i < width || pixels[i] !== pixels[i - width])) count++;
+  return count;
+}
 
 const bytes3 = (n: number): number[] => [n & 255, (n >> 8) & 255, (n >> 16) & 255];
 
@@ -110,10 +118,10 @@ export class WebpAnimWriter {
         argb[i] = ((v & 0xff00ff00) | ((v & 255) << 16) | ((v >>> 16) & 255)) >>> 0;
       }
     }
-    let chunks: [string, Uint8Array][] = [['VP8L', encodeVp8l(argb, w, h)]];
-    let whole = !blend;
+    // Lossy: the whole rectangle as it should look, with alpha only if the picture has transparency there.
+    let lossy: [string, Uint8Array][] | null = null;
+    let lossySize = Infinity;
     if (quality < 100) {
-      // Lossy: the whole rectangle as it should look, with alpha only if the picture has transparency there.
       const rgba = new Uint8Array(w * h * 4);
       for (let y = 0, i = 0; y < h; y++) {
         for (let p = (y0 + y) * width + x0, end = p + w; p < end; p++, i += 4) {
@@ -124,15 +132,41 @@ export class WebpAnimWriter {
           rgba[i + 3] = v >>> 24;
         }
       }
-      const lossy = this.lossy(rgba, w, h, !opaque);
-      let size = 0;
-      for (const [, c] of lossy) size += c.length + 8;
-      if (size < chunks[0][1].length + 8) {
-        chunks = lossy;
-        whole = true;
-        // Without alpha the frame covers its rectangle, blended or not; with it, it must not blend.
-        if (!opaque) blend = false;
-      } else if (transparent) this.alpha = true;
+      lossy = this.lossy(rgba, w, h, !opaque);
+      lossySize = 0;
+      for (const [, c] of lossy) lossySize += c.length + 8;
+    }
+    let chunks: [string, Uint8Array][] = [['VP8L', encodeVp8l(argb, w, h)]];
+    let whole = !blend;
+    // The same rectangle whole, replacing what was there: often shorter, the unchanged pixels repeating the frame
+    // before. Not tried where lossy is far ahead (video): the second lossless try would not win either.
+    if (blend && chunks[0][1].length < 2 * lossySize) {
+      const full = new Uint32Array(w * h);
+      let clear = false;
+      for (let y = 0, i = 0; y < h; y++) {
+        for (let p = (y0 + y) * width + x0, end = p + w; p < end; p++, i++) {
+          const v = picture[p];
+          if (v >>> 24 !== 255) clear = true;
+          full[i] = ((v & 0xff00ff00) | ((v & 255) << 16) | ((v >>> 16) & 255)) >>> 0;
+        }
+      }
+      // Only where it has hardly more pixels that neither the left nor the upper neighbour predicts: measured on
+      // screen recordings, the whole rectangle never won above 1.1 times as many.
+      if (unpredicted(full, w) < 1.1 * unpredicted(argb, w)) {
+        const other = encodeVp8l(full, w, h);
+        if (other.length < chunks[0][1].length) {
+          chunks = [['VP8L', other]];
+          whole = true;
+          blend = false;
+          transparent = clear;
+        }
+      }
+    }
+    if (lossy && lossySize < chunks[0][1].length + 8) {
+      chunks = lossy;
+      whole = true;
+      // Without alpha the frame covers its rectangle, blended or not; with it, it must not blend.
+      if (!opaque) blend = false;
     } else if (transparent) this.alpha = true;
     if (whole && !opaque) this.alpha = true;
     for (let y = y0; y <= y1; y++) {
