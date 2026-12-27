@@ -2,13 +2,14 @@
 <html><head><meta charset="utf-8"><title>consumer: no bundler</title>
 <!-- No build step and no TypeScript: the browser loads the package's files as they are. -->
 <script type="importmap">
-{ "imports": { "image-recode": "./node_modules/image-recode/dist/index.js" } }
+{ "imports": { "image-recode": "./node_modules/image-recode/dist/index.js", "image-recode/gif": "./node_modules/image-recode/dist/gif/index.js" } }
 </script>
 </head>
 <body data-bundler="none"><pre id="out">running…</pre>
 <script type="module">
 import { convertImage } from 'image-recode';
+import { convertGif } from 'image-recode/gif';
 import { runCheck } from '../shared/check.js';
 
-runCheck(convertImage);
+runCheck(convertImage, convertGif);
 </script></body></html>

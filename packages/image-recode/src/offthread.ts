@@ -2,13 +2,14 @@
 // If the worker cannot start (a strict CSP, a bundler that does not know the
 // `new URL(..., import.meta.url)` pattern), the job runs on the main thread.
 
-import { ImageRecodeError } from './errors.ts';
+import { ImageRecodeError, type ImageRecodeErrorCode } from './errors.ts';
 
 export type WorkerMessage =
   /** Sent once when the worker script has loaded. */
   | { type: 'ready' }
   | { type: 'done'; buffer: ArrayBuffer }
-  | { type: 'error'; message: string };
+  /** `code` when the job failed with an ImageRecodeError of its own (a damaged file, a limit). */
+  | { type: 'error'; message: string; code?: ImageRecodeErrorCode };
 
 /**
  * @param start creates the worker; it may throw
@@ -75,7 +76,7 @@ export function offThread(
       }
       stop();
       if (message.type === 'done') resolve(new Uint8Array(message.buffer));
-      else reject(new ImageRecodeError('encode-failed', `${what} failed: ${message.message}`));
+      else reject(message.code ? new ImageRecodeError(message.code, message.message) : new ImageRecodeError('encode-failed', `${what} failed: ${message.message}`));
     };
     worker.onerror = (event) => {
       event.preventDefault?.();

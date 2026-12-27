@@ -1747,5 +1747,50 @@ $('editForm').addEventListener('submit', async (event) => {
   }
 });
 </script>
+<h2>6. Your own animated GIF</h2>
+<p class="muted">Through <code>convertGif</code> from <code>image-recode/gif</code>, in a worker. The result should move like the original, with the same timing; at quality 100 it shows the same pixels.</p>
+<form id="gifForm">
+  <input type="file" id="gifFile" accept="image/gif">
+  <select id="gifTo"><option value="webp">WebP</option><option value="gif">GIF</option></select>
+  quality <input type="number" id="gifQuality" min="0" max="100" value="80" style="width:4em">
+  width <input type="number" id="gifWidth" min="1" placeholder="as is" style="width:5em">
+  dither <select id="gifDither"><option value="">auto</option><option value="true">true</option><option value="false">false</option></select>
+  <button type="submit">Convert</button>
+</form>
+<p id="gifStatus"></p>
+<p><img id="gifBefore" alt="" class="checker" style="max-width:48%"> <img id="gifAfter" alt="" class="checker" style="max-width:48%"></p>
+<p><a id="gifDownload" hidden>Download the result</a></p>
+
+<script type="module">
+import { convertGif } from '/dist/gif/index.js';
+
+const $ = (id) => document.getElementById(id);
+$('gifForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const source = $('gifFile').files[0];
+  if (!source) return;
+  const options = { to: $('gifTo').value, quality: Number($('gifQuality').value) };
+  if ($('gifWidth').value) options.resize = { width: Number($('gifWidth').value) };
+  if ($('gifDither').value) options.dither = $('gifDither').value === 'true';
+  $('gifStatus').textContent = `Converting ${source.name} with ${JSON.stringify(options)}…`;
+  $('gifStatus').className = '';
+  $('gifBefore').src = URL.createObjectURL(source);
+  try {
+    const started = performance.now();
+    const { file, warnings } = await convertGif(source, options);
+    const ms = Math.round(performance.now() - started);
+    const change = Math.round((file.size / source.size - 1) * 1000) / 10;
+    $('gifStatus').textContent = `${source.size} → ${file.size} bytes (${change > 0 ? '+' : ''}${change}%), ${ms} ms${warnings.length ? ', warnings: ' + warnings.join(', ') : ''}.`;
+    $('gifStatus').className = '';
+    $('gifAfter').src = URL.createObjectURL(file);
+    $('gifDownload').href = $('gifAfter').src;
+    $('gifDownload').download = file.name;
+    $('gifDownload').hidden = false;
+  } catch (error) {
+    $('gifStatus').textContent = `Not converted: ${error.code ?? ''} ${error.message}`;
+    $('gifStatus').className = 'fail';
+  }
+});
+</script>
 </body>
 </html>

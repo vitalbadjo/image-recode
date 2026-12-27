@@ -1,6 +1,6 @@
 {
   "name": "image-recode",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Convert images in the browser and always get the format you asked for, Safari included.",
   "keywords": [
     "image",
@@ -10,6 +10,8 @@
     "png",
     "avif",
     "heic",
+    "gif",
+    "animation",
     "resize",
     "exif",
     "metadata",
@@ -39,6 +41,10 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
+    },
+    "./gif": {
+      "types": "./dist/gif/index.d.ts",
+      "default": "./dist/gif/index.js"
     }
   },
   "files": [

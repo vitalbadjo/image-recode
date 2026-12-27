@@ -1,0 +1,131 @@
+// The image-recode/gif entry: convertGif makes animated GIFs smaller, as GIF
+// or as animated WebP, with every frame kept. The work is done in a worker.
+
+import { ImageRecodeError } from '../errors.ts';
+import { placeFrame as place } from './place.ts';
+import { offThread } from '../offthread.ts';
+import type { ResizeOptions } from '../types.ts';
+import type { GifJob } from './convert.ts';
+import type { GifRequest } from './protocol.ts';
+
+export { ImageRecodeError, type ImageRecodeErrorCode } from '../errors.ts';
+export type { ResizeFit, ResizeOptions } from '../types.ts';
+
+export interface ConvertGifOptions {
+  /** 'gif' keeps the format; 'webp' writes an animated WebP, usually much smaller. */
+  to: 'gif' | 'webp';
+  /**
+   * 0..100, higher is better. Default 80. For GIF, 100 keeps every pixel
+   * exactly; below it, colours may move a little where it does not show
+   * (never on even areas). For WebP, 100 stores every frame without loss;
+   * below it, each frame is stored lossy or lossless, whichever is smaller.
+   */
+  quality?: number;
+  /** Change the size, as in convertImage: `{ width: 480 }` limits the width and keeps the proportions. */
+  resize?: ResizeOptions;
+  /**
+   * For GIF, where colours are chosen anew (after resize): true scatters dots
+   * of the frame's colours to show the shades between them, false takes the
+   * nearest colour. Left out, the library decides: dots on smooth shading
+   * (photos, video), none on even areas and text. Without new colours, and
+   * for WebP, it changes nothing.
+   */
+  dither?: boolean;
+  /** Abort the conversion; it then rejects with code 'aborted'. */
+  signal?: AbortSignal;
+}
+
+/** Something to know about the result. The conversion itself succeeded. */
+export type ConvertGifWarning =
+  /** Nothing written came out smaller than the input, which is returned as it was. */
+  | 'source-kept'
+  /** `fit: 'cover'` asked for a size larger than the animation and `upscale` is off: it was cropped, not enlarged. */
+  | 'resize-limited';
+
+export interface ConvertGifResult {
+  /** `file.type` matches `to`. */
+  file: File;
+  warnings: ConvertGifWarning[];
+}
+
+const fail = (message: string): never => {
+  throw new ImageRecodeError('invalid-options', message);
+};
+
+function check(source: unknown, options: ConvertGifOptions): void {
+  const blob = source as Partial<Blob> | null | undefined;
+  if (!blob || typeof blob.arrayBuffer !== 'function' || typeof blob.size !== 'number') {
+    fail('The GIF must be a File or a Blob; for a URL use `await (await fetch(url)).blob()`.');
+  }
+  if (!options || typeof options !== 'object' || (options.to !== 'gif' && options.to !== 'webp')) fail("`to` must be 'gif' or 'webp'.");
+  for (const key in options) {
+    if (!/^(to|quality|resize|dither|signal)$/.test(key)) fail(`Unknown option \`${key}\`.`);
+  }
+  const { quality, resize, dither, signal } = options;
+  if (quality !== undefined && !(typeof quality === 'number' && quality >= 0 && quality <= 100)) fail('`quality` must be a number from 0 to 100.');
+  if (dither !== undefined && typeof dither !== 'boolean') fail('`dither` must be true or false.');
+  if (resize !== undefined) {
+    const size = (value: unknown): boolean => value === undefined || (Number.isInteger(value) && (value as number) > 0);
+    const { width, height, fit = 'inside', upscale } = resize ?? {};
+    const exact = fit === 'cover' || fit === 'contain';
+    if (
+      !resize ||
+      typeof resize !== 'object' ||
+      !size(width) ||
+      !size(height) ||
+      (!exact && fit !== 'inside') ||
+      !(exact ? width && height : width || height) ||
+      (upscale !== undefined && typeof upscale !== 'boolean')
+    ) {
+      fail("`resize` needs whole pixel sizes above 0: one side for fit 'inside', both for 'cover' and 'contain'.");
+    }
+    for (const key in resize) if (!/^(width|height|fit|upscale)$/.test(key)) fail(`Unknown option \`${key}\`.`);
+  }
+  const s = signal as Partial<AbortSignal> | null | undefined;
+  if (s !== undefined && (!s || typeof s.addEventListener !== 'function' || typeof s.aborted !== 'boolean')) fail('`signal` must be an AbortSignal.');
+}
+
+const aborted = (signal: AbortSignal | undefined): void => {
+  if (signal?.aborted) throw new ImageRecodeError('aborted', 'The conversion was aborted.', { cause: signal.reason });
+};
+
+/**
+ * Make an animated GIF smaller, as GIF or as animated WebP, frames and
+ * timing kept:
+ *
+ *     const { file } = await convertGif(input.files[0], { to: 'webp' });
+ *
+ * GIF frames are rewritten to hold only what changes, with their own colour
+ * table where that is smaller; the result is never larger than the input.
+ * WebP frames are stored lossy or lossless, whichever is smaller. Runs in a
+ * worker. A file that is not a GIF rejects with 'unsupported-format', a
+ * damaged one with 'decode-failed', one past the limits with 'too-large'.
+ */
+export async function convertGif(source: Blob, options: ConvertGifOptions): Promise<ConvertGifResult> {
+  check(source, options);
+  const { to, signal, resize } = options;
+  aborted(signal);
+  const input = new Uint8Array(await source.arrayBuffer());
+  aborted(signal);
+  // 'GIF8': decode.ts checks the rest, in the worker, so that this side does not load the reader.
+  if (input[0] !== 0x47 || input[1] !== 0x49 || input[2] !== 0x46 || input[3] !== 0x38) throw new ImageRecodeError('unsupported-format', 'convertGif reads GIF files only.');
+  const job: GifJob = { to, quality: options.quality ?? 80, resize, dither: options.dither ?? 'auto' };
+  const length = input.length;
+  const width = input[6] | (input[7] << 8);
+  const height = input[8] | (input[9] << 8);
+  const request: GifRequest = { buffer: input.buffer as ArrayBuffer, job };
+  const bytes = await offThread(
+    () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }),
+    request,
+    async () => (await import('./convert.ts')).convertGifBytes(input, job),
+    signal,
+    'GIF conversion',
+  );
+  aborted(signal);
+  const warnings: ConvertGifWarning[] = [];
+  // Only an unchanged GIF comes back as long as it went in: anything written is shorter.
+  if (to === 'gif' && !resize && bytes.length === length) warnings.push('source-kept');
+  if (resize && place(width, height, resize).limited) warnings.push('resize-limited');
+  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name.replace(/\.[^./\\]+$/, '') : 'animation';
+  return { file: new File([bytes as Uint8Array<ArrayBuffer>], `${name}.${to}`, { type: `image/${to}` }), warnings };
+}

@@ -26,7 +26,9 @@ export type ConvertWarning =
    * `fit: 'cover'` asked for a size larger than the image and `upscale` is off:
    * the image was cropped to the proportions and not enlarged, so the result is smaller.
    */
-  | 'resize-limited';
+  | 'resize-limited'
+  /** The input is an animated GIF and only its first frame was converted; convertGif from 'image-recode/gif' keeps them all. */
+  | 'animation-lost';
 
 /** How the image is fitted to the size given in `resize`. */
 export type ResizeFit =

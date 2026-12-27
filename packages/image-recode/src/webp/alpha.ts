@@ -8,7 +8,7 @@
 // opaque, fully transparent) almost free and to keep soft edges exact.
 
 /** Least-significant-bit-first bit writer, as the lossless format requires. */
-class BitWriter {
+export class BitWriter {
   private bytes: Uint8Array;
   private length = 0;
   private acc = 0;
@@ -40,7 +40,7 @@ class BitWriter {
   }
 }
 
-interface PrefixCode {
+export interface PrefixCode {
   /** Code length per symbol; 0 means the symbol is not used. */
   lengths: Uint8Array;
   /** Code bits per symbol, already reversed for the LSB-first writer. */
@@ -50,7 +50,7 @@ interface PrefixCode {
 }
 
 /** Huffman code lengths for a histogram, no longer than `limit` bits. */
-function codeLengths(histogram: Uint32Array, limit: number): Uint8Array {
+export function codeLengths(histogram: Uint32Array, limit: number): Uint8Array {
   const size = histogram.length;
   const lengths = new Uint8Array(size);
   const used: number[] = [];
@@ -98,7 +98,7 @@ function codeLengths(histogram: Uint32Array, limit: number): Uint8Array {
 }
 
 /** Canonical prefix code from code lengths (shorter codes first, then by symbol). */
-function buildCode(lengths: Uint8Array): PrefixCode {
+export function buildCode(lengths: Uint8Array): PrefixCode {
   const codes = new Uint16Array(lengths.length);
   let usedSymbols = 0;
   let next = 0;
@@ -119,7 +119,7 @@ function buildCode(lengths: Uint8Array): PrefixCode {
 const CODE_LENGTH_ORDER = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 /** Write the description of a prefix code (RFC 9649, section 3.7.2.1). */
-function writeCode(out: BitWriter, code: PrefixCode): void {
+export function writeCode(out: BitWriter, code: PrefixCode): void {
   const { lengths } = code;
   const used: number[] = [];
   for (let s = 0; s < lengths.length; s++) if (lengths[s] > 0) used.push(s);
@@ -237,7 +237,7 @@ function tokenize(values: Uint8Array, width: number, tokens: Uint16Array): numbe
 }
 
 /** Prefix symbol and extra bits for a copy length (RFC 9649, table 4). */
-function lengthPrefix(length: number): { symbol: number; bits: number; extra: number } {
+export function lengthPrefix(length: number): { symbol: number; bits: number; extra: number } {
   const d = length - 1;
   if (d < 4) return { symbol: d, bits: 0, extra: 0 };
   const high = 31 - Math.clz32(d);

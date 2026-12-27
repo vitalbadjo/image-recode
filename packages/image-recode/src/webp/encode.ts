@@ -21,7 +21,7 @@ export interface WebpEncodeOptions {
 const fourCc = (text: string): number[] => [...text].map((c) => c.charCodeAt(0));
 
 /** Join chunks into a RIFF/WEBP file; each chunk is padded to an even size. */
-function riff(chunks: [string, Uint8Array][]): Uint8Array {
+export function riff(chunks: [string, Uint8Array][]): Uint8Array {
   let size = 12;
   for (const [, payload] of chunks) size += 8 + payload.length + (payload.length & 1);
   const out = new Uint8Array(size);
@@ -44,7 +44,7 @@ function riff(chunks: [string, Uint8Array][]): Uint8Array {
  * and, being black, bleeds into soft edges after lossy coding. Replace it
  * with the nearest visible colour of the same row (or of the row above).
  */
-function fillTransparent(source: RawImage['data'], width: number, height: number): Uint8Array {
+export function fillTransparent(source: RawImage['data'], width: number, height: number): Uint8Array {
   const out = new Uint8Array(source);
   for (let y = 0; y < height; y++) {
     const row = y * width * 4;

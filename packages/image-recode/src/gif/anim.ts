@@ -1,0 +1,176 @@
+// Animated WebP (RFC 9649, section 2.7): a VP8X header, an ANIM chunk and
+// one ANMF chunk per frame. A frame holds only the rectangle that changed;
+// inside it, pixels that stay are transparent and the frame is blended over
+// the canvas. Where a pixel has to turn transparent, or is only partly
+// transparent, the frame replaces the rectangle instead of blending. Each
+// frame is stored as the smaller of lossy VP8 (with an exact alpha plane)
+// and lossless VP8L.
+
+import { encodeAlpha } from '../webp/alpha.ts';
+import { fillTransparent, riff } from '../webp/encode.ts';
+import { encodeVp8 } from '../webp/vp8.ts';
+import type { Canvas } from './decode.ts';
+import { encodeVp8l } from './vp8l.ts';
+import { distance, flat } from './write.ts';
+
+const bytes3 = (n: number): number[] => [n & 255, (n >> 8) & 255, (n >> 16) & 255];
+
+/** Longest time one frame can show, in milliseconds (24 bits). */
+const MAX_DURATION = 0xffffff;
+
+export interface WebpAnimOptions {
+  width: number;
+  height: number;
+  /** 0 plays forever. */
+  loops: number;
+  /** 0..100; 100 stores every frame without loss. */
+  quality: number;
+  /** Colour error below which a pixel counts as unchanged (see `distance`); used below quality 100. */
+  tolerance: number;
+}
+
+interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  duration: number;
+  blend: boolean;
+  chunks: [string, Uint8Array][];
+}
+
+export class WebpAnimWriter {
+  private readonly options: WebpAnimOptions;
+  private readonly frames: Frame[] = [];
+  private readonly screen: Canvas;
+  private alpha = false;
+
+  constructor(options: WebpAnimOptions) {
+    this.options = options;
+    this.screen = new Uint32Array(options.width * options.height);
+  }
+
+  /** Add the next picture (see `Canvas`), shown for `duration` milliseconds. */
+  add(picture: Canvas, duration: number): void {
+    const { width, height, quality } = this.options;
+    const screen = this.screen;
+    const tolerance = quality < 100 ? this.options.tolerance : 0;
+    // Pixels that must change: different, and with losses allowed, by more than the tolerance
+    // or in an even area, where a small change of colour would show as a patch.
+    const must = new Uint8Array(picture.length);
+    let x0 = width;
+    let y0 = height;
+    let x1 = -1;
+    let y1 = -1;
+    for (let p = 0; p < picture.length; p++) {
+      const t = picture[p];
+      const s = screen[p];
+      if (t === s) continue;
+      if (tolerance && t >>> 24 === 255 && s >>> 24 === 255 && distance(t, s) <= tolerance && !flat(picture, width, p)) continue;
+      must[p] = 1;
+      const x = p % width;
+      const y = (p - x) / width;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    const last = this.frames[this.frames.length - 1];
+    if (x1 < 0 && last && last.duration + duration <= MAX_DURATION) {
+      last.duration += duration;
+      return;
+    }
+    if (x1 < 0) {
+      // Nothing changed and the frame before cannot be longer: a frame of one blended transparent pixel.
+      x0 = x1 = y0 = y1 = 0;
+    }
+    // Frames start at even offsets.
+    x0 &= ~1;
+    y0 &= ~1;
+    const w = x1 - x0 + 1;
+    const h = y1 - y0 + 1;
+    // Blend unless a pixel must become (partly) transparent; opaque throughout lets a lossy frame do without alpha.
+    let blend = true;
+    let opaque = true;
+    for (let y = y0; y <= y1; y++) {
+      for (let p = y * width + x0, end = p + w; p < end; p++) {
+        if (picture[p] >>> 24 !== 255) {
+          opaque = false;
+          if (must[p]) blend = false;
+        }
+      }
+    }
+    // Lossless: what stays is transparent and blended. The whole rectangle where nothing can be blended.
+    const argb = new Uint32Array(w * h);
+    let transparent = false;
+    for (let y = 0, i = 0; y < h; y++) {
+      for (let p = (y0 + y) * width + x0, end = p + w; p < end; p++, i++) {
+        const v = blend && !must[p] ? 0 : picture[p];
+        if (v >>> 24 !== 255) transparent = true;
+        argb[i] = ((v & 0xff00ff00) | ((v & 255) << 16) | ((v >>> 16) & 255)) >>> 0;
+      }
+    }
+    let chunks: [string, Uint8Array][] = [['VP8L', encodeVp8l(argb, w, h)]];
+    let whole = !blend;
+    if (quality < 100) {
+      // Lossy: the whole rectangle as it should look, with alpha only if the picture has transparency there.
+      const rgba = new Uint8Array(w * h * 4);
+      for (let y = 0, i = 0; y < h; y++) {
+        for (let p = (y0 + y) * width + x0, end = p + w; p < end; p++, i += 4) {
+          const v = picture[p];
+          rgba[i] = v & 255;
+          rgba[i + 1] = (v >>> 8) & 255;
+          rgba[i + 2] = (v >>> 16) & 255;
+          rgba[i + 3] = v >>> 24;
+        }
+      }
+      const lossy = this.lossy(rgba, w, h, !opaque);
+      let size = 0;
+      for (const [, c] of lossy) size += c.length + 8;
+      if (size < chunks[0][1].length + 8) {
+        chunks = lossy;
+        whole = true;
+        // Without alpha the frame covers its rectangle, blended or not; with it, it must not blend.
+        if (!opaque) blend = false;
+      } else if (transparent) this.alpha = true;
+    } else if (transparent) this.alpha = true;
+    if (whole && !opaque) this.alpha = true;
+    for (let y = y0; y <= y1; y++) {
+      for (let p = y * width + x0, end = p + w; p < end; p++) if (whole || must[p]) screen[p] = picture[p];
+    }
+    this.frames.push({ x: x0, y: y0, width: w, height: h, duration, blend, chunks });
+  }
+
+  private lossy(rgba: Uint8Array, w: number, h: number, transparent: boolean): [string, Uint8Array][] {
+    if (!transparent) return [['VP8 ', encodeVp8(rgba, w, h, this.options.quality)]];
+    const alpha = new Uint8Array(w * h);
+    for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
+    return [
+      ['ALPH', encodeAlpha(alpha, w, h)],
+      ['VP8 ', encodeVp8(fillTransparent(rgba, w, h), w, h, this.options.quality)],
+    ];
+  }
+
+  /** The whole file. */
+  finish(): Uint8Array {
+    const { width, height, loops } = this.options;
+    const header = new Uint8Array([0x02 | (this.alpha ? 0x10 : 0), 0, 0, 0, ...bytes3(width - 1), ...bytes3(height - 1)]);
+    const chunks: [string, Uint8Array][] = [
+      ['VP8X', header],
+      ['ANIM', new Uint8Array([0, 0, 0, 0, loops & 255, (loops >> 8) & 255])],
+    ];
+    for (const f of this.frames) {
+      const inner = riff(f.chunks).subarray(12);
+      const head = [...bytes3(f.x >> 1), ...bytes3(f.y >> 1), ...bytes3(f.width - 1), ...bytes3(f.height - 1), ...bytes3(f.duration), f.blend ? 0 : 2];
+      const payload = new Uint8Array(16 + inner.length);
+      payload.set(head);
+      payload.set(inner, 16);
+      chunks.push(['ANMF', payload]);
+    }
+    return riff(chunks);
+  }
+
+  get count(): number {
+    return this.frames.length;
+  }
+}

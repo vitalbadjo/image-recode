@@ -20,7 +20,9 @@ for WebP), converts a generated image and prints a report. Expected:
 `"avif": "own image/avif ftypavif 640x400"`
 (four conversions, one worker each: two to WebP, one to JPEG, one to AVIF, whose small picture is one band), and
 `"heic": "library image/png 64x48"` in Chrome (read through the video decoder),
-`"browser image/png 64x48"` in Safari.
+`"browser image/png 64x48"` in Safari, and
+`"gif": "image/webp VP8X 24x16, image/gif 12x8, 2 workers, animation-lost"`
+(convertGif from `image-recode/gif`, and convertImage on the same animation).
 In Safari `"metadata"` is `"unexpected"`, and that is right: its canvas puts an
 `eXIf` chunk into the PNG the check starts from, and `metadata: 'keep'` carries it.
 

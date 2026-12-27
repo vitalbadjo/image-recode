@@ -205,6 +205,9 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   throwIfAborted(signal);
 
   const { width, height } = surface;
+  const notes: ConvertWarning[] = surface.limited ? ['resize-limited'] : [];
+  // Only the first frame of an animated GIF is drawn.
+  if ((await source.slice(0, 3).text()) == 'GIF') notes.push(...(await (await import('./gif/probe.ts')).lost(source)));
   const name = outputName(source, to);
   /** Wrap the encoded image in a File, with the input's metadata if asked for. */
   const finish = async (encoded: Blob, encoder: ConvertResult['encoder']): Promise<ConvertResult> => {
@@ -214,7 +217,7 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
         ? await (await import('./metadata/attach.ts')).attach(source, encoded, mode, width, height, edit)
         : { body: encoded, warnings: [] };
     throwIfAborted(signal);
-    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings: surface.limited ? ['resize-limited', ...warnings] : warnings };
+    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings: [...notes, ...warnings] };
   };
 
   // JPEG and AVIF are written by our own encoders: smaller files, the same bytes in
