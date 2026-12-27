@@ -740,6 +740,7 @@ What was run where, for this version:
 - **Colour.** Pixels go through a canvas, so the result is 8 bits per channel in sRGB, in every output format, AVIF included; wide-gamut and HDR pictures lose that.
 - **Half-transparent HEIC in Chrome** comes out more opaque than stored (a stored 128 becomes about 149), because Chrome's video decoder treats the transparency picture as limited range; see [AVIF and HEIC input](#avif-and-heic-input).
 - **AVIF output on phones** is almost three times slower than on a Mac (4.3 s for 12 megapixels with four workers on an iPhone); its memory with large photos was not measured, nor were real HEIC photos from a camera read there.
+- **Screenshots saved as JPEG before they reach the AVIF encoder** may be taken for photos when much of the page is photos or the text is soft: a blog page with photos, saved as JPEG, came out up to 30% larger at equal brightness quality and 38% at equal colour than in the drawing mode; see [pages with photos](#avif-pages-with-photos-in-them). The mode cannot be chosen through `convertImage`; `chroma` changes only how colour is stored.
 - **Metadata** is carried from JPEG, PNG, WebP, AVIF and HEIC, and edited and removed in JPEG, PNG and WebP only, and only EXIF, XMP and (in JPEG) IPTC; what editing does not reach or refuses is listed under [Editing metadata](#editing-metadata).
 
 ## Requirements

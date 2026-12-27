@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 (not released yet)
+## 0.3.1 (2026-12-27)
 
 **AVIF fixes.**
 
