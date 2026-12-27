@@ -1,6 +1,6 @@
 /** Why a file or an edit was refused. Stable: safe to branch on. */
 export type MetadataErrorCode =
-  /** Not a JPEG, PNG or WebP file. */
+  /** Not a JPEG, PNG, WebP, HEIC or AVIF file. */
   | 'unsupported-format'
   /** A field this library does not know, or one that cannot be changed in this format. */
   | 'unsupported-field'

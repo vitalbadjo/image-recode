@@ -1,6 +1,6 @@
 # edit-metadata
 
-Read, change and remove the metadata of a file without re-encoding it. The first entry is for images: JPEG, PNG and WebP.
+Read, change and remove the metadata of a file without re-encoding it. The first entry is for images: JPEG, PNG, WebP, HEIC and AVIF.
 
 ```js
 import { inspectMetadata, listMetadata, editMetadata, stripMetadata } from 'edit-metadata/image';
@@ -32,7 +32,7 @@ Each kind of file has its own entry, so that an application ships only the code 
 
 | Function | Returns | |
 | --- | --- | --- |
-| `readMetadata(file)` | the fields | Rejects for a file that is not JPEG, PNG or WebP. Damaged metadata is not an error: what cannot be read is left out |
+| `readMetadata(file)` | the fields | Rejects for a file that is not JPEG, PNG, WebP, HEIC or AVIF. Damaged metadata is not an error: what cannot be read is left out |
 | `editMetadata(file, edit)` | `{ file, warnings }` | The same format, name and compressed image. A value sets a field, `null` removes it, a key you leave out is not touched |
 | `stripMetadata(file)` | `{ file }` | The same format, name and compressed image, no metadata |
 | `inspectMetadata(file)` | `{ format, editable, reason?, fields, contentCredentials }` | Does not reject for a file of another format or a damaged one |
@@ -58,6 +58,16 @@ Each kind of file has its own entry, so that an application ships only the code 
 - **`takenAt` is a string, not a `Date`:** EXIF stores the wall-clock time and the UTC offset separately, and a `Date` would lose the first.
 - **What `readMetadata` returns can be given back to `editMetadata` as it is.**
 - **`orientation` is refused for WebP** (`unsupported-field`): Safari turns a WebP by its EXIF tag and Chrome does not, so the same file would look different depending on who opens it.
+- **`orientation` is refused for HEIC and AVIF** too: browsers turn these pictures by the rotation stored with the picture (`irot`, `imir`), not by EXIF. Giving back the value `readMetadata` read is not an error.
+
+### HEIC and AVIF
+
+The picture data is never moved by `stripMetadata` and never rewritten by either function.
+
+- **`stripMetadata`** sets the bytes of EXIF and XMP to zero and removes their entries from the `meta` box; a `free` box fills what the `meta` box no longer needs, so the file keeps its length and every offset in it. Boxes at the top of the file that are not part of the picture (Content Credentials in a `uuid` box, `sefd` of Samsung phones, any box this library does not know) become `free` boxes filled with zeros. Kept: the XMP of an auxiliary picture, which says how to use an HDR gain map or a depth map, so an HDR photo stays HDR.
+- **`editMetadata`** writes the new EXIF and XMP to a new `mdat` box at the end of the file and sets the old bytes to zero. A file without EXIF gets a new EXIF item; its `meta` box grows, and the picture data after it moves with its offsets. Refused (`damaged`) for a file with a `moov` box, whose own offsets would then be wrong, and for one whose last box has no size.
+- Refused (`damaged`) as well: metadata stored over the bytes of a picture, picture data stored inside the `meta` box, and more than one EXIF or XMP block for the picture when editing.
+- Checked on 20 photos from iPhones and 6 AVIF files written by macOS: the same pixels in ImageIO after each change, nothing left for `listMetadata` after `stripMetadata`, and the HDR gain map still found by ImageIO.
 
 The rules in full, with what is and is not handled, are in the [documentation of image-recode](https://github.com/vitalbadjo/image-recode/blob/main/docs/metadata.md#editing-metadata): the code is the same.
 
@@ -83,12 +93,12 @@ For a file picker: look at the file first, then decide whether to show a form.
 
 ```js
 const { format, editable, reason, fields, contentCredentials } = await inspectMetadata(file);
-if (!editable) show(reason === 'unsupported-format' ? 'Only JPEG, PNG and WebP.' : 'This file cannot be edited safely.');
+if (!editable) show(reason === 'unsupported-format' ? 'Only JPEG, PNG, WebP, HEIC and AVIF.' : 'This file cannot be edited safely.');
 ```
 
 | Property | |
 | --- | --- |
-| `format` | `'jpeg'`, `'png'`, `'webp'`, or `null` for anything else |
+| `format` | `'jpeg'`, `'png'`, `'webp'`, `'heic'`, `'avif'`, or `null` for anything else |
 | `editable` | Whether `editMetadata` accepts the file. It is found out by a trial edit that is thrown away |
 | `reason` | Only when `editable` is false: `'unsupported-format'`, `'damaged'` or `'too-large'` |
 | `fields` | What `readMetadata` gives; `{}` when nothing can be read |
@@ -106,7 +116,7 @@ Some cameras and editors sign a picture: the file carries a record of where it c
 - `editMetadata` returns `warnings: ['content-credentials-broken']` when it changed the bytes of such a file. An edit that changes nothing returns the file with the same bytes and no warning. The record itself is left in the file.
 - `stripMetadata` removes the record with the rest of the metadata.
 
-The record is only found, not read or verified: a JUMBF box labelled `c2pa` in a JPEG, a `caBX` chunk in a PNG, a `C2PA` chunk in a WebP. This has been tested on files built by hand to the layout in the C2PA specification, not yet on files signed by a camera or an editor.
+The record is only found, not read or verified: a JUMBF box labelled `c2pa` in a JPEG, a `caBX` chunk in a PNG, a `C2PA` chunk in a WebP, a `uuid` box with the C2PA identifier in a HEIC or AVIF. This has been tested on files built by hand to the layout in the C2PA specification, not yet on files signed by a camera or an editor.
 
 ### stripMetadata
 
@@ -118,8 +128,8 @@ The functions reject with a `MetadataError` whose `code` is one of:
 
 | Code | When |
 | --- | --- |
-| `unsupported-format` | The file is not JPEG, PNG or WebP |
-| `unsupported-field` | A field the library does not know, or `orientation` in a WebP |
+| `unsupported-format` | The file is not JPEG, PNG, WebP, HEIC or AVIF |
+| `unsupported-field` | A field the library does not know, or `orientation` in a WebP, HEIC or AVIF |
 | `invalid-value` | A value of the wrong kind or out of range; something that is not a `File` or a `Blob` |
 | `damaged` | The file or its metadata is damaged, or stored in a way that cannot be edited safely: a WebP cut short, a broken EXIF block, a PNG that keeps metadata in text chunks, a JPEG with a place in its extended XMP when `location` is edited |
 | `too-large` | The block would not fit into a JPEG segment (64 KB), or the XMP packet is larger than 256 KB |

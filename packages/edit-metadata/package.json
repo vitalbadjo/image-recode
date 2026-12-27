@@ -1,7 +1,7 @@
 {
   "name": "edit-metadata",
   "version": "0.2.0",
-  "description": "Read, change and remove the metadata of files without re-encoding them. Images first: JPEG, PNG and WebP.",
+  "description": "Read, change and remove the metadata of files without re-encoding them. Images first: JPEG, PNG, WebP, HEIC and AVIF.",
   "keywords": [
     "metadata",
     "exif",
@@ -11,6 +11,8 @@
     "jpeg",
     "png",
     "webp",
+    "heic",
+    "avif",
     "strip",
     "privacy",
     "browser"

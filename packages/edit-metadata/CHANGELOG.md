@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (not released yet)
+
+- HEIC and AVIF: `readMetadata`, `editMetadata`, `stripMetadata`, `listMetadata` and `inspectMetadata` work on them. `stripMetadata` keeps the length of the file and every offset in it, and keeps the XMP of auxiliary pictures, so HDR photos stay HDR. `editMetadata` adds the new blocks at the end; `orientation` cannot be edited. Content Credentials in a `uuid` box are found and removed. `inspectMetadata().format` can be `'heic'` or `'avif'`; the type `MetadataFormat` names all five.
+
 ## 0.2.0 (2026-12-27)
 
 - `listMetadata(file)`: every piece of metadata in a JPEG, PNG or WebP file, one entry `{ source, name, value?, size }` each, in file order. EXIF tags (camera, lens, serial numbers, owner, author, dates, exposure, place, `UserComment` in UTF-16 too, the thumbnail, `MakerNote`), XMP properties, IPTC data sets, PNG texts (`tEXt`, `zTXt`, `iTXt`, compressed ones unpacked up to 8 MB each and 32 MB per file, so the prompts of image generators show), comments, Content Credentials, unknown blocks and data after the end of the image. Damaged metadata is listed without a value, not thrown.

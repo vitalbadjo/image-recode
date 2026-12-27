@@ -54,11 +54,13 @@ const visit = (name) => {
 };
 visit('out/index.js');
 
+// The HEIF container reader is shared with edit-metadata and built into dist/metadata, but it is part of the HEIC decoder.
+const sharedHeif = /\/metadata\/image\/heif-[a-z]+\.js$/;
 const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, avifjs: 0, heif: 0, metadata: 0, resize: 0 };
 for (const [name, output] of Object.entries(outputs)) {
   const bytes = sizeOf(name.replace(/^out\//, ''));
   const inputs = Object.keys(output.inputs);
-  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/')) && !inputs.some((file) => file.includes('/metadata/')) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : 'encoder';
+  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/') || sharedHeif.test(file)) && !inputs.some((file) => file.includes('/metadata/') && !sharedHeif.test(file)) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : 'encoder';
   total[part] += bytes;
   console.log(`${part.padEnd(8)} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
 }

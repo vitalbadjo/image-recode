@@ -214,5 +214,41 @@ export async function runChecks() {
     return 'content-credentials-broken';
   });
 
+  // HEIC and AVIF made by image-recode's tests. Safari opens both, Chrome only AVIF:
+  // where the browser opens the file, the pixels before and after must be the same.
+  const pixels = async (blob) => {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d');
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return context.getImageData(0, 0, canvas.width, canvas.height).data.join(',');
+    } catch {
+      return null;
+    }
+  };
+  for (const name of ['picture.avif', 'picture.heic', 'turned.avif', 'turned.heic']) {
+    await check(`${name}: edit, read back, list, strip; the same pixels`, async () => {
+      const source = await (await fetch(`/test/browser/heif/${name}`)).blob();
+      const type = name.endsWith('avif') ? 'image/avif' : 'image/heic';
+      const { file: edited } = await editMetadata(new File([source], name), VALUES);
+      expect(edited.type === type, `type ${edited.type}`);
+      expect(same(await readMetadata(edited), { ...(await readMetadata(source)), ...VALUES }), `read back: ${JSON.stringify(await readMetadata(edited))}`);
+      expect((await listMetadata(edited)).some((entry) => entry.name === 'GPSLatitude'), 'no GPSLatitude in the list');
+      const { file: stripped } = await stripMetadata(edited);
+      expect((await listMetadata(stripped)).length === 0, `left after strip: ${JSON.stringify(await listMetadata(stripped))}`);
+      expect(!(await text(stripped)).includes('Ada Lovelace'), 'the author is still in the stripped file');
+      let refused = '';
+      await editMetadata(source, { orientation: 3 }).catch((error) => (refused = error.code));
+      expect(refused === 'unsupported-field', `orientation: ${refused || 'accepted'}`);
+      const before = await pixels(source);
+      if (before === null) return `this browser does not open ${type}: checked the bytes only`;
+      expect((await pixels(edited)) === before, 'the edited file shows other pixels');
+      expect((await pixels(stripped)) === before, 'the stripped file shows other pixels');
+      return `${source.size} B, edited ${edited.size} B, stripped ${stripped.size} B; same pixels`;
+    });
+  }
+
   return results;
 }

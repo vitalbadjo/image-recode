@@ -16,6 +16,7 @@ import {
   webpChunks,
 } from './container.ts';
 import { MetadataError } from './errors.ts';
+import { heifFormat, heifMetadata } from './heif.ts';
 import { detectFormat } from './signature.ts';
 import { Tiff, type Entry } from './tiff.ts';
 
@@ -595,10 +596,30 @@ function listWebp(file: Uint8Array, add: Add): void {
   if (whole && end < file.length) add('other', 'Data after the image', file.length - end);
 }
 
-/** Every piece of metadata in a JPEG, PNG or WebP file, in the order it is stored. */
+// ---- HEIC and AVIF -------------------------------------------------------
+
+/** What stripHeif removes: EXIF and XMP items (not the XMP of an auxiliary picture), then boxes at the top that become free. */
+function listHeif(file: Uint8Array, add: Add): void {
+  const { items, boxes } = heifMetadata(file);
+  for (const [, type, data] of items) {
+    if (type === 'xmp') {
+      listXmp(utf8(data), data.length, add);
+      continue;
+    }
+    const skip = data.length >= 4 ? 4 + data[0] * 2 ** 24 + ((data[1] << 16) | (data[2] << 8) | data[3]) : Infinity;
+    if (skip <= data.length) listExif(data.subarray(skip), add);
+    else add('exif', 'EXIF', data.length);
+  }
+  for (const [name, c2pa, size] of boxes) {
+    if (c2pa) add('content-credentials', 'Content Credentials', size);
+    else add('other', name, size);
+  }
+}
+
+/** Every piece of metadata in a JPEG, PNG, WebP, HEIC or AVIF file, in the order it is stored. */
 export async function listEntries(file: Uint8Array): Promise<MetadataEntry[]> {
-  const format = detectFormat(file);
-  if (!format) throw new MetadataError('unsupported-format', 'Metadata can be listed in JPEG, PNG and WebP files only.');
+  const format = detectFormat(file) ?? heifFormat(file);
+  if (!format) throw new MetadataError('unsupported-format', 'Metadata can be listed in JPEG, PNG, WebP, HEIC and AVIF files only.');
   const entries: MetadataEntry[] = [];
   const add: Add = (source, name, size, value) => {
     const entry: MetadataEntry = value === undefined ? { source, name, size } : { source, name, value, size };
@@ -607,6 +628,7 @@ export async function listEntries(file: Uint8Array): Promise<MetadataEntry[]> {
   };
   if (format === 'jpeg') listJpeg(file, add);
   else if (format === 'png') await listPng(file, add);
-  else listWebp(file, add);
+  else if (format === 'webp') listWebp(file, add);
+  else listHeif(file, add);
   return entries;
 }
