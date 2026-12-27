@@ -1,0 +1,137 @@
+# Converting images
+
+Everything about `convertImage` and `convertImages`: options, formats, resizing, errors. The short version is in the [README](https://github.com/vitalbadjo/image-recode/blob/main/README.md).
+
+## Options
+
+| Option | Applies to | Meaning |
+| --- | --- | --- |
+| `to` | all | `'webp'`, `'jpeg'`, `'avif'` or `'png'` |
+| `quality` | webp, jpeg, avif | 0..100, default 80 |
+| `resize` | all | `{ width, height, fit, upscale }`. See [Resizing](#resizing) |
+| `background` | jpeg, and `fit: 'contain'` in any format | CSS colour. In JPEG it is painted under transparent areas and in the margins, default `'#ffffff'`. In WebP and PNG it fills only the margins of `'contain'` |
+| `chroma` | jpeg, avif | `'4:2:0'` or `'4:4:4'`. JPEG: `'4:2:0'` by default, see [JPEG](#jpeg). AVIF: chosen from the picture, see [AVIF output](#avif-output) |
+| `metadata` | all | `'strip'` (default), `'keep'` or `'keep-with-gps'` |
+| `editMetadata` | all | Fields to set or remove in the result, as in `editMetadata()` but without `orientation`. See [Editing metadata](https://github.com/vitalbadjo/image-recode/blob/main/docs/metadata.md#editing-metadata) |
+| `signal` | all | Aborts the conversion, also while the worker is encoding |
+
+## JPEG
+
+```js
+await convertImage(photo, { to: 'jpeg', quality: 80 });
+await convertImage(screenshot, { to: 'jpeg', chroma: '4:4:4' });
+```
+
+`to: 'jpeg'` downloads the library's JPEG encoder (3.76 KB) and runs it in a worker; `encoder` in the result is `'own'`.
+
+- **`quality` means what it means in Chrome.** The scale is fitted to Chrome's canvas: on photos, the same number gives the same SSIM between 50 and 90. The file is smaller; by how much is under [Measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#measurements). Safari's canvas gives a better and much larger file for the same number, so in Safari the results now look like Chrome's, not like Safari's own. AVIF uses the same scale: at the same number its SSIM is close to this library's WebP. libaom, as jSquash runs it, counts differently: its 60 is about this library's 82; see [the quality scale of AVIF](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#the-quality-scale-of-avif).
+- **The same pixels give the same bytes** in Chrome, Safari and Node. The pixels themselves still come from the browser's decoder and its resizing, which differ between browsers.
+- **`chroma`** is how colour is stored. `'4:2:0'` keeps it at half the resolution, as cameras and most encoders do. `'4:4:4'` keeps it at full resolution: for screenshots, drawings and text in colour, where thin coloured lines would otherwise smear. The file is larger: on the 11 photos of the measurement by 8% to 45%, about 30% on average. With `to: 'webp'` or `'png'` the option is refused as unknown. A wrong value is refused with `invalid-options` when the conversion starts, not when the options are first checked: this check lives with the encoder.
+- **Transparent areas** take the `background` colour, white by default, as before.
+- **Metadata** works as before: `metadata` and `editMetadata` are applied to the encoded file.
+- **The file is baseline JPEG in JFIF**, not progressive, with Huffman tables made for the picture. It has no colour profile and no EXIF of its own; Safari's canvas used to add a small EXIF block, which is gone.
+- **If the worker cannot start** (a Content-Security-Policy without `worker-src`, a bundler that does not emit it), the browser's canvas writes the JPEG as in 0.1 and `encoder` is `'native'`. The own encoder is not run on the page's thread: with a large photo it would hold the page.
+
+## AVIF output
+
+```js
+const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 'keep' });
+```
+
+`to: 'avif'` downloads the library's AVIF encoder (53.35 KB, most of it the WebAssembly module) and runs it in workers; `encoder` in the result is `'own'`.
+
+> **On a phone AVIF is almost three times slower than on a Mac.** A 12-megapixel photo at quality 80 took 4.3 s with four workers on an iPhone (Safari 27.2, 4 cores) against 1.5 s on an Apple M4. For full-size camera photos, shrink them first with `resize`, or take WebP. On the iPhone all checks of the manual page passed in Safari; memory with large photos and real HEIC photos from a camera were not checked there.
+
+**Size.** Against libaom through jSquash at speed 6, at equal brightness quality (SSIM of luma), on 14 open camera photos of 9.7 to 16 megapixels this library's file is a median 2.9% larger, from 0.7% smaller to 22% larger; by colour (PSNR of R, G, B) a median 2.5% larger, from 0.4% smaller to 6% larger. Furthest behind are smooth pictures: snow with one leaf (+22%), white flowers (+11%), and the flat skies of the older test set (up to +32%); photos already saved as JPEG are a median 8% larger by brightness and 12% by colour. A dark night shot is 1% larger. Against libaom at speed 8 the files are up to 37% smaller (on one detailed photo, p05, the same size). Screenshots, by brightness, are 24% to 64% smaller on four of six and 10% to 17% larger on two. The method: at every jSquash quality from 45 to 80, this library's file of the same SSIM is found between its neighbouring qualities, not rounded up to a whole quality, which near 85 changes the size by 5% a step (3% to 16%); rounding up would have shown the camera photos 11% larger at jSquash's quality 60. Details under [Measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#avif-on-open-photos).
+
+- **Workers.** A picture is cut into horizontal bands of about 1.5 megapixels, which AV1 codes as independent tiles; up to four workers code them at once, never more than the device reports cores. A picture of one band uses one worker. The bands depend only on the size of the picture, so the bytes are the same with one worker or four. 12 megapixels at quality 80 on an Apple M4: 5.0 s with one worker, 2.7 s with two, 1.55 s with four in Safari 27.2; 5.1, 2.6 and 1.5 s in Chrome 158. On an iPhone (Safari 27.2): 9.4, 5.9 and 4.3 s; see [Measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#avif-on-an-iphone). The tiles make the file 0.2% to 0.3% larger than one tile would.
+- **Photos.** Each block's lambda follows the variance of its brightness, so flat areas, where errors show, get more bits than busy ones; the header asks the decoder to smooth block edges (deblocking) and to clean up around edges in brightness (CDEF); the transform of the best mode, the colour mode and where each block's coefficients end are chosen by what they really cost.
+- **Screenshots and drawings** are told from photos by the encoder itself, from 8×8 blocks of the picture. A drawing has at least 30% of blocks with one colour or up to 8, and either drawn edges (of the blocks whose brightness spans 64 levels or more, at least 35% have one exact colour in 16 of their 64 pixels: the ink of text and lines) or no soft shading (at most 5% of blocks span 4 to 23 levels, and at least 2% span 64 or more). Dark, soft and JPEG-saved photos also have many blocks of few colours, but neither of the other two; version 0.3.0 looked at the first sign alone. Of 141 pictures (the photos and screenshots of [Measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#avif-photos-and-screenshots-after-editing) with their dark, noisy, soft, enlarged and re-saved variants) 0.3.0 took 44 of the 99 photos for drawings; now one picture is taken wrongly: a screenshot enlarged 1.5 times and saved as JPEG 75, coded as a photo, 3% larger at equal brightness quality and 13% at equal colour. A drawing is coded with palettes of 2 to 8 shades of brightness, copies of blocks already coded in the same picture (with them the format leaves out the smoothing filters of the whole picture), the identity transform for sharp edges, and its colours at full resolution (4:4:4). On generated screenshots, a logo, a diagram and a page with a photo, at equal quality that made the files 58% to 83% smaller than without these tools and 44% to 76% smaller than this library's WebP. A 1280×800 screenshot takes 0.4 to 1.4 s at qualities 50 to 90 in Node on an Apple M4.
+- **`chroma`** decides how colour is stored, as for JPEG: `'4:4:4'` at full resolution (AV1 profile 1, brand `MA1A`), `'4:2:0'` at half. Left out, drawings get `'4:4:4'` and photos `'4:2:0'`. On the screenshots, 4:4:4 made the files 1% to 7% larger at equal brightness quality and 4% to 24% smaller at equal quality of all three colours. Chrome 158 and Safari 27.2 open both.
+- **The file** is one 8-bit AV1 picture, 4:2:0 or 4:4:4, with the brands `avif`, `mif1` and `miaf`, and `MA1B` (the baseline profile) for 4:2:0 pictures of at most 8.9 megapixels, which that profile allows, or `MA1A` (the advanced profile) for 4:4:4 up to 35.6 megapixels. 24 and 48 megapixels were coded and opened in Chrome and Safari on a Mac. AV1 allows 65536 pixels per side; beyond that the call ends in `too-large`, as it does when the encoder runs out of memory.
+- **Transparency** is a second, grey picture in the same file, coded with finer steps than the colours. Opaque pictures do not get one.
+- **Metadata** goes into the file as separate EXIF and XMP parts, by the same rules as in the other formats: `'strip'` by default, `'keep'` without the place, `'keep-with-gps'` with it. The pixels are written upright, and the EXIF says orientation 1, so the turn is not applied twice. The `editMetadata` option works on AVIF output; the `editMetadata()` function does not edit AVIF files yet.
+- **Without WebAssembly** the same encoder runs as JavaScript. It is the same C, built without SIMD and translated into JavaScript when the package is built, and it writes the same bytes. The workers fetch it (54.93 KB) only where WebAssembly with SIMD cannot run: older browsers (before Chrome 91, Firefox 89, Safari 16.4), browsers set to run no WebAssembly, and pages whose Content-Security-Policy does not allow `'wasm-unsafe-eval'` in `script-src`. It uses no `eval`, so a strict policy allows it. It is slower: 12 megapixels at quality 80 on an Apple M4 in Safari 27.2 took 13.2 s with one worker and 4.0 s with four, 2.6 times the WebAssembly time, and the page took about 100 to 200 MB more memory with four workers. Only if this version cannot load either does the call end in `encode-failed`, with a message that names `'wasm-unsafe-eval'` where the policy was the cause.
+- **If no worker can start**, the encoder runs on the page's thread, and the page is held while it works.
+- **Keep the page in front.** Safari slows down the workers of a tab that is not on screen and then stops them: a 12-megapixel picture that takes 3 s in front took 85 s in a hidden tab, and then did not finish at all.
+- 8 bits only, sRGB only (no wide colour, no HDR), no lossless mode and no animation. Not checked in Firefox.
+
+## AVIF and HEIC input
+
+Both are accepted as input; nothing changes in the call.
+
+```js
+const { file } = await convertImage(photoFromIphone, { to: 'jpeg', metadata: 'keep' });
+```
+
+- **AVIF** is decoded by the browser. Where it cannot, the call rejects with `decode-failed` and the message *This browser cannot read AVIF, or the file is damaged.*
+- **HEIC** is decoded by the browser where it can (Safari 17 and later). Elsewhere the library reads the container itself ([ISO/IEC 23008-12](https://www.iso.org/standard/83650.html)): it finds the picture, sends its tiles to the browser's `VideoDecoder` (WebCodecs), joins them, and applies the container's own crop, turn and mirror, and its transparency. This needs WebCodecs and an HEVC decoder in the browser; Chrome on a Mac has both. Where one is missing, the call rejects with `decode-failed` and a message that begins *This browser cannot read HEIC*. The library has no HEVC decoder of its own.
+- This part is lazy: 4.26 KB in all. A file the browser opens does not download it; any other file downloads 0.59 KB to see what it is, HEIC the decoding part, and `metadata: 'keep'` on an AVIF or HEIC file the container reader and 0.35 KB for its EXIF and XMP.
+- **Turning** is done once: by the container's turn and mirror in HEIC and AVIF, by the EXIF orientation in other formats. The EXIF carried from an AVIF or HEIC file gets orientation 1, as from any other input. AVIF files that store the turn only in EXIF (macOS writes them so) are not turned by browsers, as the AVIF specification asks, and come out as they are stored.
+- A damaged or cut HEIC file ends in `decode-failed` with *This HEIC or AVIF file is damaged or cut short.*
+- In Chrome, half-transparent pixels of a HEIC file come out slightly more opaque (a stored 128 becomes about 149): its video decoder treats the transparency picture as colour. Fully transparent and fully opaque pixels are exact. Safari, which opens HEIC itself, is exact.
+- 12 megapixels from HEIC to JPEG took 0.8 s in Chrome and 0.2 s in Safari on an M4 Mac, encoding included.
+
+## Resizing
+
+```js
+await convertImage(photo, { to: 'webp', resize: { width: 1600 } }); // at most 1600 wide
+await convertImage(photo, { to: 'webp', resize: { width: 1200, height: 1200 } }); // fits into 1200x1200
+await convertImage(photo, { to: 'jpeg', resize: { width: 400, height: 400, fit: 'cover' } }); // exactly 400x400, cropped
+await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'contain' } }); // exactly 512x512, transparent margins
+await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'contain' }, background: '#fff' });
+```
+
+| `fit` | Result size | What happens to the picture |
+| --- | --- | --- |
+| `'inside'` (default) | Fits within `width` and `height`; one side may be shorter. One of the two is enough | Nothing is cut, the proportions stay |
+| `'cover'` | Exactly `width` by `height` | Scaled until it covers the size, the overhang is cut evenly from both sides |
+| `'contain'` | Exactly `width` by `height` | The whole picture in the middle; the margins are `background`, or transparent in WebP and PNG, or white in JPEG |
+
+- **Never enlarges** unless `upscale: true`. A picture that is already small enough comes back at its own size with `'inside'`, and sits at its own size in the middle with `'contain'`.
+- **`'cover'` on a picture that is too small** crops it to the proportions asked for without enlarging, so the result is smaller than asked, and `warnings` contains `'resize-limited'`. With `upscale: true` it is enlarged to the exact size.
+- **`'cover'` and `'contain'` need both sides**, `'inside'` at least one. Sizes are whole pixels above zero. Anything else is `invalid-options`.
+- **Sizes are counted after the picture is turned** as its EXIF orientation says: a phone photo stored sideways is resized by the size you see. With `metadata: 'keep'` the size tags in EXIF get the new size.
+- **`background` with `'contain'` fills only the margins** in WebP and PNG; transparent parts of the picture itself stay transparent. JPEG has no transparency, so there the colour is under the whole picture, as without resizing.
+
+The browser does the scaling where it does it well. Some browsers skip pixels when they shrink a picture to less than half its size, and thin lines and fine textures then shimmer. So on the first such reduction the library checks the browser (it shrinks a small striped pattern and looks at the result, 0.48 KB of lazy code), and only where pixels are skipped it loads its own filter (Lanczos, in a worker, 1.83 KB more) and uses that. Figures for both are in [Measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#measurements).
+
+## Several files
+
+`convertImages(files, options)` takes an array or a `FileList` and the options of `convertImage`. It returns an async iterable that converts one file at a time, in the order given, so memory holds one decoded picture at a time.
+
+```js
+const controller = new AbortController();
+try {
+  for await (const item of convertImages(input.files, { to: 'webp', signal: controller.signal })) {
+    item.source; // the input file, always
+    item.file; // the result, or undefined
+    item.error; // an ImageRecodeError, or undefined
+    item.warnings; // as from convertImage
+    item.encoder;
+  }
+} catch (error) {
+  error.code; // 'invalid-options' or 'aborted'
+}
+```
+
+- **A file that fails does not stop the others.** Its item has `error` and no `file`: a broken image, something that is not a file, a picture too large for the format.
+- **Wrong options stop everything at once.** `convertImages` throws when it is called, before any file is read. Options that can only be checked while converting, such as a `background` that is not a CSS colour, end the loop with the same error on the first file.
+- **To stop early**, leave the loop with `break` or `return`: files not yet reached are never read. Or abort the `signal`: the loop then throws with code `aborted`, also in the middle of a file.
+
+## Errors
+
+`convertImage`, `editMetadata`, `readMetadata` and `stripMetadata` reject with an `ImageRecodeError` whose `code` is one of:
+
+| Code | Meaning |
+| --- | --- |
+| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, an option name the library does not know, quality that is not a number from 0 to 100, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
+| `aborted` | The `signal` was aborted |
+| `decode-failed` | The browser could not read the input as an image |
+| `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
+| `encode-failed` | No encoder produced the requested format. Some browsers report a canvas that is too large this way too |
+| `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP |
+| `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely. `editMetadata` and `stripMetadata`: a WebP file that is cut short or has no image data |
+| `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB, JPEG only), or the XMP packet is larger than 256 KB |
+
+`editMetadata` either returns a complete file or rejects; the input is never modified. `readMetadata` does not reject for damaged metadata, it returns the fields it could read.

@@ -34,7 +34,7 @@ Open an issue with:
 
    Run them in the root of the repository: they cover both packages, `packages/image-recode` and `packages/edit-metadata`. The metadata code lives in `edit-metadata` and is compiled into `image-recode`, so a change there has to keep the tests of both green.
 
-   `npm run size` fails if the core of `image-recode` grows past its budget. The budget is part of the library's promise; a change that needs more room has to say so in its issue.
+   `npm run size` fails if the core of `image-recode` grows past its budget. The budget is part of the library's promise; a change that needs more room has to say so in its issue. It also fails if a README is longer than 60 KB: npm cuts it at 64 KB. Keep the README short and put measurements and details in `docs/`, with full links to github.com, because the README is also the page on npm.
 5. For a change to the WebP encoder, add the output of `npm run bench -- path/to/images 50 75 90` before and after the change.
 
 Codec tests need `cwebp` and `dwebp` on `PATH`, metadata tests need Python with Pillow and `webpmux`, the AVIF encoder tests need `dav1d`. Tests whose tools are missing are skipped, so install them when you touch that code.

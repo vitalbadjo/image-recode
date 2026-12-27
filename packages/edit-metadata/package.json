@@ -41,10 +41,10 @@
     "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\"",
-    "size": "npm run build && node scripts/size.mjs",
+    "size": "node ../../scripts/readme-size.mjs README.md && npm run build && node scripts/size.mjs",
     "manual": "npm run build && node ../image-recode/scripts/serve.mjs .",
     "manual:lan": "npm run build && node ../image-recode/scripts/serve.mjs . --lan",
-    "prepack": "npm run build"
+    "prepack": "node ../../scripts/readme-size.mjs README.md && npm run build"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

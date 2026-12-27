@@ -59,7 +59,7 @@ Each kind of file has its own entry, so that an application ships only the code 
 - **What `readMetadata` returns can be given back to `editMetadata` as it is.**
 - **`orientation` is refused for WebP** (`unsupported-field`): Safari turns a WebP by its EXIF tag and Chrome does not, so the same file would look different depending on who opens it.
 
-The rules in full, with what is and is not handled, are in the [README of image-recode](https://github.com/vitalbadjo/image-recode#editing-metadata): the code is the same.
+The rules in full, with what is and is not handled, are in the [documentation of image-recode](https://github.com/vitalbadjo/image-recode/blob/main/docs/metadata.md#editing-metadata): the code is the same.
 
 ### listMetadata
 

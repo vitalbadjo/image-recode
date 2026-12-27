@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 (2026-12-27)
+
+**Documentation only, the code is the same as in 0.3.1.**
+
+- The page on npm shows the README again. The README of 0.3.1 was 74 KB, and npm keeps only the first 64 KB.
+- The README is short now. Everything it held is in [docs](https://github.com/vitalbadjo/image-recode/tree/main/docs): options and formats, the React hooks, metadata, all measurements, how the encoders work, tests and browsers.
+- The download sizes in it are measured again: the WebP encoder is 13.12 KB, not 12.78, and the metadata code 4.59 KB for `'keep'` and 14.34 KB in all, not 4.46 and 13.40. They grew in earlier versions; the table had not followed.
+- `npm run size` and packing fail when a README is longer than 60 KB.
+
 ## 0.3.1 (2026-12-27)
 
 **AVIF fixes.**

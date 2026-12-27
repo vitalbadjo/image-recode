@@ -1,6 +1,6 @@
 {
   "name": "image-recode",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Convert images in the browser and always get the format you asked for, Safari included.",
   "keywords": [
     "image",
@@ -50,14 +50,14 @@
     "lint": "oxlint -c ../../.oxlintrc.json src test scripts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\"",
-    "size": "npm run build && node scripts/size.mjs",
+    "size": "node ../../scripts/readme-size.mjs ../../README.md && npm run build && node scripts/size.mjs",
     "bench": "node scripts/bench.ts",
     "tables": "node scripts/gen-tables.mjs",
     "build:avif": "node scripts/build-avif.mjs",
     "manual": "npm run build && node scripts/serve.mjs",
     "manual:lan": "npm run build && node scripts/serve.mjs --lan",
     "consumers": "node scripts/consumers.mjs",
-    "prepack": "node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\" && npm run build"
+    "prepack": "node ../../scripts/readme-size.mjs ../../README.md && node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\" && npm run build"
   },
   "peerDependencies": {
     "react": ">=16.8.0"
