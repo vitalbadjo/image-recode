@@ -923,13 +923,34 @@ static inline int tail_price(const uint16_t *cdf, int level) {
   return bits;
 }
 
+/** The end of a block, of section 5.11.39: eob_pt, eob_extra and the bits after it. */
+static NOINLINE void write_eob(Coder *ec, Cdfs *cdfs, int t, int type, int eob) {
+  int eob_pt = eob < 3 ? eob : floor_log2((unsigned)(eob - 1)) + 2;
+  code(ec, t == 0 ? cdfs->eob16[type][0] : t == 1 ? cdfs->eob64[type][0] : t == 2 ? cdfs->eob256[type][0] : cdfs->eob1024[type], 5 + 2 * t, eob_pt - 1);
+  if (eob_pt >= 3) {
+    int rest = eob - ((1 << (eob_pt - 2)) + 1);
+    int shift = eob_pt - 3;
+    code(ec, cdfs->eob_extra[t][type][eob_pt - 3], 2, (rest >> shift) & 1);
+    if (shift) literal(ec, (unsigned)rest & ((1u << shift) - 1), shift);
+  }
+}
+
+/** Its price: a dry coder leaves the probabilities as they are, so the cast does not change them. */
+static int eob_price(const Cdfs *cdfs, int t, int type, int eob) {
+  Coder dry;
+  coder_start(&dry, 0, 0);
+  dry.dry = 2;
+  write_eob(&dry, (Cdfs *)cdfs, t, type, eob);
+  return (int)dry.bits;
+}
+
 /**
  * Quantize one transform block for the least error + lambda * bits. Every
  * coefficient starts at the nearest level. Then one pass from the last
  * coefficient to the first, the order in which the decoder reads them, so
  * the contexts of a coefficient are already settled when its turn comes:
- * the last coefficients are dropped while that pays for itself (the block
- * ends earlier), every other one may go down by one level.
+ * each may go down by one level, to zero too. Then the end of the block is
+ * chosen among all places, with the price of coding it.
  * @param target the coefficients times their steps, raster order
  * @param quant the levels with their signs, raster order
  * @returns the number of coefficients up to the last one kept, in scan order
@@ -949,47 +970,43 @@ static NOINLINE int quantize(const Frame *f, int t, int type, const float *targe
   if (last < 0) return 0;
   unsigned char levels[1024];
   memset(levels, 0, (size_t)count);
-  int eob = 0;
+  // While at it, where the block ends: J of an end after c is (the levels before c coded) + (c as the last one) +
+  // (the end) + (the error of dropping those after c). The first part is all the levels coded but the last, less those
+  // from c on: that total is the same for every end, so the least of the rest says which end.
+  float coded = 0, dropped = 0, least = 0;
+  int end = 0;
   for (int c = last; c >= 0; c--) {
     int pos = scan[c];
     int level = quant[pos];
-    if (!level) continue;
     int row = pos >> log2n, col = pos & (n - 1);
     int step = pos ? f->ac_q : f->dc_q;
     float a = target[pos] < 0 ? -target[pos] : target[pos];
-    const uint16_t *base = eob ? cdfs->base[t][type][base_ctx(levels, t, row, col)] : cdfs->base_eob[t][type][eob_ctx(t, c)];
+    const uint16_t *base = c < last ? cdfs->base[t][type][base_ctx(levels, t, row, col)] : cdfs->base_eob[t][type][eob_ctx(t, c)];
     const uint16_t *more = level > 2 ? cdfs->br[t][type][br_ctx(levels, t, row, col)] : 0;
-    float best = 0;
-    int kept = 0;
-    for (int l = level; l >= imax(level - 1, eob ? 0 : 1); l--) {
+    float best = 0, error = 0;
+    int kept = 0, tail = 0;
+    for (int l = level; l >= imax(level - 1, c < last ? 0 : 1); l--) {
       // The error of a level in the picture: the transform is 8 times an orthonormal one.
       int back = half ? imin(((l * step) >> 1) << 1, 65534) : imin(l * step, 32767);
       float e = (a - (float)back) * 0.125f;
-      int bits = price(base, eob ? imin(l, 3) : imin(l, 3) - 1);
-      if (l) bits += 256; // the sign
-      if (l > 2) bits += tail_price(more, l);
-      float cost = e * e + lambda * (float)bits;
-      if (l == level || cost < best) best = cost, kept = l;
+      int bits = l ? 256 + (l > 2 ? tail_price(more, l) : 0) : 0; // the sign, and the part above 2
+      float cost = e * e + lambda * (float)(bits + price(base, c < last ? imin(l, 3) : imin(l, 3) - 1));
+      if (l == level || cost < best) best = cost, kept = l, error = e * e, tail = bits;
     }
-    if (!eob) {
-      // To keep it as the last one, the zeros between it and the one before must be paid for too.
-      levels[pos] = (unsigned char)imin(kept, 15);
-      int zeros = 0;
-      for (int j = c - 1; j >= 0 && !quant[scan[j]]; j--) {
-        int p = scan[j];
-        zeros += price(cdfs->base[t][type][base_ctx(levels, t, p >> log2n, p & (n - 1))], 0);
-      }
-      float drop = a * 0.125f;
-      if (drop * drop <= best + lambda * (float)zeros) {
-        levels[pos] = 0;
-        quant[pos] = 0;
-        continue;
-      }
-      eob = c + 1;
+    if (c < last) coded += best;
+    if (kept) {
+      float as_last = error + lambda * (float)(price(cdfs->base_eob[t][type][eob_ctx(t, c)], imin(kept, 3) - 1) + tail + eob_price(cdfs, t, type, c + 1));
+      float j = as_last + dropped - coded;
+      if (!end || j < least) least = j, end = c + 1;
     }
+    dropped += a * a * (1.0f / 64.0f);
     levels[pos] = (unsigned char)imin(kept, 15);
     quant[pos] = kept;
   }
+  // No level at all, if that is cheaper.
+  if (end && dropped < least + coded) end = 0;
+  for (int c = end; c <= last; c++) quant[scan[c]] = 0;
+  int eob = end;
   for (int c = 0; c < eob; c++)
     if (target[scan[c]] < 0) quant[scan[c]] = -quant[scan[c]];
   return eob;
@@ -1040,17 +1057,7 @@ static NOINLINE void write_coeffs(Frame *f, Coder *ec, int plane, int t, int x4,
     // its chroma takes the type of the luma.
     if (!plane && mode->ibc) code(ec, cdfs->inter_tx[t], 2, mode->tx != IDTX);
     else if (!plane && t < 3) code(ec, cdfs->tx_type[t][mode->y], 5, INTRA_TX_SYMBOL[mode->tx]);
-    int eob_pt = eob < 3 ? eob : floor_log2((unsigned)(eob - 1)) + 2;
-    if (t == 0) code(ec, cdfs->eob16[type][0], 5, eob_pt - 1);
-    else if (t == 1) code(ec, cdfs->eob64[type][0], 7, eob_pt - 1);
-    else if (t == 2) code(ec, cdfs->eob256[type][0], 9, eob_pt - 1);
-    else code(ec, cdfs->eob1024[type], 11, eob_pt - 1);
-    if (eob_pt >= 3) {
-      int rest = eob - ((1 << (eob_pt - 2)) + 1);
-      int shift = eob_pt - 3;
-      code(ec, cdfs->eob_extra[t][type][eob_pt - 3], 2, (rest >> shift) & 1);
-      if (shift) literal(ec, (unsigned)rest & ((1u << shift) - 1), shift);
-    }
+    write_eob(ec, cdfs, t, type, eob);
     const uint16_t *scan = SCANS[t];
     unsigned char levels[1024];
     memset(levels, 0, (size_t)(n * n));
@@ -1650,10 +1657,35 @@ static NOINLINE float estimate(const Frame *f, int t, const float *coeff, int *s
 #define TRIED 3 // the modes that are transformed, after a quick look at all of them
 
 /**
+ * What coding a transformed residual really costs, in the contexts of now:
+ * the squared error of the reconstruction over the prediction, within the
+ * picture, and lambda times the bits of the coefficients (with the luma's
+ * transform type). Sets *eob.
+ */
+static SMALL NOINLINE float exact(Frame *f, int plane, int t, int type, const float *coeff, const unsigned char *pred, const unsigned char *src,
+                                  int x4, int y4, const Mode *m, int *eob) {
+  int n = 4 << t, stride = f->stride[plane], quant[1024];
+  unsigned char rec[1024];
+  memcpy(rec, pred, (size_t)(n * n));
+  *eob = quantize(f, t, plane > 0, coeff, quant);
+  if (*eob) reconstruct(f, t, type, quant, rec, n);
+  int sh = plane ? f->ss : 0, w = imin(n, ((f->mi_cols * 4) >> sh) - x4 * 4), h = imin(n, ((f->mi_rows * 4) >> sh) - y4 * 4);
+  int sum = 0;
+  for (int i = 0; i < h; i++)
+    for (int j = 0; j < w; j++) sum += (src[i * stride + j] - rec[i * n + j]) * (src[i * stride + j] - rec[i * n + j]);
+  Coder dry;
+  coder_start(&dry, 0, 0);
+  dry.dry = 2;
+  write_coeffs(f, &dry, plane, t, x4, y4, quant, *eob, m);
+  return (float)sum + f->lambda * (float)dry.bits / 256.0f;
+}
+
+/**
  * Choose the luma mode and transform of a block, and reconstruct it. All
  * thirteen modes are compared by the differences they leave, then the
  * other angles of the two best directions; the best few are transformed
- * with a DCT, and the winner again with an ADST down, across and both ways.
+ * with a DCT and estimated, and the winner is priced exactly with the DCT and
+ * the ADST down, across and both ways.
  */
 /** Each pixel of a block to the nearest colour of a palette: the map, and the prediction it gives. */
 static void paint(const unsigned char *src, int stride, int n, const unsigned char *colors, int k, unsigned char *map, unsigned char *pred) {
@@ -1719,15 +1751,15 @@ static SMALL NOINLINE float palette_luma(Frame *f, int r, int c, int bsl, Mode *
         forward_rows(t, 0, residual, rows);
         forward_columns(t, 0, rows, trial_coeff);
       }
-      int levels, all = bits + (t < 3 ? price(f->cdfs.tx_type[t][0], INTRA_TX_SYMBOL[type ? IDTX : 0]) : 0);
-      float cost = estimate(f, t, trial_coeff, &levels) + f->lambda * (float)all / 256.0f;
+      int levels;
+      trial.tx = (signed char)(type ? IDTX : 0);
+      float cost = estimate(f, t, trial_coeff, &levels) + f->lambda * (float)(bits + (t < 3 ? price(f->cdfs.tx_type[t][0], INTRA_TX_SYMBOL[trial.tx]) : 0)) / 256.0f;
       if (cost < best) {
         best = cost;
         *some = levels;
         memcpy(coeff, trial_coeff, sizeof(float) * (size_t)(n * n));
         memcpy(map, tried, (size_t)(n * n));
         *m = trial;
-        m->tx = (signed char)(type ? IDTX : 0);
       }
     }
   }
@@ -1774,50 +1806,62 @@ static SMALL NOINLINE void choose_luma(Frame *f, int r, int c, int bsl, Mode *m,
   }
   cheapest(list, count, TRIED);
   int residual[1024];
-  float rows[TRIED][1024], coeff[2][1024]; // the row passes of the DCT, and the coefficients: the best so far and the next
+  float rows[1024], coeff[2][1024]; // the coefficients: the best so far and the next
   int at = 0, winner = 0, some = 0;
   float best = 0;
-  for (int k = 0; k < TRIED + 3; k++) {
-    int type = k < TRIED ? 0 : k - TRIED + 1;
-    const Candidate *from = &list[k < TRIED ? k : winner];
-    if (k == TRIED && (t == 3 || !some)) break;
-    if (k < TRIED || (k == TRIED && winner != TRIED - 1)) {
-      predict(pred, n, t, from->mode, from->delta, &edge);
-      for (int i = 0; i < n; i++)
-        for (int j = 0; j < n; j++) residual[i * n + j] = src[i * stride + j] - pred[i * n + j];
-    }
-    // The ADST along the rows goes where the row pass of a loser was.
-    float *adst = rows[winner ? 0 : 1];
-    if (k < TRIED) forward_rows(t, 0, residual, rows[k]);
-    else if (k == TRIED) forward_rows(t, 1, residual, adst);
-    forward_columns(t, type & 1, type & 2 ? adst : rows[k < TRIED ? k : winner], coeff[!at]);
-    int bits = from->bits + (t < 3 ? price(f->cdfs.tx_type[t][from->mode], INTRA_TX_SYMBOL[type]) : 0), levels;
+  // The best few with a DCT, roughly.
+  for (int k = 0; k < TRIED; k++) {
+    const Candidate *from = &list[k];
+    predict(pred, n, t, from->mode, from->delta, &edge);
+    for (int i = 0; i < n; i++)
+      for (int j = 0; j < n; j++) residual[i * n + j] = src[i * stride + j] - pred[i * n + j];
+    forward_rows(t, 0, residual, rows);
+    forward_columns(t, 0, rows, coeff[!at]);
+    int bits = from->bits + (t < 3 ? price(f->cdfs.tx_type[t][from->mode], INTRA_TX_SYMBOL[0]) : 0), levels;
     float cost = estimate(f, t, coeff[!at], &levels) + f->lambda * (float)bits / 256.0f;
     if (!k || cost < best) {
       best = cost;
       at = !at;
       some = levels;
-      if (k < TRIED) winner = k;
+      winner = k;
       m->y = from->mode;
       m->y_delta = from->delta;
-      m->tx = (signed char)type;
+      m->tx = 0;
     }
   }
-  // For screen content also the identity transform, on each of the modes tried: it keeps a sharp edge in few coefficients.
-  for (int k = 0; f->tools && t < 3 && k < TRIED; k++) {
+  // The four transforms of the best, priced exactly (32x32 has the DCT only); for screen content also the identity
+  // transform, on each of the modes tried: it keeps a sharp edge in few coefficients. The best first.
+  Candidate first = list[0];
+  list[0] = list[winner];
+  list[winner] = first;
+  winner = 0;
+  for (int k = 0; k < (f->tools && t < 3 ? TRIED : 1); k++) {
     const Candidate *from = &list[k];
+    if (!k && !some && !f->tools) break;
     predict(pred, n, t, from->mode, from->delta, &edge);
     for (int i = 0; i < n; i++)
-      for (int j = 0; j < n; j++) coeff[!at][i * n + j] = 8.0f * (float)(src[i * stride + j] - pred[i * n + j]);
-    int levels, bits = from->bits + price(f->cdfs.tx_type[t][from->mode], INTRA_TX_SYMBOL[IDTX]);
-    float cost = estimate(f, t, coeff[!at], &levels) + f->lambda * (float)bits / 256.0f;
-    if (cost < best) {
-      best = cost;
-      at = !at;
-      some = levels;
-      m->y = from->mode;
-      m->y_delta = from->delta;
-      m->tx = IDTX;
+      for (int j = 0; j < n; j++) residual[i * n + j] = src[i * stride + j] - pred[i * n + j];
+    Mode tried = *m;
+    tried.y = from->mode;
+    tried.y_delta = from->delta;
+    for (int type = k == winner && some ? 0 : IDTX; type <= IDTX; type++) {
+      if (type == IDTX) {
+        if (!f->tools || t == 3) break;
+        for (int i = 0; i < n * n; i++) coeff[!at][i] = 8.0f * (float)residual[i];
+      } else {
+        if (t == 3 && type) break;
+        forward_rows(t, type >> 1, residual, rows);
+        forward_columns(t, type & 1, rows, coeff[!at]);
+      }
+      tried.tx = (signed char)type;
+      int levels;
+      float cost = exact(f, 0, t, type, coeff[!at], pred, src, c, r, &tried, &levels) + f->lambda * (float)from->bits / 256.0f;
+      if ((k == winner && !type) || cost < best) {
+        best = cost;
+        at = !at;
+        some = levels;
+        *m = tried;
+      }
     }
   }
   if (f->tools) {
@@ -1838,7 +1882,8 @@ static SMALL NOINLINE void choose_luma(Frame *f, int r, int c, int bsl, Mode *m,
  * Choose the chroma mode of a block whose luma is reconstructed, and
  * reconstruct both chroma planes. The thirteen modes (a direction that the
  * luma took comes with the luma's angle) and chroma from luma are compared
- * by the differences they leave; the best few are transformed.
+ * by the differences they leave; the best few, DC, the luma's mode, smooth
+ * and chroma from luma are priced exactly.
  */
 static SMALL NOINLINE void choose_chroma(Frame *f, int r, int c, int bsl, Mode *m, int *const quant[2], int *eob) {
   int t = bsl - f->ss, n = 4 << t, stride = f->stride[1], x = (c * 4) >> f->ss, y = (r * 4) >> f->ss;
@@ -1891,11 +1936,13 @@ static SMALL NOINLINE void choose_chroma(Frame *f, int r, int c, int bsl, Mode *
   cheapest(list, 14, TRIED);
   int residual[1024];
   float rows[1024], coeff[2][2][1024];
-  int at = 0, some[2] = {0, 0};
+  int at = 0, some[2] = {0, 0}, first = 1;
   float best = 0;
-  for (int k = 0; k < TRIED; k++) {
+  // The best few, DC, the luma's mode, smooth and chroma from luma, priced exactly.
+  for (int k = 0; k < 14; k++) {
     const Candidate *from = &list[k];
-    if (from->cost >= 1e30f) break;
+    if (from->cost >= 1e30f) continue;
+    if (k >= TRIED && from->mode && from->mode != m->y && from->mode != 9 && from->mode != CFL) continue;
     int type = t == 3 ? 0 : MODE_TX[from->mode], levels[2]; // 32x32 (4:4:4): DCT only
     float cost = f->lambda * (float)from->bits / 256.0f;
     for (int p = 0; p < 2; p++) {
@@ -1906,9 +1953,10 @@ static SMALL NOINLINE void choose_chroma(Frame *f, int r, int c, int bsl, Mode *
         for (int j = 0; j < n; j++) residual[i * n + j] = src[i * stride + j] - pred[i * n + j];
       forward_rows(t, type >> 1, residual, rows);
       forward_columns(t, type & 1, rows, coeff[!at][p]);
-      cost += estimate(f, t, coeff[!at][p], &levels[p]);
+      cost += exact(f, p + 1, t, type, coeff[!at][p], pred, src, x >> 2, y >> 2, m, &levels[p]);
     }
-    if (!k || cost < best) {
+    if (first || cost < best) {
+      first = 0;
       best = cost;
       at = !at;
       some[0] = levels[0], some[1] = levels[1];

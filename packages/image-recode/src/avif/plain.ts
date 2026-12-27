@@ -22,7 +22,7 @@ const DATA = [
   [291665, 'cAB5cnxAfid/kH/kf/V/+n//fwCAAAAAcAB5cnxAfid/kH/kf/V/+n//fwCAAAAAQACAAAAAbACAAAAAAAAAAEQAgAAAAEYAgAAAAEoAgAAAAFAAgAAAAFgAgAAAAGAAgAAAAHAAgAAAAHUAgAAAAHUAgAAAAHgAgAAAAAAAAABAAIAAAEcQAIAAAM4HAIAAAOwCAIAAAAEDBAIAAFq0LYdxnctD'],
   [291846, '/wMAAAAAIwIAAAAAdAEAAAAAAAAAABEBAAAAANcAAAAAALIAAAAAAJcAAAAAAIQAAAAAAHQAAAAAAGYAAAAAAAAAWgAAAAAAUAAAAAAARwAAAAAAQAAAAAAAOQAAAAAAMwAAAAAALQAAAAAAAAAoAAAAAAAjAAAAAAAfAAAAAAAbAAAAAAAXAAAAAAATAAAAAAAP'],
   [292002, 'CwAAAAAABwAAAAAAAw=='],
-  [292032, '0HQEANR0BADgdAQA8HQEAP+VVUD/xZJpSTIlIAAAAAD/4cSqkXtmVEQ2KyEaFBEQ//Dh0sS2qZ2RhXpvZVxTSkI7NC0nIh0ZFREODAoJCAgAAQIDBAQEBAMAAQIAAABAAIAAAP//AP//BAMCAQAAAEB1BABgdQQA4HUEAOB3BAAAAAEABAAIAAUAAgADAAYACQAMAA0ACgAHAAsADgAPAAAAAQAIABAACQACAAMACgARABgAIAAZABIACwAEAAUADAATABoAIQAoADAAKQAiABsAFAANAAYABwAOABUAHAAjACoAMQA4ADkAMgArACQAHQAWAA8AFwAeACUALAAzADoAOwA0AC0AJgAfACcALgA1ADwAPQA2AC8ANwA+AD8AAAABABAAIAARAAIAAwASACEAMABAADEAIgATAAQABQAUACMAMgBBAFAAYABRAEIAMwAkABUABgAHABYAJQA0AEMAUgBhAHAAgABxAGIAUwBEADUAJgAXAAgACQAYACcANgBFAFQAYwByAIEAkACgAJEAggBzAGQAVQBGADcAKAAZAAoACwAaACkAOABHAFYAZQB0AIMAkgChALAAwACxAKIAkwCEAHUAZgBXAEgAOQAqABsADAANABwAKwA6AEkAWABnAHYAhQCUAKMAsgDBANAA4ADRAMIAswCkAJUAhgB3AGgAWQBKADsALAAdAA4ADwAeAC0APABLAFoAaQB4AIcAlgClALQAwwDSAOEA8ADxAOIA0wDEALUApgCXAIgAeQBqAFsATAA9AC4AHwAvAD4ATQBcAGsAegCJAJgApwC2AMUA1ADjAPIA8wDkANUAxgC3AKgAmQCKAHsAbABdAE4APwBPAF4AbQB8AIsAmgCpALgAxwDWAOUA9AD1AOYA1wDIALkAqgCbAIwAfQBuAF8AbwB+AI0AnACrALoAyQDYAOcA9gD3AOgA2QDKALsArACdAI4AfwCPAJ4ArQC8AMsA2gDpAPgA+QDqANsAzAC9AK4AnwCvAL4AzQDcAOsA+gD7AOwA3QDOAL8AzwDeAO0A/AD9AO4A3wDvAP4A/wAAAAEAIABAACEAAgADACIAQQBgAIAAYQBCACMABAAFACQAQwBiAIEAoADAAKEAggBjAEQAJQAGAAcAJgBFAGQAgwCiAMEA4AAAAeEAwgCjAIQAZQBGACcACAAJACgARwBmAIUApADDAOIAAQEgAUABIQECAeMAxAClAIYAZwBIACkACgALACoASQBoAIcApgDFAOQAAwEiAUEBYAGAAWEBQgEjAQQB5QDGAKcAiABpAEoAKwAMAA0ALABLAGoAiQCoAMcA5gAFASQBQwFiAYEBoAHAAaEBggFjAUQBJQEGAecAyACpAIoAawBMAC0ADgAPAC4ATQBsAIsAqgDJAOgABwEmAUUBZAGDAaIBwQHgAQAC4QHCAaMBhAFlAUYBJwEIAekAygCrAIwAbQBOAC8AEAARADAATwBuAI0ArADLAOoACQEoAUcBZgGFAaQBwwHiAQECIAJAAiECAgLjAcQBpQGGAWcBSAEpAQoB6wDMAK0AjgBvAFAAMQASABMAMgBRAHAAjwCuAM0A7AALASoBSQFoAYcBpgHFAeQBAwIiAkECYAKAAmECQgIjAgQC5QHGAacBiAFpAUoBKwEMAe0AzgCvAJAAcQBSADMAFAAVADQAUwByAJEAsADPAO4ADQEsAUsBagGJAagBxwHmAQUCJAJDAmICgQKgAsACoQKCAmMCRAIlAgYC5wHIAakBigFrAUwBLQEOAe8A0ACxAJIAcwBUADUAFgAXADYAVQB0AJMAsgDRAPAADwEuAU0BbAGLAaoByQHoAQcCJgJFAmQCgwKiAsEC4AIAA+ECwgKjAoQCZQJGAicCCALpAcoBqwGMAW0BTgEvARAB8QDSALMAlAB1AFYANwAYABkAOABXAHYAlQC0ANMA8gARATABTwFuAY0BrAHLAeoBCQIoAkcCZgKFAqQCwwLiAgEDIANAAyEDAgPjAsQCpQKGAmcCSAIpAgoC6wHMAa0BjgFvAVABMQESAfMA1AC1AJYAdwBYADkAGgAbADoAWQB4AJcAtgDVAPQAEwEyAVEBcAGPAa4BzQHsAQsCKgJJAmgChwKmAsUC5AIDAyIDQQNgA4ADYQNCAyMDBAPlAsYCpwKIAmkCSgIrAgwC7QHOAa8BkAFxAVIBMwEUAfUA1gC3AJgAeQBaADsAHAAdADwAWwB6AJkAuADXAPYAFQE0AVMBcgGRAbABzwHuAQ0CLAJLAmoCiQKoAscC5gIFAyQDQwNiA4EDoAPAA6EDggNjA0QDJQMGA+cCyAKpAooCawJMAi0CDgLvAdABsQGSAXMBVAE1ARYB9wDYALkAmgB7AFwAPQAeAB8APgBdAHwAmwC6ANkA+AAXATYBVQF0AZMBsgHRAfABDwIuAk0CbAKLAqoCyQLoAgcDJgNFA2QDgwOiA8ED4APhA8IDowOEA2UDRgMnAwgD6QLKAqsCjAJtAk4CLwIQAvEB0gGzAZQBdQFWATcBGAH5ANoAuwCcAH0AXgA/AF8AfgCdALwA2wD6ABkBOAFXAXYBlQG0AdMB8gERAjACTwJuAo0CrALLAuoCCQMoA0cDZgOFA6QDwwPiA+MDxAOlA4YDZwNIAykDCgPrAswCrQKOAm8CUAIxAhIC8wHUAbUBlgF3AVgBOQEaAfsA3AC9AJ4AfwCfAL4A3QD8ABsBOgFZAXgBlwG2AdUB9AETAjICUQJwAo8CrgLNAuwCCwMqA0kDaAOHA6YDxQPkA+UDxgOnA4gDaQNKAysDDAPtAs4CrwKQAnECUgIzAhQC9QHWAbcBmAF5AVoBOwEcAf0A3gC/AN8A/gAdATwBWwF6AZkBuAHXAfYBFQI0AlMCcgKRArACzwLuAg0DLANLA2oDiQOoA8cD5gPnA8gDqQOKA2sDTAMtAw4D7wLQArECkgJzAlQCNQIWAvcB2AG5AZoBewFcAT0BHgH/AB8BPgFdAXwBmwG6AdkB+AEXAjYCVQJ0ApMCsgLRAvACDwMuA00DbAOLA6oDyQPoA+kDygOrA4wDbQNOAy8DEAPxAtICswKUAnUCVgI3AhgC+QHaAbsBnAF9AV4BPwFfAX4BnQG8AdsB+gEZAjgCVwJ2ApUCtALTAvICEQMwA08DbgONA6wDywPqA+sDzAOtA44DbwNQAzEDEgPzAtQCtQKWAncCWAI5AhoC+wHcAb0BngF/AZ8BvgHdAfwBGwI6AlkCeAKXArYC1QL0AhMDMgNRA3ADjwOuA80D7APtA84DrwOQA3EDUgMzAxQD9QLWArcCmAJ5AloCOwIcAv0B3gG/Ad8B/gEdAjwCWwJ6ApkCuALXAvYCFQM0A1MDcgORA7ADzwPuA+8D0AOxA5IDcwNUAzUDFgP3AtgCuQKaAnsCXAI9Ah4C/wEfAj4CXQJ8ApsCugLZAvgCFwM2A1UDdAOTA7ID0QPwA/ED0gOzA5QDdQNWAzcDGAP5AtoCuwKcAn0CXgI/Al8CfgKdArwC2wL6AhkDOANXA3YDlQO0A9MD8gPzA9QDtQOWA3cDWAM5AxoD+wLcAr0CngJ/Ap8CvgLdAvwCGwM6A1kDeAOXA7YD1QP0A/UD1gO3A5gDeQNaAzsDHAP9At4CvwLfAv4CHQM8A1sDegOZA7gD1wP2A/cD2AO5A5oDewNcAz0DHgP/Ah8DPgNdA3wDmwO6A9kD+AP5A9oDuwOcA30DXgM/A18DfgOdA7wD2wP6A/sD3AO9A54DfwOfA74D3QP8A/0D3gO/A98D/gP/AwABBgYAAQYGFQAGBhUVAAYVFRUAAAAAAAAAAQYGFQEGBhUVBgYVFRUGFRUVFRUVFRUVAAEGBhUBBgYVFQYGFRUVBhUVFRUVFRUVFQABBgYVAQYGFRUGBhUVFQYVFRUVFRUVFRUAAQIAAwECAgEDAQID'],
+  [292032, '0HQEANR0BADgdAQA8HQEAP+VVUD/xZJpSTIlIAAAAAD/4cSqkXtmVEQ2KyEaFBEQ//Dh0sS2qZ2RhXpvZVxTSkI7NC0nIh0ZFREODAoJCAgAAQIDBAQEBAMAAQIAAAAAMHUEAFB1BADQdQQA0HcEAAAAAQAEAAgABQACAAMABgAJAAwADQAKAAcACwAOAA8AAAABAAgAEAAJAAIAAwAKABEAGAAgABkAEgALAAQABQAMABMAGgAhACgAMAApACIAGwAUAA0ABgAHAA4AFQAcACMAKgAxADgAOQAyACsAJAAdABYADwAXAB4AJQAsADMAOgA7ADQALQAmAB8AJwAuADUAPAA9ADYALwA3AD4APwAAAAEAEAAgABEAAgADABIAIQAwAEAAMQAiABMABAAFABQAIwAyAEEAUABgAFEAQgAzACQAFQAGAAcAFgAlADQAQwBSAGEAcACAAHEAYgBTAEQANQAmABcACAAJABgAJwA2AEUAVABjAHIAgQCQAKAAkQCCAHMAZABVAEYANwAoABkACgALABoAKQA4AEcAVgBlAHQAgwCSAKEAsADAALEAogCTAIQAdQBmAFcASAA5ACoAGwAMAA0AHAArADoASQBYAGcAdgCFAJQAowCyAMEA0ADgANEAwgCzAKQAlQCGAHcAaABZAEoAOwAsAB0ADgAPAB4ALQA8AEsAWgBpAHgAhwCWAKUAtADDANIA4QDwAPEA4gDTAMQAtQCmAJcAiAB5AGoAWwBMAD0ALgAfAC8APgBNAFwAawB6AIkAmACnALYAxQDUAOMA8gDzAOQA1QDGALcAqACZAIoAewBsAF0ATgA/AE8AXgBtAHwAiwCaAKkAuADHANYA5QD0APUA5gDXAMgAuQCqAJsAjAB9AG4AXwBvAH4AjQCcAKsAugDJANgA5wD2APcA6ADZAMoAuwCsAJ0AjgB/AI8AngCtALwAywDaAOkA+AD5AOoA2wDMAL0ArgCfAK8AvgDNANwA6wD6APsA7ADdAM4AvwDPAN4A7QD8AP0A7gDfAO8A/gD/AAAAAQAgAEAAIQACAAMAIgBBAGAAgABhAEIAIwAEAAUAJABDAGIAgQCgAMAAoQCCAGMARAAlAAYABwAmAEUAZACDAKIAwQDgAAAB4QDCAKMAhABlAEYAJwAIAAkAKABHAGYAhQCkAMMA4gABASABQAEhAQIB4wDEAKUAhgBnAEgAKQAKAAsAKgBJAGgAhwCmAMUA5AADASIBQQFgAYABYQFCASMBBAHlAMYApwCIAGkASgArAAwADQAsAEsAagCJAKgAxwDmAAUBJAFDAWIBgQGgAcABoQGCAWMBRAElAQYB5wDIAKkAigBrAEwALQAOAA8ALgBNAGwAiwCqAMkA6AAHASYBRQFkAYMBogHBAeABAALhAcIBowGEAWUBRgEnAQgB6QDKAKsAjABtAE4ALwAQABEAMABPAG4AjQCsAMsA6gAJASgBRwFmAYUBpAHDAeIBAQIgAkACIQICAuMBxAGlAYYBZwFIASkBCgHrAMwArQCOAG8AUAAxABIAEwAyAFEAcACPAK4AzQDsAAsBKgFJAWgBhwGmAcUB5AEDAiICQQJgAoACYQJCAiMCBALlAcYBpwGIAWkBSgErAQwB7QDOAK8AkABxAFIAMwAUABUANABTAHIAkQCwAM8A7gANASwBSwFqAYkBqAHHAeYBBQIkAkMCYgKBAqACwAKhAoICYwJEAiUCBgLnAcgBqQGKAWsBTAEtAQ4B7wDQALEAkgBzAFQANQAWABcANgBVAHQAkwCyANEA8AAPAS4BTQFsAYsBqgHJAegBBwImAkUCZAKDAqICwQLgAgAD4QLCAqMChAJlAkYCJwIIAukBygGrAYwBbQFOAS8BEAHxANIAswCUAHUAVgA3ABgAGQA4AFcAdgCVALQA0wDyABEBMAFPAW4BjQGsAcsB6gEJAigCRwJmAoUCpALDAuICAQMgA0ADIQMCA+MCxAKlAoYCZwJIAikCCgLrAcwBrQGOAW8BUAExARIB8wDUALUAlgB3AFgAOQAaABsAOgBZAHgAlwC2ANUA9AATATIBUQFwAY8BrgHNAewBCwIqAkkCaAKHAqYCxQLkAgMDIgNBA2ADgANhA0IDIwMEA+UCxgKnAogCaQJKAisCDALtAc4BrwGQAXEBUgEzARQB9QDWALcAmAB5AFoAOwAcAB0APABbAHoAmQC4ANcA9gAVATQBUwFyAZEBsAHPAe4BDQIsAksCagKJAqgCxwLmAgUDJANDA2IDgQOgA8ADoQOCA2MDRAMlAwYD5wLIAqkCigJrAkwCLQIOAu8B0AGxAZIBcwFUATUBFgH3ANgAuQCaAHsAXAA9AB4AHwA+AF0AfACbALoA2QD4ABcBNgFVAXQBkwGyAdEB8AEPAi4CTQJsAosCqgLJAugCBwMmA0UDZAODA6IDwQPgA+EDwgOjA4QDZQNGAycDCAPpAsoCqwKMAm0CTgIvAhAC8QHSAbMBlAF1AVYBNwEYAfkA2gC7AJwAfQBeAD8AXwB+AJ0AvADbAPoAGQE4AVcBdgGVAbQB0wHyARECMAJPAm4CjQKsAssC6gIJAygDRwNmA4UDpAPDA+ID4wPEA6UDhgNnA0gDKQMKA+sCzAKtAo4CbwJQAjECEgLzAdQBtQGWAXcBWAE5ARoB+wDcAL0AngB/AJ8AvgDdAPwAGwE6AVkBeAGXAbYB1QH0ARMCMgJRAnACjwKuAs0C7AILAyoDSQNoA4cDpgPFA+QD5QPGA6cDiANpA0oDKwMMA+0CzgKvApACcQJSAjMCFAL1AdYBtwGYAXkBWgE7ARwB/QDeAL8A3wD+AB0BPAFbAXoBmQG4AdcB9gEVAjQCUwJyApECsALPAu4CDQMsA0sDagOJA6gDxwPmA+cDyAOpA4oDawNMAy0DDgPvAtACsQKSAnMCVAI1AhYC9wHYAbkBmgF7AVwBPQEeAf8AHwE+AV0BfAGbAboB2QH4ARcCNgJVAnQCkwKyAtEC8AIPAy4DTQNsA4sDqgPJA+gD6QPKA6sDjANtA04DLwMQA/EC0gKzApQCdQJWAjcCGAL5AdoBuwGcAX0BXgE/AV8BfgGdAbwB2wH6ARkCOAJXAnYClQK0AtMC8gIRAzADTwNuA40DrAPLA+oD6wPMA60DjgNvA1ADMQMSA/MC1AK1ApYCdwJYAjkCGgL7AdwBvQGeAX8BnwG+Ad0B/AEbAjoCWQJ4ApcCtgLVAvQCEwMyA1EDcAOPA64DzQPsA+0DzgOvA5ADcQNSAzMDFAP1AtYCtwKYAnkCWgI7AhwC/QHeAb8B3wH+AR0CPAJbAnoCmQK4AtcC9gIVAzQDUwNyA5EDsAPPA+4D7wPQA7EDkgNzA1QDNQMWA/cC2AK5ApoCewJcAj0CHgL/AR8CPgJdAnwCmwK6AtkC+AIXAzYDVQN0A5MDsgPRA/AD8QPSA7MDlAN1A1YDNwMYA/kC2gK7ApwCfQJeAj8CXwJ+Ap0CvALbAvoCGQM4A1cDdgOVA7QD0wPyA/MD1AO1A5YDdwNYAzkDGgP7AtwCvQKeAn8CnwK+At0C/AIbAzoDWQN4A5cDtgPVA/QD9QPWA7cDmAN5A1oDOwMcA/0C3gK/At8C/gIdAzwDWwN6A5kDuAPXA/YD9wPYA7kDmgN7A1wDPQMeA/8CHwM+A10DfAObA7oD2QP4A/kD2gO7A5wDfQNeAz8DXwN+A50DvAPbA/oD+wPcA70DngN/A58DvgPdA/wD/QPeA78D3wP+A/8DAAEGBgABBgYVAAYGFRUABhUVFQAAAAAAAAABBgYVAQYGFRUGBhUVFQYVFRUVFRUVFRUAAQYGFQEGBhUVBgYVFRUGFRUVFRUVFRUVAAEGBhUBBgYVFQYGFRUVBhUVFRUVFRUVFQBAAIAAAP//AP//BAMCAQABAgADAQICAQMBAgM='],
   [295012, 'AQAAAAQAAAAFAAAACAAAAAwAAAAQAAAA8wQ1PwAAAD/zBLU+'],
 ];
 
@@ -2570,607 +2570,565 @@ export function create() {
  }
  
  function $21($0_1, $1_1, $2_1, $3_1) {
-  var $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0, $20_1 = 0, $21_1 = 0, $22_1 = fround(0), $23_1 = 0, $24_1 = 0, $25_1 = 0, $26_1 = fround(0), $27_1 = 0, $28_1 = 0, $29_1 = 0, $30_1 = 0, $31_1 = 0, $32_1 = 0, $33_1 = 0, $34_1 = 0, $35_1 = fround(0), $36_1 = 0, $37_1 = 0, $38_1 = 0, $39_1 = 0, $40_1 = 0, $41_1 = 0, $42_1 = fround(0), $43_1 = 0, $44_1 = 0, $45_1 = 0, $46_1 = 0, $47_1 = 0, $48_1 = 0, $49_1 = 0, $50_1 = 0, $51_1 = 0, $52_1 = fround(0), $53_1 = 0, $54_1 = 0, $55_1 = 0, $56_1 = 0, $57_1 = 0, $58_1 = 0, $59_1 = 0, $60_1 = 0;
-  $16_1 = global0 - 17232 | 0;
-  global0 = $16_1;
-  $53_1 = $3_1 - 1 | 0;
-  $13_1 = 1 << $53_1;
-  $11_1 = i32[$0_1 + 108 >> 2];
+  var $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0, $20_1 = fround(0), $21_1 = 0, $22_1 = fround(0), $23_1 = 0, $24_1 = 0, $25_1 = 0, $26_1 = 0, $27_1 = 0, $28_1 = 0, $29_1 = 0, $30_1 = 0, $31_1 = 0, $32_1 = 0, $33_1 = fround(0), $34_1 = 0, $35_1 = fround(0), $36_1 = 0, $37_1 = 0, $38_1 = 0, $39_1 = 0, $40_1 = 0, $41_1 = 0, $42_1 = 0, $43_1 = 0, $44_1 = 0, $45_1 = fround(0), $46_1 = 0, $47_1 = 0, $48_1 = 0, $49_1 = 0, $50_1 = 0, $51_1 = 0, $52_1 = 0, $53_1 = 0, $54_1 = 0, $55_1 = 0, $56_1 = 0, $57_1 = 0, $58_1 = 0, $59_1 = 0;
+  $18_1 = global0 - 17232 | 0;
+  global0 = $18_1;
+  $49_1 = $3_1 - 1 | 0;
+  $11_1 = 1 << $49_1;
+  $15_1 = i32[$0_1 + 108 >> 2];
   block : {
-   if (($11_1 | 0) < 0) {
-    $35_1 = fround(1.0);
+   if (($15_1 | 0) < 0) {
+    $33_1 = fround(1.0);
     break block;
    }
-   $19_1 = ($3_1 | 0) == 3 ? 2 : 1;
-   $7_1 = i32[$0_1 + 8 >> 2] + 3 | 0;
-   $6_1 = $7_1 >> 2;
-   $8_1 = $6_1 - ($2_1 >> 2) | 0;
-   $4_1 = ($8_1 | 0) > ($19_1 | 0) ? $19_1 : $8_1;
-   $5_1 = ($4_1 | 0) <= 1 ? 1 : $4_1;
-   $12_1 = ($2_1 & -4) + (imul($6_1, ($1_1 >>> 2 | 0) - (i32[$0_1 + 28 >> 2] >> 4) | 0) << 2) | 0;
-   $10_1 = $7_1 & -4;
-   $6_1 = 0;
+   $14_1 = ($3_1 | 0) == 3 ? 2 : 1;
+   $4_1 = i32[$0_1 + 8 >> 2] + 3 | 0;
+   $6_1 = $4_1 >> 2;
+   $16_1 = $6_1 - ($2_1 >> 2) | 0;
+   $5_1 = ($14_1 | 0) < ($16_1 | 0) ? $14_1 : $16_1;
+   $5_1 = ($5_1 | 0) <= 1 ? 1 : $5_1;
+   $6_1 = ($2_1 & -4) + (imul($6_1, ($1_1 >>> 2 | 0) - (i32[$0_1 + 28 >> 2] >> 4) | 0) << 2) | 0;
+   $8_1 = $4_1 & -4;
    while (1) {
-    if (($8_1 | 0) > 0) {
-     $7_1 = i32[$0_1 + 112 >> 2] + $12_1 | 0;
+    if (($16_1 | 0) > 0) {
+     $13_1 = i32[$0_1 + 112 >> 2] + $6_1 | 0;
      $4_1 = $5_1;
      while (1) {
-      $6_1 = i32[$7_1 >> 2] + $6_1 | 0;
-      $7_1 = $7_1 + 4 | 0;
+      $7_1 = i32[$13_1 >> 2] + $7_1 | 0;
+      $13_1 = $13_1 + 4 | 0;
       $4_1 = $4_1 - 1 | 0;
       if ($4_1) {
        continue
       }
       break;
      };
-     $15_1 = $5_1 + $15_1 | 0;
+     $9_1 = $5_1 + $9_1 | 0;
     }
-    $12_1 = $10_1 + $12_1 | 0;
-    $20_1 = $20_1 + 1 | 0;
-    if (($19_1 | 0) != ($20_1 | 0)) {
+    $6_1 = $6_1 + $8_1 | 0;
+    $19_1 = $19_1 + 1 | 0;
+    if (($14_1 | 0) != ($19_1 | 0)) {
      continue
     }
     break;
    };
-   $22_1 = fround(fround(fround((($6_1 | 0) / ($15_1 | 0) | 0) - $11_1 | 0) * fround(-.30000001192092896)) * fround(.000244140625));
-   $26_1 = fround(floor($22_1));
-   $22_1 = fround($22_1 - $26_1);
-   $35_1 = fround(fround($22_1 * fround(fround($22_1 * fround(fround($22_1 * fround(fround($22_1 * fround(.00961809977889061)) + fround(.055504098534584045))) + fround(.24022650718688965))) + fround(.6931471824645996))) + fround(1.0));
-   $7_1 = ~~$26_1;
-   if (($7_1 | 0) > 0) {
-    $7_1 = $7_1 + 1 | 0;
+   $20_1 = fround(fround(fround((($7_1 | 0) / ($9_1 | 0) | 0) - $15_1 | 0) * fround(-.30000001192092896)) * fround(.000244140625));
+   $22_1 = fround(floor($20_1));
+   $20_1 = fround($20_1 - $22_1);
+   $33_1 = fround(fround($20_1 * fround(fround($20_1 * fround(fround($20_1 * fround(fround($20_1 * fround(.00961809977889061)) + fround(.055504098534584045))) + fround(.24022650718688965))) + fround(.6931471824645996))) + fround(1.0));
+   $13_1 = ~~$22_1;
+   if (($13_1 | 0) > 0) {
+    $13_1 = $13_1 + 1 | 0;
     while (1) {
-     $35_1 = fround($35_1 + $35_1);
-     $7_1 = $7_1 - 1 | 0;
-     if ($7_1 >>> 0 > 1) {
+     $33_1 = fround($33_1 + $33_1);
+     $13_1 = $13_1 - 1 | 0;
+     if ($13_1 >>> 0 > 1) {
       continue
      }
      break;
     };
     break block;
    }
-   if (($7_1 | 0) >= 0) {
+   if (($13_1 | 0) >= 0) {
     break block
    }
    while (1) {
-    $35_1 = fround($35_1 * fround(.5));
-    $7_1 = $7_1 + 1 | 0;
-    if ($7_1) {
+    $33_1 = fround($33_1 * fround(.5));
+    $13_1 = $13_1 + 1 | 0;
+    if ($13_1) {
      continue
     }
     break;
    };
   }
-  $22_1 = fround(f32[$0_1 + 104 >> 2] / $35_1);
-  f32[$0_1 + 96 >> 2] = $22_1;
-  f32[$0_1 + 100 >> 2] = sqrt($22_1);
-  $6_1 = i32[$0_1 + 8 >> 2] > ($2_1 + $13_1 | 0) & i32[$0_1 + 12 >> 2] > ($1_1 + $13_1 | 0);
-  $57_1 = $2_1 >>> 1 & 1 | ($1_1 << 1 & 8 | ($2_1 & 4 | $1_1 & 2));
-  i32[$16_1 + 17228 >> 2] = 0;
-  i32[$16_1 + 17212 >> 2] = 32768;
-  i32[$16_1 + 17216 >> 2] = 15;
-  i32[$16_1 + 17204 >> 2] = 0;
-  i32[$16_1 + 17208 >> 2] = 0;
-  i32[$16_1 + 17196 >> 2] = 0;
-  i32[$16_1 + 17200 >> 2] = 0;
-  i32[$16_1 + 17220 >> 2] = 0;
-  i32[$16_1 + 17224 >> 2] = 1;
-  $5_1 = $16_1 + 8256 | 0;
-  i32[$16_1 + 20 >> 2] = $5_1;
-  $4_1 = $16_1 + 4160 | 0;
-  i32[$16_1 + 16 >> 2] = $4_1;
-  i32[$16_1 + 12 >> 2] = $16_1 + 12352;
-  i32[$16_1 + 8 >> 2] = $5_1;
-  i32[$16_1 + 4 >> 2] = $4_1;
+  $20_1 = fround(f32[$0_1 + 104 >> 2] / $33_1);
+  f32[$0_1 + 96 >> 2] = $20_1;
+  f32[$0_1 + 100 >> 2] = sqrt($20_1);
+  $4_1 = i32[$0_1 + 8 >> 2] > ($2_1 + $11_1 | 0) & i32[$0_1 + 12 >> 2] > ($1_1 + $11_1 | 0);
+  $51_1 = $2_1 >>> 1 & 1 | ($1_1 << 1 & 8 | ($2_1 & 4 | $1_1 & 2));
+  i32[$18_1 + 17228 >> 2] = 0;
+  i32[$18_1 + 17212 >> 2] = 32768;
+  i32[$18_1 + 17216 >> 2] = 15;
+  i32[$18_1 + 17204 >> 2] = 0;
+  i32[$18_1 + 17208 >> 2] = 0;
+  i32[$18_1 + 17196 >> 2] = 0;
+  i32[$18_1 + 17200 >> 2] = 0;
+  i32[$18_1 + 17220 >> 2] = 0;
+  i32[$18_1 + 17224 >> 2] = 1;
+  $5_1 = $18_1 + 8256 | 0;
+  i32[$18_1 + 20 >> 2] = $5_1;
+  $6_1 = $18_1 + 4160 | 0;
+  i32[$18_1 + 16 >> 2] = $6_1;
+  i32[$18_1 + 12 >> 2] = $18_1 + 12352;
+  i32[$18_1 + 8 >> 2] = $5_1;
+  i32[$18_1 + 4 >> 2] = $6_1;
   $22_1 = fround(-1.0);
-  block49 : {
-   if ($6_1) {
+  block53 : {
+   if ($4_1) {
     if (!(!(u8[$0_1 + 944 | 0] & 2) & ($3_1 | 0) <= 1)) {
-     $20($0_1, $1_1, $2_1, $3_1, $16_1 + 16828 | 0, 0)
+     $20($0_1, $1_1, $2_1, $3_1, $18_1 + 16828 | 0, 0)
     }
-    $19($0_1, $16_1 + 17196 | 0, $1_1, $2_1, $3_1, 0);
-    $58_1 = $16_1 + 12352 | 0;
-    $28_1 = $16_1 + 4148 | 0;
-    $23_1 = $16_1 + 48 | 0;
+    $19($0_1, $18_1 + 17196 | 0, $1_1, $2_1, $3_1, 0);
+    $39_1 = $18_1 + 12352 | 0;
+    $34_1 = $18_1 + 4148 | 0;
+    $15_1 = $18_1 + 48 | 0;
+    $6_1 = 0;
     $7_1 = 0;
-    $10_1 = 0;
-    $20_1 = 0;
-    $17_1 = global0 - 26144 | 0;
-    global0 = $17_1;
-    $24_1 = $16_1 + 26 | 0;
-    i8[$24_1 + 7 | 0] = 0;
-    $5_1 = 8;
-    $37_1 = $24_1 + 8 | 0;
-    $48_1 = i32[$0_1 + 36 >> 2];
+    $13_1 = 0;
+    $10_1 = global0 - 17984 | 0;
+    global0 = $10_1;
+    $17_1 = $18_1 + 26 | 0;
+    i8[$17_1 + 7 | 0] = 0;
+    $4_1 = 8;
+    $46_1 = $17_1 + 8 | 0;
+    $27_1 = i32[$0_1 + 36 >> 2];
     while (1) {
-     i8[$5_1 + $24_1 | 0] = 0;
-     $5_1 = $5_1 + 1 | 0;
-     if (($5_1 | 0) != 16) {
+     i8[$4_1 + $17_1 | 0] = 0;
+     $4_1 = $4_1 + 1 | 0;
+     if (($4_1 | 0) != 16) {
       continue
      }
      break;
     };
-    i8[$24_1 + 16 | 0] = 0;
-    i16[$24_1 + 18 >> 1] = 0;
-    i16[$24_1 + 20 >> 1] = 0;
-    $32_1 = i32[$0_1 + 72 >> 2];
+    i8[$17_1 + 16 | 0] = 0;
+    i16[$17_1 + 18 >> 1] = 0;
+    i16[$17_1 + 20 >> 1] = 0;
+    $23_1 = i32[$0_1 + 72 >> 2];
     $4_1 = i32[$0_1 + 60 >> 2];
-    $42($0_1, 0, $1_1, $2_1, $3_1, $17_1 + 25992 | 0);
-    i32[$17_1 + 24652 >> 2] = 0;
-    i32[$17_1 + 24636 >> 2] = 32768;
-    i32[$17_1 + 24640 >> 2] = 15;
-    i32[$17_1 + 24628 >> 2] = 0;
-    i32[$17_1 + 24632 >> 2] = 0;
-    i32[$17_1 + 24620 >> 2] = 0;
-    i32[$17_1 + 24624 >> 2] = 0;
-    i32[$17_1 + 24644 >> 2] = 0;
-    i32[$17_1 + 24648 >> 2] = 2;
-    i16[$17_1 + 24606 >> 1] = 0;
-    i16[$17_1 + 24608 >> 1] = 0;
-    i16[$17_1 + 24610 >> 1] = 0;
-    i16[$17_1 + 24612 >> 1] = 0;
-    i32[$17_1 + 24600 >> 2] = 0;
-    i32[$17_1 + 24604 >> 2] = 0;
-    i32[$17_1 + 24592 >> 2] = 0;
-    i32[$17_1 + 24596 >> 2] = 0;
-    $18_1 = $2_1 << 2;
-    $13_1 = imul($1_1, $48_1) << 2;
-    $19_1 = $18_1 + ($13_1 + $4_1 | 0) | 0;
-    $8_1 = 4 << $3_1;
-    label36 : while (1) {
-     block20 : {
-      if (($7_1 | 0) == 3) {
-       $43($17_1 + 24656 | 0, $10_1);
-       i32[$17_1 + 12 >> 2] = 0;
-       $56_1 = ($8_1 | 0) > 0 ? $8_1 : 0;
-       $9_1 = $8_1 << 2;
-       $32_1 = $18_1 + ($13_1 + $32_1 | 0) | 0;
-       $38_1 = (imul($3_1, 156) + $0_1 | 0) + 2754 | 0;
-       $22_1 = fround(0.0);
-       $18_1 = 0;
-       while (1) {
-        block5 : {
-         block4 : {
-          block2 : {
-           if (($18_1 | 0) == 6) {
-            break block2
-           }
-           $29_1 = ($18_1 | 0) != 3;
-           if (!$29_1 & (!$21_1 | ($3_1 | 0) == 3)) {
-            break block2
-           }
-           $4_1 = $18_1 - 2 | 0;
-           $31_1 = $4_1 >>> 0 <= $18_1 >>> 0 ? $4_1 : 0;
-           $4_1 = $18_1 >>> 0 < 3;
-           $13_1 = $4_1 ? $18_1 : $20_1;
-           $27_1 = ($17_1 + 24656 | 0) + imul($13_1, 12) | 0;
-           block3 : {
-            if ($4_1) {
-             break block3
-            }
-            if (($18_1 | 0) == 3 & ($20_1 | 0) != 2) {
-             break block3
-            }
-            $7_1 = ($17_1 + 8208 | 0) + ($20_1 ? 0 : 4096) | 0;
-            break block4;
-           }
-           $15_1 = $17_1 + 24960 | 0;
-           $44($15_1, $8_1, $3_1, i8[$27_1 + 8 | 0], i8[$27_1 + 9 | 0], $17_1 + 25992 | 0);
-           $12_1 = 0;
-           $11_1 = $17_1 + 20496 | 0;
-           $4_1 = $19_1;
-           label6 : while (1) {
-            if (($12_1 | 0) != ($56_1 | 0)) {
-             $5_1 = $8_1;
-             $7_1 = $15_1;
-             $6_1 = $11_1;
-             $10_1 = $4_1;
-             while (1) if ($5_1) {
-              i32[$6_1 >> 2] = u8[$10_1 | 0] - u8[$7_1 | 0];
-              $5_1 = $5_1 - 1 | 0;
-              $7_1 = $7_1 + 1 | 0;
-              $6_1 = $6_1 + 4 | 0;
-              $10_1 = $10_1 + 1 | 0;
-              continue;
-             } else {
-              $15_1 = $8_1 + $15_1 | 0;
-              $11_1 = $9_1 + $11_1 | 0;
-              $4_1 = $4_1 + $48_1 | 0;
-              $12_1 = $12_1 + 1 | 0;
-              continue label6;
-             };
-            }
-            break;
-           };
-           $4_1 = $17_1 + 8208 | 0;
-           $7_1 = $4_1 + ($20_1 ? 0 : 4096) | 0;
-           if ($18_1 >>> 0 > 2) {
-            break block4
-           }
-           $45($3_1, 0, $17_1 + 20496 | 0, $4_1 + ($18_1 << 12) | 0);
-           break block5;
-          }
-          $31_1 = i32[$0_1 + 944 >> 2];
-          $9_1 = ($31_1 | 0) != 0 & ($3_1 | 0) < 3;
-          $29_1 = $8_1 << 2;
-          $18_1 = 0;
-          block18 : {
-           label29 : while (1) {
-            block17 : {
-             if (!($9_1 & $18_1 >>> 0 < 3)) {
-              i32[$17_1 + 12 >> 2] = $21_1;
-              if ($31_1) {
-               $39_1 = ($17_1 + 16 | 0) + ($33_1 ? 0 : 4096) | 0;
-               $45_1 = $17_1 + 12 | 0;
-               $4_1 = 0;
-               $11_1 = 0;
-               $9_1 = global0 - 15520 | 0;
-               global0 = $9_1;
-               $5_1 = i32[$0_1 + 60 >> 2];
-               $54_1 = i32[$0_1 + 36 >> 2];
-               while (1) {
-                if (($4_1 | 0) == 1024) {
-                 block7 : {
-                  $12_1 = 4 << $3_1;
-                  $59_1 = ($12_1 | 0) > 0 ? $12_1 : 0;
-                  $18_1 = ($5_1 + (imul($1_1, $54_1) << 2) | 0) + ($2_1 << 2) | 0;
-                  $13_1 = $18_1;
-                  label8 : while (1) {
-                   block6 : {
-                    if (($11_1 | 0) == ($59_1 | 0)) {
-                     $4_1 = 0;
-                     break block6;
-                    }
-                    $4_1 = $12_1;
-                    $5_1 = $13_1;
-                    while (1) if ($4_1) {
-                     $6_1 = ($9_1 + 14400 | 0) + (u8[$5_1 | 0] << 2) | 0;
-                     i32[$6_1 >> 2] = i32[$6_1 >> 2] + 1;
-                     $4_1 = $4_1 - 1 | 0;
-                     $5_1 = $5_1 + 1 | 0;
-                     continue;
-                    } else {
-                     $13_1 = $13_1 + $54_1 | 0;
-                     $11_1 = $11_1 + 1 | 0;
-                     continue label8;
-                    };
+    $42($0_1, 0, $1_1, $2_1, $3_1, $10_1 + 17832 | 0);
+    i32[$10_1 + 16484 >> 2] = 0;
+    i32[$10_1 + 16488 >> 2] = 2;
+    i32[$10_1 + 16476 >> 2] = 32768;
+    i32[$10_1 + 16480 >> 2] = 15;
+    i32[$10_1 + 16468 >> 2] = 0;
+    i32[$10_1 + 16472 >> 2] = 0;
+    i32[$10_1 + 16460 >> 2] = 0;
+    i32[$10_1 + 16464 >> 2] = 0;
+    i16[$10_1 + 16456 >> 1] = 0;
+    i16[$10_1 + 16458 >> 1] = 0;
+    i16[$10_1 + 16448 >> 1] = 0;
+    i16[$10_1 + 16450 >> 1] = 0;
+    i16[$10_1 + 16452 >> 1] = 0;
+    i16[$10_1 + 16454 >> 1] = 0;
+    i16[$10_1 + 16440 >> 1] = 0;
+    i16[$10_1 + 16442 >> 1] = 0;
+    i16[$10_1 + 16444 >> 1] = 0;
+    i16[$10_1 + 16446 >> 1] = 0;
+    $28_1 = $2_1 << 2;
+    $32_1 = imul($1_1, $27_1) << 2;
+    $8_1 = $28_1 + ($32_1 + $4_1 | 0) | 0;
+    $19_1 = 4 << $3_1;
+    label38 : while (1) {
+     block23 : {
+      if (($6_1 | 0) == 3) {
+       $43($10_1 + 16496 | 0, $7_1);
+       $38_1 = ($19_1 | 0) > 0 ? $19_1 : 0;
+       $31_1 = $19_1 << 2;
+       $36_1 = (imul($3_1, 156) + $0_1 | 0) + 2754 | 0;
+       $20_1 = fround(0.0);
+       label34 : while (1) {
+        if (($12_1 | 0) == 3) {
+         $5_1 = i32[$10_1 + 16504 >> 2];
+         $4_1 = ($10_1 + 16496 | 0) + imul($13_1, 12) | 0;
+         i32[$10_1 + 16504 >> 2] = i32[$4_1 + 8 >> 2];
+         $6_1 = i32[$10_1 + 16496 >> 2];
+         $11_1 = i32[$10_1 + 16500 >> 2];
+         $9_1 = i32[$4_1 + 4 >> 2];
+         i32[$10_1 + 16496 >> 2] = i32[$4_1 >> 2];
+         i32[$10_1 + 16500 >> 2] = $9_1;
+         i32[$4_1 >> 2] = $6_1;
+         i32[$4_1 + 4 >> 2] = $11_1;
+         i32[$4_1 + 8 >> 2] = $5_1;
+         i32[$10_1 + 40 >> 2] = $5_1;
+         i32[$10_1 + 32 >> 2] = $6_1;
+         i32[$10_1 + 36 >> 2] = $11_1;
+         $31_1 = $19_1 << 2;
+         $26_1 = $28_1 + ($23_1 + $32_1 | 0) | 0;
+         $13_1 = imul($19_1, $19_1);
+         $12_1 = 0;
+         block17 : {
+          label29 : while (1) {
+           block16 : {
+            block2 : {
+             $4_1 = i32[$0_1 + 944 >> 2];
+             if ((($3_1 | 0) >= 3 ? 1 : $4_1 ? 3 : 1) >>> 0 > $12_1 >>> 0) {
+              if ($4_1 | $12_1 | $25_1) {
+               break block2
+              }
+              $25_1 = 0;
+             }
+             i32[$10_1 + 8 >> 2] = $25_1;
+             if ($4_1) {
+              $36_1 = ($10_1 + 48 | 0) + ($21_1 ? 0 : 4096) | 0;
+              $37_1 = $10_1 + 8 | 0;
+              $4_1 = 0;
+              $9_1 = 0;
+              $8_1 = global0 - 15520 | 0;
+              global0 = $8_1;
+              $5_1 = i32[$0_1 + 60 >> 2];
+              $28_1 = i32[$0_1 + 36 >> 2];
+              while (1) {
+               if (($4_1 | 0) == 1024) {
+                block4 : {
+                 $16_1 = 4 << $3_1;
+                 $31_1 = ($16_1 | 0) > 0 ? $16_1 : 0;
+                 $24_1 = ($5_1 + (imul($1_1, $28_1) << 2) | 0) + ($2_1 << 2) | 0;
+                 $7_1 = $24_1;
+                 label6 : while (1) {
+                  block3 : {
+                   if (($9_1 | 0) == ($31_1 | 0)) {
+                    $4_1 = 0;
+                    break block3;
                    }
-                   break;
-                  };
-                  while (1) {
-                   if (($4_1 | 0) != 1024) {
-                    $46_1 = (i32[($9_1 + 14400 | 0) + $4_1 >> 2] > 0) + $46_1 | 0;
-                    $4_1 = $4_1 + 4 | 0;
+                   $4_1 = $16_1;
+                   $5_1 = $7_1;
+                   while (1) if ($4_1) {
+                    $6_1 = ($8_1 + 14400 | 0) + (u8[$5_1 | 0] << 2) | 0;
+                    i32[$6_1 >> 2] = i32[$6_1 >> 2] + 1;
+                    $4_1 = $4_1 - 1 | 0;
+                    $5_1 = $5_1 + 1 | 0;
                     continue;
+                   } else {
+                    $7_1 = $7_1 + $28_1 | 0;
+                    $9_1 = $9_1 + 1 | 0;
+                    continue label6;
+                   };
+                  }
+                  break;
+                 };
+                 while (1) {
+                  if (($4_1 | 0) != 1024) {
+                   $29_1 = (i32[($8_1 + 14400 | 0) + $4_1 >> 2] > 0) + $29_1 | 0;
+                   $4_1 = $4_1 + 4 | 0;
+                   continue;
+                  }
+                  break;
+                 };
+                 if ($29_1 >>> 0 < 2) {
+                  break block4
+                 }
+                 if ($29_1 >>> 0 > 8 & ($3_1 | 0) >= 3) {
+                  break block4
+                 }
+                 i32[$8_1 + 14396 >> 2] = 0;
+                 i32[$8_1 + 14380 >> 2] = 32768;
+                 i32[$8_1 + 14384 >> 2] = 15;
+                 i32[$8_1 + 14372 >> 2] = 0;
+                 i32[$8_1 + 14376 >> 2] = 0;
+                 i32[$8_1 + 14364 >> 2] = 0;
+                 i32[$8_1 + 14368 >> 2] = 0;
+                 i32[$8_1 + 14388 >> 2] = 0;
+                 i32[$8_1 + 14392 >> 2] = 2;
+                 i16[$8_1 + 14350 >> 1] = 0;
+                 i16[$8_1 + 14352 >> 1] = 0;
+                 i16[$8_1 + 14354 >> 1] = 0;
+                 i16[$8_1 + 14356 >> 1] = 0;
+                 i32[$8_1 + 14344 >> 2] = 0;
+                 i32[$8_1 + 14348 >> 2] = 0;
+                 i32[$8_1 + 14336 >> 2] = 0;
+                 i32[$8_1 + 14340 >> 2] = 0;
+                 $51($0_1, $8_1 + 14364 | 0, $1_1, $2_1, $8_1 + 14336 | 0);
+                 $5_1 = i32[$0_1 + 272 >> 2];
+                 $4_1 = imul($5_1, $1_1 >> 1) + ($2_1 >> 1) | 0;
+                 $11_1 = imul($3_1, 36) + $0_1 | 0;
+                 if ($35($0_1, $1_1 - 1 | 0, $2_1)) {
+                  $5_1 = u8[i32[$0_1 + 248 >> 2] + ($4_1 - $5_1 | 0) | 0] != 0
+                 } else {
+                  $5_1 = 0
+                 }
+                 $5_1 = $11_1 + imul($5_1, 6) | 0;
+                 if ($35($0_1, $1_1, $2_1 - 1 | 0)) {
+                  $4_1 = u8[($4_1 + i32[$0_1 + 248 >> 2] | 0) - 1 | 0] != 0
+                 } else {
+                  $4_1 = 0
+                 }
+                 $4_1 = ($5_1 + imul($4_1, 6) | 0) + 9502 | 0;
+                 if (!u8[$17_1 | 0]) {
+                  $20_1 = fround($20_1 + fround(fround(f32[$0_1 + 96 >> 2] * fround($41($4_1, 0) >>> 0)) * fround(.00390625)))
+                 }
+                 $40_1 = ($29_1 | 0) >= 8 ? 8 : $29_1;
+                 $11_1 = $29_1 >>> 0 >= 9 ? 2 : $29_1;
+                 $41_1 = $16_1 << 2;
+                 $25_1 = imul($16_1, $16_1);
+                 $47_1 = $25_1 << 1;
+                 $43_1 = $25_1 << 2;
+                 $44_1 = $41($4_1, 1) + i32[$8_1 + 14396 >> 2] | 0;
+                 $48_1 = (imul($3_1, 156) + $0_1 | 0) + 2754 | 0;
+                 $42_1 = (($3_1 << 5) + $0_1 | 0) + 9644 | 0;
+                 $55_1 = $8_1 + 14345 | 0;
+                 $56_1 = $8_1 + 15484 | 0;
+                 $32_1 = $8_1 + 14344 | 0;
+                 $57_1 = ($3_1 | 0) == 3;
+                 while (1) {
+                  if ($11_1 >>> 0 > $40_1 >>> 0) {
+                   break block4
+                  }
+                  i8[$8_1 + 14343 | 0] = $11_1;
+                  $4_1 = 8;
+                  while (1) {
+                   i8[($8_1 + 14336 | 0) + $4_1 | 0] = 0;
+                   $4_1 = $4_1 + 1 | 0;
+                   if (($4_1 | 0) != 16) {
+                    continue
                    }
                    break;
                   };
-                  if ($46_1 >>> 0 < 2) {
-                   break block7
-                  }
-                  if ($46_1 >>> 0 > 8 & ($3_1 | 0) >= 3) {
-                   break block7
-                  }
-                  i32[$9_1 + 14396 >> 2] = 0;
-                  i32[$9_1 + 14380 >> 2] = 32768;
-                  i32[$9_1 + 14384 >> 2] = 15;
-                  i32[$9_1 + 14372 >> 2] = 0;
-                  i32[$9_1 + 14376 >> 2] = 0;
-                  i32[$9_1 + 14364 >> 2] = 0;
-                  i32[$9_1 + 14368 >> 2] = 0;
-                  i32[$9_1 + 14388 >> 2] = 0;
-                  i32[$9_1 + 14392 >> 2] = 2;
-                  i16[$9_1 + 14350 >> 1] = 0;
-                  i16[$9_1 + 14352 >> 1] = 0;
-                  i16[$9_1 + 14354 >> 1] = 0;
-                  i16[$9_1 + 14356 >> 1] = 0;
-                  i32[$9_1 + 14344 >> 2] = 0;
-                  i32[$9_1 + 14348 >> 2] = 0;
-                  i32[$9_1 + 14336 >> 2] = 0;
-                  i32[$9_1 + 14340 >> 2] = 0;
-                  $50($0_1, $9_1 + 14364 | 0, $1_1, $2_1, $9_1 + 14336 | 0);
-                  $4_1 = i32[$0_1 + 272 >> 2];
-                  $5_1 = imul($4_1, $1_1 >> 1) + ($2_1 >> 1) | 0;
-                  $6_1 = imul($3_1, 36) + $0_1 | 0;
-                  if ($35($0_1, $1_1 - 1 | 0, $2_1)) {
-                   $4_1 = u8[i32[$0_1 + 248 >> 2] + ($5_1 - $4_1 | 0) | 0] != 0
-                  } else {
-                   $4_1 = 0
-                  }
-                  $6_1 = $6_1 + imul($4_1, 6) | 0;
-                  if ($35($0_1, $1_1, $2_1 - 1 | 0)) {
-                   $4_1 = u8[($5_1 + i32[$0_1 + 248 >> 2] | 0) - 1 | 0] != 0
-                  } else {
-                   $4_1 = 0
-                  }
-                  $4_1 = ($6_1 + imul($4_1, 6) | 0) + 9502 | 0;
-                  if (!u8[$24_1 | 0]) {
-                   $22_1 = fround($22_1 + fround(fround(f32[$0_1 + 96 >> 2] * fround($41($4_1, 0) >>> 0)) * fround(.00390625)))
-                  }
-                  $14_1 = ($46_1 | 0) >= 8 ? 8 : $46_1;
-                  $7_1 = $46_1 >>> 0 >= 9 ? 2 : $46_1;
-                  $25_1 = $12_1 << 2;
-                  $29_1 = imul($12_1, $12_1);
-                  $34_1 = $29_1 << 1;
-                  $40_1 = $29_1 << 2;
-                  $41_1 = $41($4_1, 1) + i32[$9_1 + 14396 >> 2] | 0;
-                  $44_1 = (imul($3_1, 156) + $0_1 | 0) + 2754 | 0;
-                  $49_1 = (($3_1 << 5) + $0_1 | 0) + 9644 | 0;
-                  $47_1 = $9_1 + 14345 | 0;
-                  $50_1 = $9_1 + 15484 | 0;
-                  $55_1 = $9_1 + 14344 | 0;
-                  $38_1 = ($3_1 | 0) == 3;
-                  while (1) {
-                   if ($7_1 >>> 0 > $14_1 >>> 0) {
-                    break block7
-                   }
-                   i8[$9_1 + 14343 | 0] = $7_1;
-                   $4_1 = 8;
-                   while (1) {
-                    i8[($9_1 + 14336 | 0) + $4_1 | 0] = 0;
-                    $4_1 = $4_1 + 1 | 0;
-                    if (($4_1 | 0) != 16) {
-                     continue
-                    }
-                    break;
-                   };
-                   block15 : {
-                    block8 : {
-                     if ($46_1 >>> 0 <= 8) {
-                      $4_1 = 0;
-                      $5_1 = $9_1 + 14400 | 0;
-                      $6_1 = 0;
-                      while (1) {
-                       if (($4_1 | 0) == 256) {
-                        break block8
-                       }
-                       if (i32[$5_1 >> 2]) {
-                        i8[$6_1 + $55_1 | 0] = $4_1;
-                        $6_1 = $6_1 + 1 | 0;
-                       }
-                       $5_1 = $5_1 + 4 | 0;
-                       $4_1 = $4_1 + 1 | 0;
-                       continue;
-                      };
-                     }
+                  block12 : {
+                   block5 : {
+                    if ($29_1 >>> 0 <= 8) {
                      $4_1 = 0;
-                     $19_1 = 0;
-                     $11_1 = 0;
+                     $5_1 = $8_1 + 14400 | 0;
+                     $6_1 = 0;
                      while (1) {
-                      if (($4_1 | 0) < ($7_1 | 0) & $11_1 >>> 0 <= 255) {
-                       $5_1 = imul($29_1, $4_1 << 1 | 1);
-                       $19_1 = i32[($9_1 + 14400 | 0) + ($11_1 << 2) >> 2] + $19_1 | 0;
-                       $10_1 = imul($19_1, $7_1);
-                       $6_1 = ($9_1 + 15488 | 0) + ($4_1 << 2) | 0;
-                       while (1) {
-                        block9 : {
-                         if (($4_1 | 0) == ($7_1 | 0)) {
-                          $4_1 = $7_1;
-                          break block9;
-                         }
-                         if (($10_1 | 0) <= $5_1 >> 1) {
-                          break block9
-                         }
-                         i32[$6_1 >> 2] = $11_1;
-                         $6_1 = $6_1 + 4 | 0;
-                         $5_1 = $5_1 + $34_1 | 0;
-                         $4_1 = $4_1 + 1 | 0;
-                         continue;
+                      if (($4_1 | 0) == 256) {
+                       break block5
+                      }
+                      if (i32[$5_1 >> 2]) {
+                       i8[$6_1 + $32_1 | 0] = $4_1;
+                       $6_1 = $6_1 + 1 | 0;
+                      }
+                      $5_1 = $5_1 + 4 | 0;
+                      $4_1 = $4_1 + 1 | 0;
+                      continue;
+                     };
+                    }
+                    $4_1 = 0;
+                    $12_1 = 0;
+                    $9_1 = 0;
+                    while (1) {
+                     if (($4_1 | 0) < ($11_1 | 0) & $9_1 >>> 0 <= 255) {
+                      $5_1 = imul($25_1, $4_1 << 1 | 1);
+                      $12_1 = i32[($8_1 + 14400 | 0) + ($9_1 << 2) >> 2] + $12_1 | 0;
+                      $14_1 = imul($11_1, $12_1);
+                      $6_1 = ($8_1 + 15488 | 0) + ($4_1 << 2) | 0;
+                      while (1) {
+                       block6 : {
+                        if (($4_1 | 0) == ($11_1 | 0)) {
+                         $4_1 = $11_1;
+                         break block6;
                         }
-                        break;
-                       };
-                       $11_1 = $11_1 + 1 | 0;
-                       continue;
-                      } else {
-                       block10 : {
-                        $21_1 = 0;
-                        label15 : while (1) {
-                         if (($21_1 | 0) == 8) {
-                          break block10
-                         }
-                         i32[$9_1 + 15480 >> 2] = 0;
-                         i32[$9_1 + 15484 >> 2] = 0;
-                         i32[$9_1 + 15472 >> 2] = 0;
-                         i32[$9_1 + 15476 >> 2] = 0;
-                         i32[$9_1 + 15464 >> 2] = 0;
-                         i32[$9_1 + 15468 >> 2] = 0;
-                         i32[$9_1 + 15456 >> 2] = 0;
-                         i32[$9_1 + 15460 >> 2] = 0;
-                         i32[$9_1 + 15448 >> 2] = 0;
-                         i32[$9_1 + 15452 >> 2] = 0;
-                         i32[$9_1 + 15440 >> 2] = 0;
-                         i32[$9_1 + 15444 >> 2] = 0;
-                         i32[$9_1 + 15432 >> 2] = 0;
-                         i32[$9_1 + 15436 >> 2] = 0;
-                         i32[$9_1 + 15424 >> 2] = 0;
-                         i32[$9_1 + 15428 >> 2] = 0;
-                         $6_1 = 0;
-                         $20_1 = 0;
-                         while (1) {
-                          if (($20_1 | 0) == 256) {
-                           $19_1 = 0;
-                           $6_1 = $9_1 + 15424 | 0;
-                           $11_1 = $9_1 + 15456 | 0;
-                           $4_1 = $9_1 + 15488 | 0;
-                           $5_1 = $7_1;
-                           while (1) {
-                            if ($5_1) {
-                             $10_1 = i32[$6_1 >> 2];
-                             if ($10_1) {
-                              $15_1 = i32[$4_1 >> 2];
-                              $10_1 = ($10_1 + (i32[$11_1 >> 2] << 1) | 0) / ($10_1 << 1) | 0;
-                              i32[$4_1 >> 2] = $10_1;
-                              $19_1 = ($10_1 | 0) != ($15_1 | 0) | $19_1;
-                             }
-                             $5_1 = $5_1 - 1 | 0;
-                             $4_1 = $4_1 + 4 | 0;
-                             $11_1 = $11_1 + 4 | 0;
-                             $6_1 = $6_1 + 4 | 0;
-                             continue;
-                            } else {
-                             $21_1 = $21_1 + 1 | 0;
-                             if ($19_1) {
-                              continue label15
-                             }
+                        if (($14_1 | 0) <= $5_1 >> 1) {
+                         break block6
+                        }
+                        i32[$6_1 >> 2] = $9_1;
+                        $6_1 = $6_1 + 4 | 0;
+                        $5_1 = $5_1 + $47_1 | 0;
+                        $4_1 = $4_1 + 1 | 0;
+                        continue;
+                       }
+                       break;
+                      };
+                      $9_1 = $9_1 + 1 | 0;
+                      continue;
+                     } else {
+                      block7 : {
+                       $23_1 = 0;
+                       label13 : while (1) {
+                        if (($23_1 | 0) == 8) {
+                         break block7
+                        }
+                        i32[$8_1 + 15480 >> 2] = 0;
+                        i32[$8_1 + 15484 >> 2] = 0;
+                        i32[$8_1 + 15472 >> 2] = 0;
+                        i32[$8_1 + 15476 >> 2] = 0;
+                        i32[$8_1 + 15464 >> 2] = 0;
+                        i32[$8_1 + 15468 >> 2] = 0;
+                        i32[$8_1 + 15456 >> 2] = 0;
+                        i32[$8_1 + 15460 >> 2] = 0;
+                        i32[$8_1 + 15448 >> 2] = 0;
+                        i32[$8_1 + 15452 >> 2] = 0;
+                        i32[$8_1 + 15440 >> 2] = 0;
+                        i32[$8_1 + 15444 >> 2] = 0;
+                        i32[$8_1 + 15432 >> 2] = 0;
+                        i32[$8_1 + 15436 >> 2] = 0;
+                        i32[$8_1 + 15424 >> 2] = 0;
+                        i32[$8_1 + 15428 >> 2] = 0;
+                        $6_1 = 0;
+                        $13_1 = 0;
+                        while (1) {
+                         if (($13_1 | 0) == 256) {
+                          $12_1 = 0;
+                          $6_1 = $8_1 + 15424 | 0;
+                          $9_1 = $8_1 + 15456 | 0;
+                          $4_1 = $8_1 + 15488 | 0;
+                          $5_1 = $11_1;
+                          while (1) {
+                           if ($5_1) {
+                            $14_1 = i32[$6_1 >> 2];
+                            if ($14_1) {
+                             $13_1 = i32[$4_1 >> 2];
+                             $14_1 = ($14_1 + (i32[$9_1 >> 2] << 1) | 0) / ($14_1 << 1) | 0;
+                             i32[$4_1 >> 2] = $14_1;
+                             $12_1 = ($13_1 | 0) != ($14_1 | 0) | $12_1;
                             }
-                            break;
-                           };
-                          } else {
-                           block11 : {
-                            $11_1 = i32[($9_1 + 14400 | 0) + ($20_1 << 2) >> 2];
-                            if (!$11_1) {
-                             break block11
+                            $5_1 = $5_1 - 1 | 0;
+                            $4_1 = $4_1 + 4 | 0;
+                            $9_1 = $9_1 + 4 | 0;
+                            $6_1 = $6_1 + 4 | 0;
+                            continue;
+                           } else {
+                            $23_1 = $23_1 + 1 | 0;
+                            if ($12_1) {
+                             continue label13
                             }
-                            $4_1 = $6_1 + 1 | 0;
-                            $4_1 = (($4_1 | 0) < ($7_1 | 0) ? $7_1 : $4_1) - 1 | 0;
-                            $15_1 = $20_1 << 1;
-                            $5_1 = ($9_1 + 15488 | 0) + ($6_1 << 2) | 0;
-                            block12 : {
-                             while (1) {
-                              if (($4_1 | 0) == ($6_1 | 0)) {
-                               break block12
-                              }
-                              $6_1 = $6_1 + 1 | 0;
-                              $10_1 = i32[$5_1 >> 2];
-                              $5_1 = $5_1 + 4 | 0;
-                              if (($15_1 | 0) > ($10_1 + i32[$5_1 >> 2] | 0)) {
-                               continue
-                              }
-                              break;
-                             };
-                             $4_1 = $6_1 - 1 | 0;
-                            }
-                            $5_1 = ($4_1 << 2) + $50_1 | 0;
-                            $6_1 = $4_1 >> 31 & $4_1;
-                            while (1) {
-                             block13 : {
-                              if (($4_1 | 0) > 0) {
-                               if (($15_1 | 0) <= (i32[$5_1 + 4 >> 2] + i32[$5_1 >> 2] | 0)) {
-                                break block13
-                               }
-                               $6_1 = $4_1;
-                              }
-                              $5_1 = $6_1 << 2;
-                              $4_1 = $5_1 + ($9_1 + 15456 | 0) | 0;
-                              i32[$4_1 >> 2] = i32[$4_1 >> 2] + imul($11_1, $20_1);
-                              $4_1 = $5_1 + ($9_1 + 15424 | 0) | 0;
-                              i32[$4_1 >> 2] = $11_1 + i32[$4_1 >> 2];
-                              break block11;
-                             }
-                             $5_1 = $5_1 - 4 | 0;
-                             $4_1 = $4_1 - 1 | 0;
-                             continue;
-                            };
                            }
-                           $20_1 = $20_1 + 1 | 0;
-                           continue;
+                           break;
+                          };
+                         } else {
+                          block8 : {
+                           $9_1 = i32[($8_1 + 14400 | 0) + ($13_1 << 2) >> 2];
+                           if (!$9_1) {
+                            break block8
+                           }
+                           $4_1 = $6_1 + 1 | 0;
+                           $4_1 = (($4_1 | 0) < ($11_1 | 0) ? $11_1 : $4_1) - 1 | 0;
+                           $14_1 = $13_1 << 1;
+                           $5_1 = ($8_1 + 15488 | 0) + ($6_1 << 2) | 0;
+                           block9 : {
+                            while (1) {
+                             if (($4_1 | 0) == ($6_1 | 0)) {
+                              break block9
+                             }
+                             $6_1 = $6_1 + 1 | 0;
+                             $7_1 = i32[$5_1 >> 2];
+                             $5_1 = $5_1 + 4 | 0;
+                             if (($14_1 | 0) > ($7_1 + i32[$5_1 >> 2] | 0)) {
+                              continue
+                             }
+                             break;
+                            };
+                            $4_1 = $6_1 - 1 | 0;
+                           }
+                           $5_1 = ($4_1 << 2) + $56_1 | 0;
+                           $6_1 = $4_1 >> 31 & $4_1;
+                           while (1) {
+                            block10 : {
+                             if (($4_1 | 0) > 0) {
+                              if (($14_1 | 0) <= (i32[$5_1 + 4 >> 2] + i32[$5_1 >> 2] | 0)) {
+                               break block10
+                              }
+                              $6_1 = $4_1;
+                             }
+                             $4_1 = $6_1 << 2;
+                             $5_1 = $4_1 + ($8_1 + 15456 | 0) | 0;
+                             i32[$5_1 >> 2] = i32[$5_1 >> 2] + imul($9_1, $13_1);
+                             $4_1 = $4_1 + ($8_1 + 15424 | 0) | 0;
+                             i32[$4_1 >> 2] = $9_1 + i32[$4_1 >> 2];
+                             break block8;
+                            }
+                            $5_1 = $5_1 - 4 | 0;
+                            $4_1 = $4_1 - 1 | 0;
+                            continue;
+                           };
                           }
-                          break;
-                         };
+                          $13_1 = $13_1 + 1 | 0;
+                          continue;
+                         }
                          break;
                         };
-                       }
-                      }
-                      break;
-                     };
-                     $4_1 = 0;
-                     $6_1 = $9_1 + 15488 | 0;
-                     $5_1 = $7_1;
-                     while (1) {
-                      if ($5_1) {
-                       $10_1 = i32[$6_1 >> 2];
-                       block14 : {
-                        if ($4_1) {
-                         if (($10_1 | 0) == u8[($4_1 + $55_1 | 0) - 1 | 0]) {
-                          break block14
-                         }
-                        }
-                        i8[$4_1 + $55_1 | 0] = $10_1;
-                        $4_1 = $4_1 + 1 | 0;
-                       }
-                       $5_1 = $5_1 - 1 | 0;
-                       $6_1 = $6_1 + 4 | 0;
-                       continue;
-                      }
-                      break;
-                     };
-                     if (($4_1 | 0) != ($7_1 | 0)) {
-                      break block15
-                     }
-                    }
-                    if (($12_1 | 0) > 0) {
-                     $30_1 = $7_1 - 1 | 0;
-                     $10_1 = 0;
-                     $15_1 = u8[$9_1 + 14344 | 0];
-                     while (1) {
-                      $27_1 = imul($10_1, $12_1);
-                      $31_1 = $18_1 + imul($10_1, $54_1) | 0;
-                      $20_1 = 0;
-                      while (1) {
-                       $60_1 = u8[$20_1 + $31_1 | 0];
-                       $4_1 = 0;
-                       $5_1 = $15_1;
-                       $6_1 = 0;
-                       while (1) {
-                        $13_1 = u8[$4_1 + $47_1 | 0];
-                        $19_1 = $13_1 - $60_1 | 0;
-                        $21_1 = $19_1 >> 31;
-                        $11_1 = ($5_1 & 255) - $60_1 | 0;
-                        $36_1 = $11_1 >> 31;
-                        $11_1 = ($19_1 ^ $21_1) - $21_1 >>> 0 < ($11_1 ^ $36_1) - $36_1 >>> 0;
-                        $5_1 = $11_1 ? $13_1 : $5_1;
-                        $4_1 = $4_1 + 1 | 0;
-                        $6_1 = $11_1 ? $4_1 : $6_1;
-                        if (($4_1 | 0) != ($30_1 | 0)) {
-                         continue
-                        }
                         break;
                        };
-                       $4_1 = $20_1 + $27_1 | 0;
-                       i8[$4_1 + ($9_1 + 12288 | 0) | 0] = $6_1;
-                       i8[$4_1 + ($9_1 + 13312 | 0) | 0] = u8[$6_1 + $55_1 | 0];
-                       $20_1 = $20_1 + 1 | 0;
-                       if (($12_1 | 0) != ($20_1 | 0)) {
+                      }
+                     }
+                     break;
+                    };
+                    $4_1 = 0;
+                    $6_1 = $8_1 + 15488 | 0;
+                    $5_1 = $11_1;
+                    while (1) {
+                     if ($5_1) {
+                      $9_1 = i32[$6_1 >> 2];
+                      block11 : {
+                       if ($4_1) {
+                        if (($9_1 | 0) == u8[($4_1 + $32_1 | 0) - 1 | 0]) {
+                         break block11
+                        }
+                       }
+                       i8[$4_1 + $32_1 | 0] = $9_1;
+                       $4_1 = $4_1 + 1 | 0;
+                      }
+                      $5_1 = $5_1 - 1 | 0;
+                      $6_1 = $6_1 + 4 | 0;
+                      continue;
+                     }
+                     break;
+                    };
+                    if (($4_1 | 0) != ($11_1 | 0)) {
+                     break block12
+                    }
+                   }
+                   if (($16_1 | 0) > 0) {
+                    $50_1 = $11_1 - 1 | 0;
+                    $23_1 = 0;
+                    $9_1 = u8[$8_1 + 14344 | 0];
+                    while (1) {
+                     $58_1 = imul($16_1, $23_1);
+                     $59_1 = $24_1 + imul($23_1, $28_1) | 0;
+                     $13_1 = 0;
+                     while (1) {
+                      $14_1 = u8[$13_1 + $59_1 | 0];
+                      $4_1 = 0;
+                      $5_1 = $9_1;
+                      $6_1 = 0;
+                      while (1) {
+                       $52_1 = u8[$4_1 + $55_1 | 0];
+                       $53_1 = $52_1 - $14_1 | 0;
+                       $7_1 = $53_1 >> 31;
+                       $54_1 = ($5_1 & 255) - $14_1 | 0;
+                       $12_1 = $54_1 >> 31;
+                       $7_1 = ($7_1 ^ $53_1) - $7_1 >>> 0 < ($12_1 ^ $54_1) - $12_1 >>> 0;
+                       $5_1 = $7_1 ? $52_1 : $5_1;
+                       $4_1 = $4_1 + 1 | 0;
+                       $6_1 = $7_1 ? $4_1 : $6_1;
+                       if (($4_1 | 0) != ($50_1 | 0)) {
                         continue
                        }
                        break;
                       };
-                      $10_1 = $10_1 + 1 | 0;
-                      if (($12_1 | 0) != ($10_1 | 0)) {
+                      $4_1 = $13_1 + $58_1 | 0;
+                      i8[$4_1 + ($8_1 + 12288 | 0) | 0] = $6_1;
+                      i8[$4_1 + ($8_1 + 13312 | 0) | 0] = u8[$6_1 + $32_1 | 0];
+                      $13_1 = $13_1 + 1 | 0;
+                      if (($16_1 | 0) != ($13_1 | 0)) {
                        continue
                       }
                       break;
                      };
-                    }
-                    $13_1 = 0;
-                    i32[$9_1 + 14396 >> 2] = 0;
-                    $4_1 = $9_1 + 14364 | 0;
-                    $55($0_1, $4_1, $1_1, $2_1, $9_1 + 14336 | 0);
-                    $56($0_1, $4_1, $7_1, $9_1 + 12288 | 0, $12_1);
-                    $19_1 = $9_1 - -8192 | 0;
-                    $20_1 = $9_1 + 13312 | 0;
-                    $31_1 = i32[$9_1 + 14396 >> 2];
-                    $15_1 = $41($49_1, $7_1 - 2 | 0);
-                    $10_1 = $18_1;
-                    label26 : while (1) {
-                     if (($13_1 | 0) == ($59_1 | 0)) {
-                      $10_1 = $15_1 + ($31_1 + $41_1 | 0) | 0;
-                      $11_1 = 0;
-                      while (1) {
-                       if (($11_1 | 0) == 2) {
-                        break block15
-                       }
-                       block16 : {
-                        if ($11_1) {
-                         if ($38_1) {
-                          break block15
+                     $23_1 = $23_1 + 1 | 0;
+                     if (($16_1 | 0) != ($23_1 | 0)) {
+                      continue
+                     }
+                     break;
+                    };
+                   }
+                   $7_1 = 0;
+                   i32[$8_1 + 14396 >> 2] = 0;
+                   $4_1 = $8_1 + 14364 | 0;
+                   $56($0_1, $4_1, $1_1, $2_1, $8_1 + 14336 | 0);
+                   $57($0_1, $4_1, $11_1, $8_1 + 12288 | 0, $16_1);
+                   $12_1 = $8_1 - -8192 | 0;
+                   $13_1 = $8_1 + 13312 | 0;
+                   $23_1 = i32[$8_1 + 14396 >> 2];
+                   $50_1 = $41($42_1, $11_1 - 2 | 0);
+                   $14_1 = $24_1;
+                   label24 : while (1) {
+                    if (($7_1 | 0) == ($31_1 | 0)) {
+                     $14_1 = $50_1 + ($23_1 + $44_1 | 0) | 0;
+                     $9_1 = 0;
+                     while (1) {
+                      block15 : {
+                       block13 : {
+                        switch ($9_1 | 0) {
+                        default:
+                         if ($57_1) {
+                          break block12
                          }
-                         $5_1 = $9_1 - -8192 | 0;
-                         $6_1 = $9_1;
-                         $4_1 = $29_1;
+                         $5_1 = $8_1 - -8192 | 0;
+                         $6_1 = $8_1;
+                         $4_1 = $25_1;
                          while (1) {
+                          $7_1 = 4;
                           if (!$4_1) {
-                           break block16
+                           break block15
                           }
                           f32[$6_1 >> 2] = fround(i32[$5_1 >> 2]) * fround(8.0);
                           $4_1 = $4_1 - 1 | 0;
@@ -3178,977 +3136,1115 @@ export function create() {
                           $5_1 = $5_1 + 4 | 0;
                           continue;
                          };
-                        }
-                        $4_1 = $9_1 + 4096 | 0;
-                        $45($3_1, 0, $9_1 - -8192 | 0, $4_1);
-                        $49($3_1, 0, $4_1, $9_1);
+                        case 2:
+                         break block12;
+                        case 0:
+                         break block13;
+                        };
                        }
-                       $4_1 = 0;
-                       if (($3_1 | 0) <= 2) {
-                        $4_1 = $41($44_1, u8[($11_1 ? 4 : 0) + 291816 | 0])
-                       }
-                       $26_1 = fround($46($0_1, $3_1, $9_1, $9_1 + 15488 | 0) + fround(fround(f32[$0_1 + 96 >> 2] * fround($4_1 + $10_1 | 0)) * fround(.00390625)));
-                       if ($26_1 < $22_1) {
-                        i32[$45_1 >> 2] = i32[$9_1 + 15488 >> 2];
-                        $1($39_1, $9_1, $40_1);
-                        $1($23_1, $9_1 + 12288 | 0, $29_1);
-                        $5_1 = i32[$9_1 + 14340 >> 2];
-                        $4_1 = i32[$9_1 + 14336 >> 2];
-                        i16[$24_1 >> 1] = $4_1;
-                        i16[$24_1 + 2 >> 1] = $4_1 >>> 16;
-                        i16[$24_1 + 4 >> 1] = $5_1;
-                        i16[$24_1 + 6 >> 1] = $5_1 >>> 16;
-                        $5_1 = u16[$9_1 + 14354 >> 1] | u16[$9_1 + 14356 >> 1] << 16;
-                        $4_1 = u16[$9_1 + 14350 >> 1] | u16[$9_1 + 14352 >> 1] << 16;
-                        i16[$24_1 + 14 >> 1] = $4_1;
-                        i16[$24_1 + 16 >> 1] = $4_1 >>> 16;
-                        i16[$24_1 + 18 >> 1] = $5_1;
-                        i16[$24_1 + 20 >> 1] = $5_1 >>> 16;
-                        $5_1 = i32[$9_1 + 14348 >> 2];
-                        $4_1 = i32[$9_1 + 14344 >> 2];
-                        i16[$24_1 + 8 >> 1] = $4_1;
-                        i16[$24_1 + 10 >> 1] = $4_1 >>> 16;
-                        i16[$24_1 + 12 >> 1] = $5_1;
-                        i16[$24_1 + 14 >> 1] = $5_1 >>> 16;
-                        i8[$24_1 + 6 | 0] = $11_1 ? 4 : 0;
-                        $22_1 = $26_1;
-                       }
-                       $11_1 = $11_1 + 1 | 0;
-                       continue;
-                      };
-                     }
-                     $4_1 = $12_1;
-                     $5_1 = $20_1;
-                     $6_1 = $19_1;
-                     $11_1 = $10_1;
-                     while (1) if ($4_1) {
-                      i32[$6_1 >> 2] = u8[$11_1 | 0] - u8[$5_1 | 0];
-                      $4_1 = $4_1 - 1 | 0;
-                      $5_1 = $5_1 + 1 | 0;
-                      $6_1 = $6_1 + 4 | 0;
-                      $11_1 = $11_1 + 1 | 0;
+                       $4_1 = $8_1 + 4096 | 0;
+                       $45($3_1, 0, $8_1 - -8192 | 0, $4_1);
+                       $46($3_1, 0, $4_1, $8_1);
+                       $7_1 = 0;
+                      }
+                      $4_1 = $7_1;
+                      i8[$8_1 + 14342 | 0] = $4_1;
+                      $22_1 = $50($0_1, $3_1, $8_1, $8_1 + 15488 | 0);
+                      $35_1 = f32[$0_1 + 96 >> 2];
+                      if (($3_1 | 0) <= 2) {
+                       $4_1 = $41($48_1, u8[$4_1 + 291816 | 0])
+                      } else {
+                       $4_1 = 0
+                      }
+                      $22_1 = fround($22_1 + fround(fround($35_1 * fround($4_1 + $14_1 | 0)) * fround(.00390625)));
+                      if ($22_1 < $20_1) {
+                       i32[$37_1 >> 2] = i32[$8_1 + 15488 >> 2];
+                       $1($36_1, $8_1, $43_1);
+                       $1($15_1, $8_1 + 12288 | 0, $25_1);
+                       $4_1 = u16[$8_1 + 14354 >> 1] | u16[$8_1 + 14356 >> 1] << 16;
+                       $5_1 = u16[$8_1 + 14350 >> 1] | u16[$8_1 + 14352 >> 1] << 16;
+                       i16[$17_1 + 14 >> 1] = $5_1;
+                       i16[$17_1 + 16 >> 1] = $5_1 >>> 16;
+                       i16[$17_1 + 18 >> 1] = $4_1;
+                       i16[$17_1 + 20 >> 1] = $4_1 >>> 16;
+                       $4_1 = i32[$8_1 + 14348 >> 2];
+                       $5_1 = i32[$8_1 + 14344 >> 2];
+                       i16[$17_1 + 8 >> 1] = $5_1;
+                       i16[$17_1 + 10 >> 1] = $5_1 >>> 16;
+                       i16[$17_1 + 12 >> 1] = $4_1;
+                       i16[$17_1 + 14 >> 1] = $4_1 >>> 16;
+                       $4_1 = i32[$8_1 + 14340 >> 2];
+                       $5_1 = i32[$8_1 + 14336 >> 2];
+                       i16[$17_1 >> 1] = $5_1;
+                       i16[$17_1 + 2 >> 1] = $5_1 >>> 16;
+                       i16[$17_1 + 4 >> 1] = $4_1;
+                       i16[$17_1 + 6 >> 1] = $4_1 >>> 16;
+                       $20_1 = $22_1;
+                      }
+                      $9_1 = $9_1 + 1 | 0;
                       continue;
-                     } else {
-                      $20_1 = $12_1 + $20_1 | 0;
-                      $19_1 = $19_1 + $25_1 | 0;
-                      $10_1 = $10_1 + $54_1 | 0;
-                      $13_1 = $13_1 + 1 | 0;
-                      continue label26;
                      };
+                    }
+                    $4_1 = $16_1;
+                    $5_1 = $13_1;
+                    $6_1 = $12_1;
+                    $9_1 = $14_1;
+                    while (1) if ($4_1) {
+                     i32[$6_1 >> 2] = u8[$9_1 | 0] - u8[$5_1 | 0];
+                     $4_1 = $4_1 - 1 | 0;
+                     $5_1 = $5_1 + 1 | 0;
+                     $6_1 = $6_1 + 4 | 0;
+                     $9_1 = $9_1 + 1 | 0;
+                     continue;
+                    } else {
+                     $13_1 = $13_1 + $16_1 | 0;
+                     $12_1 = $12_1 + $41_1 | 0;
+                     $14_1 = $14_1 + $28_1 | 0;
+                     $7_1 = $7_1 + 1 | 0;
+                     continue label24;
                     };
+                   };
+                  }
+                  $11_1 = $11_1 + 1 | 0;
+                  continue;
+                 };
+                }
+               } else {
+                i32[($8_1 + 14400 | 0) + $4_1 >> 2] = 0;
+                $4_1 = $4_1 + 4 | 0;
+                continue;
+               }
+               break;
+              };
+              global0 = $8_1 + 15520 | 0;
+              $21_1 = u8[$17_1 + 7 | 0] ? !$21_1 : $21_1;
+              $25_1 = i32[$10_1 + 8 >> 2];
+             }
+             if ($25_1) {
+              break block16
+             }
+             $4_1 = 0;
+             break block17;
+            }
+            $14_1 = $10_1 + 16800 | 0;
+            $24_1 = ($10_1 + 16496 | 0) + imul($12_1, 12) | 0;
+            $23_1 = i8[$24_1 + 8 | 0];
+            $28_1 = i8[$24_1 + 9 | 0];
+            $44($14_1, $19_1, $3_1, $23_1, $28_1, $10_1 + 17832 | 0);
+            $9_1 = 0;
+            $16_1 = $10_1 + 12336 | 0;
+            $5_1 = $8_1;
+            while (1) {
+             $4_1 = $19_1;
+             $6_1 = $14_1;
+             $11_1 = $16_1;
+             $7_1 = $5_1;
+             if (($9_1 | 0) == ($38_1 | 0)) {
+              $4_1 = u16[$17_1 + 4 >> 1] | u16[$17_1 + 6 >> 1] << 16;
+              i32[$10_1 + 8 >> 2] = u16[$17_1 >> 1] | u16[$17_1 + 2 >> 1] << 16;
+              i32[$10_1 + 12 >> 2] = $4_1;
+              $4_1 = u16[$17_1 + 18 >> 1] | u16[$17_1 + 20 >> 1] << 16;
+              $5_1 = u16[$17_1 + 14 >> 1] | u16[$17_1 + 16 >> 1] << 16;
+              i16[$10_1 + 22 >> 1] = $5_1;
+              i16[$10_1 + 24 >> 1] = $5_1 >>> 16;
+              i16[$10_1 + 26 >> 1] = $4_1;
+              i16[$10_1 + 28 >> 1] = $4_1 >>> 16;
+              $4_1 = u16[$17_1 + 12 >> 1] | u16[$17_1 + 14 >> 1] << 16;
+              i32[$10_1 + 16 >> 2] = u16[$17_1 + 8 >> 1] | u16[$17_1 + 10 >> 1] << 16;
+              i32[$10_1 + 20 >> 2] = $4_1;
+              i8[$10_1 + 9 | 0] = $28_1;
+              i8[$10_1 + 8 | 0] = $23_1;
+              $7_1 = $12_1 ? 4 : $25_1 ? 0 : 4;
+              while (1) {
+               block19 : {
+                block21 : {
+                 block20 : {
+                  switch ($7_1 - 4 | 0) {
+                  case 0:
+                   if (($3_1 | 0) == 3) {
+                    break block19
                    }
-                   $7_1 = $7_1 + 1 | 0;
-                   continue;
+                   if (!i32[$0_1 + 944 >> 2]) {
+                    break block19
+                   }
+                   $6_1 = $10_1 + 12336 | 0;
+                   $4_1 = $13_1;
+                   $9_1 = ($10_1 + 48 | 0) + ($21_1 ? 0 : 4096) | 0;
+                   $11_1 = $9_1;
+                   while (1) {
+                    if (!$4_1) {
+                     break block21
+                    }
+                    f32[$11_1 >> 2] = fround(i32[$6_1 >> 2]) * fround(8.0);
+                    $4_1 = $4_1 - 1 | 0;
+                    $11_1 = $11_1 + 4 | 0;
+                    $6_1 = $6_1 + 4 | 0;
+                    continue;
+                   };
+                  case 1:
+                   break block19;
+                  default:
+                   break block20;
                   };
                  }
-                } else {
-                 i32[($9_1 + 14400 | 0) + $4_1 >> 2] = 0;
-                 $4_1 = $4_1 + 4 | 0;
-                 continue;
+                 if ($7_1 ? ($3_1 | 0) == 3 : 0) {
+                  break block19
+                 }
+                 $4_1 = $10_1 + 8240 | 0;
+                 $45($3_1, $7_1 >>> 1 | 0, $10_1 + 12336 | 0, $4_1);
+                 $9_1 = ($10_1 + 48 | 0) + ($21_1 ? 0 : 4096) | 0;
+                 $46($3_1, $7_1 & 1, $4_1, $9_1);
                 }
-                break;
-               };
-               global0 = $9_1 + 15520 | 0;
-               $33_1 = u8[$24_1 + 7 | 0] ? !$33_1 : $33_1;
-               $21_1 = i32[$17_1 + 12 >> 2];
-              }
-              if ($21_1) {
-               break block17
-              }
-              $4_1 = 0;
-              break block18;
-             }
-             $11_1 = $17_1 + 24960 | 0;
-             $30_1 = ($17_1 + 24656 | 0) + imul($18_1, 12) | 0;
-             $27_1 = i8[$30_1 + 8 | 0];
-             $20_1 = i8[$30_1 + 9 | 0];
-             $44($11_1, $8_1, $3_1, $27_1, $20_1, $17_1 + 25992 | 0);
-             $12_1 = 0;
-             $13_1 = ($17_1 + 16 | 0) + ($33_1 ? 0 : 4096) | 0;
-             $15_1 = $13_1;
-             $4_1 = $19_1;
-             while (1) {
-              $5_1 = $8_1;
-              $7_1 = $11_1;
-              $6_1 = $15_1;
-              $10_1 = $4_1;
-              if (($12_1 | 0) == ($56_1 | 0)) {
-               $5_1 = i32[$30_1 + 4 >> 2];
-               $4_1 = $41($38_1 + imul($27_1, 12) | 0, 0);
-               $26_1 = fround($46($0_1, $3_1, $13_1, $17_1 + 8 | 0) + fround(fround(f32[$0_1 + 96 >> 2] * fround($4_1 + $5_1 | 0)) * fround(.00390625)));
-               if ($26_1 < $22_1) {
-                i8[$24_1 + 6 | 0] = 4;
-                i8[$24_1 + 1 | 0] = $20_1;
-                i8[$24_1 | 0] = $27_1;
-                $33_1 = !$33_1;
-                $21_1 = i32[$17_1 + 8 >> 2];
-                $22_1 = $26_1;
+                i8[$10_1 + 14 | 0] = $7_1;
+                $22_1 = fround($47($0_1, 0, $3_1, $7_1, $9_1, $10_1 + 16800 | 0, $8_1, $2_1, $1_1, $10_1 + 8 | 0, $10_1 + 4 | 0) + fround(fround(f32[$0_1 + 96 >> 2] * fround(i32[$24_1 + 4 >> 2])) * fround(.00390625)));
+                if (!($22_1 < $20_1 ? 0 : $7_1 | $12_1)) {
+                 $4_1 = i32[$10_1 + 12 >> 2];
+                 $5_1 = i32[$10_1 + 8 >> 2];
+                 i16[$17_1 >> 1] = $5_1;
+                 i16[$17_1 + 2 >> 1] = $5_1 >>> 16;
+                 i16[$17_1 + 4 >> 1] = $4_1;
+                 i16[$17_1 + 6 >> 1] = $4_1 >>> 16;
+                 $4_1 = i32[$10_1 + 20 >> 2];
+                 $5_1 = i32[$10_1 + 16 >> 2];
+                 i16[$17_1 + 8 >> 1] = $5_1;
+                 i16[$17_1 + 10 >> 1] = $5_1 >>> 16;
+                 i16[$17_1 + 12 >> 1] = $4_1;
+                 i16[$17_1 + 14 >> 1] = $4_1 >>> 16;
+                 $4_1 = u16[$10_1 + 26 >> 1] | u16[$10_1 + 28 >> 1] << 16;
+                 $5_1 = u16[$10_1 + 22 >> 1] | u16[$10_1 + 24 >> 1] << 16;
+                 i16[$17_1 + 14 >> 1] = $5_1;
+                 i16[$17_1 + 16 >> 1] = $5_1 >>> 16;
+                 i16[$17_1 + 18 >> 1] = $4_1;
+                 i16[$17_1 + 20 >> 1] = $4_1 >>> 16;
+                 $21_1 = !$21_1;
+                 $25_1 = i32[$10_1 + 4 >> 2];
+                 $20_1 = $22_1;
+                }
+                $7_1 = $7_1 + 1 | 0;
+                continue;
                }
-               $18_1 = $18_1 + 1 | 0;
-               continue label29;
-              } else {
-               while (1) {
-                if ($5_1) {
-                 f32[$6_1 >> 2] = fround(u8[$10_1 | 0] - u8[$7_1 | 0] | 0) * fround(8.0);
-                 $5_1 = $5_1 - 1 | 0;
-                 $7_1 = $7_1 + 1 | 0;
-                 $6_1 = $6_1 + 4 | 0;
-                 $10_1 = $10_1 + 1 | 0;
-                 continue;
-                }
-                break;
-               };
-               $11_1 = $8_1 + $11_1 | 0;
-               $15_1 = $15_1 + $29_1 | 0;
-               $4_1 = $4_1 + $48_1 | 0;
-               $12_1 = $12_1 + 1 | 0;
-               continue;
-              }
-             };
-            }
-            break;
-           };
-           $4_1 = $47($0_1, $3_1, 0, ($17_1 + 16 | 0) + ($33_1 << 12) | 0, $58_1);
-          }
-          i32[$28_1 >> 2] = $4_1;
-          block19 : {
-           if (u8[$24_1 + 7 | 0]) {
-            $10_1 = 0;
-            $12_1 = $32_1;
-            label33 : while (1) {
-             if (($10_1 | 0) == ($56_1 | 0)) {
-              break block19
-             }
-             $5_1 = $8_1;
-             $7_1 = $12_1;
-             $6_1 = $23_1;
-             while (1) if ($5_1) {
-              i8[$7_1 | 0] = u8[$37_1 + u8[$6_1 | 0] | 0];
-              $5_1 = $5_1 - 1 | 0;
-              $7_1 = $7_1 + 1 | 0;
-              $6_1 = $6_1 + 1 | 0;
-              continue;
+               break;
+              };
+              $12_1 = $12_1 + 1 | 0;
+              continue label29;
              } else {
-              $12_1 = $12_1 + $48_1 | 0;
-              $23_1 = $8_1 + $23_1 | 0;
-              $10_1 = $10_1 + 1 | 0;
-              continue label33;
-             };
+              while (1) {
+               if ($4_1) {
+                i32[$11_1 >> 2] = u8[$7_1 | 0] - u8[$6_1 | 0];
+                $4_1 = $4_1 - 1 | 0;
+                $6_1 = $6_1 + 1 | 0;
+                $11_1 = $11_1 + 4 | 0;
+                $7_1 = $7_1 + 1 | 0;
+                continue;
+               }
+               break;
+              };
+              $14_1 = $14_1 + $19_1 | 0;
+              $16_1 = $16_1 + $31_1 | 0;
+              $5_1 = $5_1 + $27_1 | 0;
+              $9_1 = $9_1 + 1 | 0;
+              continue;
+             }
             };
            }
-           $44($32_1, $48_1, $3_1, i8[$24_1 | 0], i8[$24_1 + 1 | 0], $17_1 + 25992 | 0);
-          }
-          if (i32[$28_1 >> 2]) {
-           $48($0_1, $3_1, i8[$24_1 + 6 | 0], $58_1, $32_1, $48_1)
-          }
-          global0 = $17_1 + 26144 | 0;
-          break block20;
+           break;
+          };
+          $4_1 = $48($0_1, $3_1, 0, ($10_1 + 48 | 0) + ($21_1 << 12) | 0, $39_1);
          }
-         if ($29_1) {
-          break block5
+         i32[$34_1 >> 2] = $4_1;
+         block22 : {
+          if (u8[$17_1 + 7 | 0]) {
+           $7_1 = 0;
+           $9_1 = $26_1;
+           label33 : while (1) {
+            if (($7_1 | 0) == ($38_1 | 0)) {
+             break block22
+            }
+            $4_1 = $19_1;
+            $6_1 = $9_1;
+            $11_1 = $15_1;
+            while (1) if ($4_1) {
+             i8[$6_1 | 0] = u8[$46_1 + u8[$11_1 | 0] | 0];
+             $4_1 = $4_1 - 1 | 0;
+             $6_1 = $6_1 + 1 | 0;
+             $11_1 = $11_1 + 1 | 0;
+             continue;
+            } else {
+             $9_1 = $9_1 + $27_1 | 0;
+             $15_1 = $15_1 + $19_1 | 0;
+             $7_1 = $7_1 + 1 | 0;
+             continue label33;
+            };
+           };
+          }
+          $44($26_1, $27_1, $3_1, i8[$17_1 | 0], i8[$17_1 + 1 | 0], $10_1 + 17832 | 0);
          }
-         $45($3_1, 1, $17_1 + 20496 | 0, $7_1);
+         if (i32[$34_1 >> 2]) {
+          $49($0_1, $3_1, i8[$17_1 + 6 | 0], $39_1, $26_1, $27_1)
+         }
+         global0 = $10_1 + 17984 | 0;
+         break block23;
         }
-        $5_1 = 0;
-        $6_1 = ($17_1 + 16 | 0) + ($33_1 ? 0 : 4096) | 0;
-        $49($3_1, $31_1 & 1, $31_1 & 2 ? $7_1 : ($17_1 + 8208 | 0) + ($13_1 << 12) | 0, $6_1);
-        $4_1 = i32[$27_1 + 4 >> 2];
-        if (($3_1 | 0) <= 2) {
-         $5_1 = $41($38_1 + imul(i8[$27_1 + 8 | 0], 12) | 0, u8[$31_1 + 291816 | 0])
-        }
-        $26_1 = fround($46($0_1, $3_1, $6_1, $17_1 + 8 | 0) + fround(fround(f32[$0_1 + 96 >> 2] * fround($4_1 + $5_1 | 0)) * fround(.00390625)));
-        if (!($26_1 < $22_1 ? 0 : $18_1)) {
-         i8[$24_1 + 6 | 0] = $31_1;
-         i16[$24_1 >> 1] = u16[$27_1 + 8 >> 1];
-         $21_1 = i32[$17_1 + 8 >> 2];
-         i32[$17_1 + 12 >> 2] = $21_1;
-         $33_1 = $33_1 ^ 1;
-         $20_1 = $13_1;
-         $22_1 = $26_1;
-        }
-        $18_1 = $18_1 + 1 | 0;
-        continue;
+        $14_1 = $10_1 + 16800 | 0;
+        $26_1 = ($10_1 + 16496 | 0) + imul($12_1, 12) | 0;
+        $24_1 = i8[$26_1 + 8 | 0];
+        $37_1 = i8[$26_1 + 9 | 0];
+        $44($14_1, $19_1, $3_1, $24_1, $37_1, $10_1 + 17832 | 0);
+        $9_1 = 0;
+        $16_1 = $10_1 + 12336 | 0;
+        $5_1 = $8_1;
+        while (1) {
+         $4_1 = $19_1;
+         $6_1 = $14_1;
+         $11_1 = $16_1;
+         $7_1 = $5_1;
+         if (($9_1 | 0) == ($38_1 | 0)) {
+          $4_1 = 0;
+          $5_1 = $10_1 + 8240 | 0;
+          $45($3_1, 0, $10_1 + 12336 | 0, $5_1);
+          $11_1 = $5_1;
+          $5_1 = ($10_1 + 48 | 0) + ($21_1 ? 0 : 4096) | 0;
+          $46($3_1, 0, $11_1, $5_1);
+          $6_1 = i32[$26_1 + 4 >> 2];
+          if (($3_1 | 0) < 3) {
+           $4_1 = $41($36_1 + imul($24_1, 12) | 0, 1)
+          }
+          $22_1 = fround($50($0_1, $3_1, $5_1, $10_1 + 8 | 0) + fround(fround(f32[$0_1 + 96 >> 2] * fround($4_1 + $6_1 | 0)) * fround(.00390625)));
+          if (!($22_1 < $20_1 ? 0 : $12_1)) {
+           i8[$17_1 + 6 | 0] = 0;
+           i8[$17_1 + 1 | 0] = $37_1;
+           i8[$17_1 | 0] = $24_1;
+           $21_1 = $21_1 ^ 1;
+           $25_1 = i32[$10_1 + 8 >> 2];
+           $20_1 = $22_1;
+           $13_1 = $12_1;
+          }
+          $12_1 = $12_1 + 1 | 0;
+          continue label34;
+         } else {
+          while (1) {
+           if ($4_1) {
+            i32[$11_1 >> 2] = u8[$7_1 | 0] - u8[$6_1 | 0];
+            $4_1 = $4_1 - 1 | 0;
+            $6_1 = $6_1 + 1 | 0;
+            $11_1 = $11_1 + 4 | 0;
+            $7_1 = $7_1 + 1 | 0;
+            continue;
+           }
+           break;
+          };
+          $14_1 = $14_1 + $19_1 | 0;
+          $16_1 = $16_1 + $31_1 | 0;
+          $5_1 = $5_1 + $27_1 | 0;
+          $9_1 = $9_1 + 1 | 0;
+          continue;
+         }
+        };
        };
       }
-      block21 : {
-       if (!$7_1) {
-        $5_1 = 0;
-        $15_1 = 0;
-        $12_1 = 13;
-        break block21;
+      block24 : {
+       if (!$6_1) {
+        $5_1 = 13;
+        $14_1 = 0;
+        $4_1 = 0;
+        break block24;
        }
        $22_1 = fround(0.0);
-       $15_1 = 0;
-       $11_1 = u8[$17_1 + 24820 | 0];
-       $5_1 = 0;
+       $14_1 = 0;
+       $5_1 = u8[$10_1 + 16660 | 0];
+       $4_1 = 0;
        while (1) {
-        if (($5_1 | 0) == 156) {
-         $5_1 = -3
+        if (($4_1 | 0) == 156) {
+         $5_1 = 4
         } else {
-         $12_1 = ($17_1 + 24656 | 0) + $5_1 | 0;
-         $6_1 = u8[$12_1 + 8 | 0];
-         $4_1 = $6_1 << 24 >> 24;
-         block22 : {
-          if ($4_1 - 9 >>> 0 < 4294967288) {
-           break block22
+         $11_1 = ($10_1 + 16496 | 0) + $4_1 | 0;
+         $9_1 = u8[$11_1 + 8 | 0];
+         $16_1 = $9_1 << 24 >> 24;
+         block25 : {
+          if ($16_1 - 9 >>> 0 < 4294967288) {
+           break block25
           }
-          if (($6_1 | 0) == ($11_1 | 0) & ($7_1 | 0) != 1) {
-           break block22
+          if (($5_1 | 0) == ($9_1 | 0) & ($6_1 | 0) != 1) {
+           break block25
           }
-          $6_1 = $4_1;
-          $26_1 = f32[$12_1 >> 2];
-          $4_1 = !$15_1 | $26_1 < $22_1;
-          $15_1 = $4_1 ? $6_1 : $15_1;
-          $22_1 = $4_1 ? $26_1 : $22_1;
+          $20_1 = f32[$11_1 >> 2];
+          $11_1 = !$14_1 | $20_1 < $22_1;
+          $14_1 = $11_1 ? $16_1 : $14_1;
+          $22_1 = $11_1 ? $20_1 : $22_1;
          }
-         $5_1 = $5_1 + 12 | 0;
+         $4_1 = $4_1 + 12 | 0;
          continue;
         }
         break;
        };
-       $12_1 = 4;
+       $4_1 = -3;
       }
-      while (1) if (($5_1 | 0) == ($12_1 | 0)) {
-       $7_1 = $7_1 + 1 | 0;
-       continue label36;
+      while (1) if (($4_1 | 0) == ($5_1 | 0)) {
+       $6_1 = $6_1 + 1 | 0;
+       continue label38;
       } else {
-       if (!($5_1 ? 0 : $7_1)) {
-        $29_1 = $7_1 ? $5_1 : 0;
-        i8[$17_1 + 24593 | 0] = $29_1;
-        $11_1 = $7_1 ? $15_1 : $5_1;
-        i8[$17_1 + 24592 | 0] = $11_1;
-        $4_1 = $17_1 + 24960 | 0;
-        $44($4_1, $8_1, $3_1, $11_1 << 24 >> 24, $29_1 << 24 >> 24, $17_1 + 25992 | 0);
-        i32[$17_1 + 24652 >> 2] = 0;
-        $50($0_1, $17_1 + 24620 | 0, $1_1, $2_1, $17_1 + 24592 | 0);
-        $6_1 = $51($4_1, $19_1, $48_1, $8_1);
-        $9_1 = ($17_1 + 24656 | 0) + imul($10_1, 12) | 0;
-        i8[$9_1 + 9 | 0] = $29_1;
-        i8[$9_1 + 8 | 0] = $11_1;
-        $4_1 = i32[$17_1 + 24652 >> 2];
-        i32[$9_1 + 4 >> 2] = $4_1;
-        f32[$9_1 >> 2] = fround(fround(f32[$0_1 + 100 >> 2] * fround($4_1 >>> 0)) * fround(.00390625)) + fround($6_1 | 0);
-        $10_1 = $10_1 + 1 | 0;
+       if (!($4_1 ? 0 : $6_1)) {
+        $9_1 = $6_1 ? $4_1 : 0;
+        i8[$10_1 + 16439 | 0] = $9_1;
+        $16_1 = $6_1 ? $14_1 : $4_1;
+        i8[$10_1 + 16438 | 0] = $16_1;
+        $11_1 = $10_1 + 16800 | 0;
+        $44($11_1, $19_1, $3_1, $16_1 << 24 >> 24, $9_1 << 24 >> 24, $10_1 + 17832 | 0);
+        i32[$10_1 + 16492 >> 2] = 0;
+        $51($0_1, $10_1 + 16460 | 0, $1_1, $2_1, $10_1 + 16438 | 0);
+        $26_1 = $52($11_1, $8_1, $27_1, $19_1);
+        $11_1 = ($10_1 + 16496 | 0) + imul($7_1, 12) | 0;
+        i8[$11_1 + 9 | 0] = $9_1;
+        i8[$11_1 + 8 | 0] = $16_1;
+        $9_1 = i32[$10_1 + 16492 >> 2];
+        i32[$11_1 + 4 >> 2] = $9_1;
+        f32[$11_1 >> 2] = fround(fround(f32[$0_1 + 100 >> 2] * fround($9_1 >>> 0)) * fround(.00390625)) + fround($26_1 | 0);
+        $7_1 = $7_1 + 1 | 0;
        }
-       $5_1 = $5_1 + 1 | 0;
+       $4_1 = $4_1 + 1 | 0;
        continue;
       };
      }
      break;
     };
-    i32[$16_1 + 4152 >> 2] = 0;
-    i32[$16_1 + 4156 >> 2] = 0;
+    i32[$18_1 + 4152 >> 2] = 0;
+    i32[$18_1 + 4156 >> 2] = 0;
     if (i32[$0_1 + 16 >> 2] >= 2) {
-     $25_1 = $16_1 + 26 | 0;
-     $38_1 = $16_1 + 4 | 0;
-     $9_1 = $16_1 + 4152 | 0;
-     $18_1 = 0;
-     $15_1 = 0;
-     $39_1 = 0;
-     $44_1 = 0;
-     $14_1 = global0 - 28208 | 0;
-     global0 = $14_1;
-     $40_1 = i32[$0_1 + 40 >> 2];
-     $28_1 = i32[$0_1 + 20 >> 2];
-     $42($0_1, 1, $1_1, $2_1, $3_1, $14_1 + 27904 | 0);
-     $42($0_1, 2, $1_1, $2_1, $3_1, $14_1 + 28056 | 0);
-     $34_1 = $3_1 - $28_1 | 0;
-     $10_1 = 4 << $34_1;
-     $49_1 = ($10_1 | 0) > 0 ? $10_1 : 0;
-     $6_1 = i32[$0_1 + 72 >> 2];
-     $47_1 = $2_1 << 2 >> $28_1;
-     $5_1 = $47_1 << $28_1;
-     $7_1 = i32[$0_1 + 36 >> 2];
-     $8_1 = $1_1 << 2 >> $28_1;
-     $4_1 = $8_1 << $28_1;
-     $19_1 = $6_1 + ($5_1 + imul($7_1, $4_1 + 1 | 0) | 0) | 0;
-     $13_1 = $5_1 + ($6_1 + imul($4_1, $7_1) | 0) | 0;
-     $12_1 = $10_1 << 1;
-     $23_1 = $7_1 << $28_1;
-     $20_1 = $14_1 + 25856 | 0;
-     $11_1 = 0;
-     label38 : while (1) {
-      if (($15_1 | 0) != ($49_1 | 0)) {
-       $4_1 = 0;
-       $5_1 = 0;
-       while (1) if (($5_1 | 0) == ($10_1 | 0)) {
-        $19_1 = $19_1 + $23_1 | 0;
-        $20_1 = $12_1 + $20_1 | 0;
-        $13_1 = $13_1 + $23_1 | 0;
-        $15_1 = $15_1 + 1 | 0;
-        continue label38;
+     $15_1 = $18_1 + 26 | 0;
+     $28_1 = $18_1 + 4 | 0;
+     $46_1 = $18_1 + 4152 | 0;
+     $9_1 = 0;
+     $25_1 = 0;
+     $26_1 = 0;
+     $32_1 = 0;
+     $38_1 = 0;
+     $12_1 = global0 - 28208 | 0;
+     global0 = $12_1;
+     $24_1 = i32[$0_1 + 40 >> 2];
+     $4_1 = i32[$0_1 + 20 >> 2];
+     $42($0_1, 1, $1_1, $2_1, $3_1, $12_1 + 27904 | 0);
+     $42($0_1, 2, $1_1, $2_1, $3_1, $12_1 + 28056 | 0);
+     $8_1 = $3_1 - $4_1 | 0;
+     $5_1 = 4 << $8_1;
+     $29_1 = ($5_1 | 0) > 0 ? $5_1 : 0;
+     $11_1 = i32[$0_1 + 72 >> 2];
+     $17_1 = $2_1 << 2 >> $4_1;
+     $14_1 = $17_1 << $4_1;
+     $6_1 = i32[$0_1 + 36 >> 2];
+     $10_1 = $1_1 << 2 >> $4_1;
+     $16_1 = $10_1 << $4_1;
+     $7_1 = $11_1 + ($14_1 + imul($6_1, $16_1 + 1 | 0) | 0) | 0;
+     $23_1 = $14_1 + ($11_1 + imul($6_1, $16_1) | 0) | 0;
+     $19_1 = $5_1 << 1;
+     $14_1 = $6_1 << $4_1;
+     $16_1 = $12_1 + 25856 | 0;
+     $13_1 = 0;
+     label40 : while (1) {
+      if (($9_1 | 0) != ($29_1 | 0)) {
+       $6_1 = 0;
+       $11_1 = 0;
+       while (1) if (($5_1 | 0) == ($11_1 | 0)) {
+        $7_1 = $7_1 + $14_1 | 0;
+        $16_1 = $16_1 + $19_1 | 0;
+        $23_1 = $14_1 + $23_1 | 0;
+        $9_1 = $9_1 + 1 | 0;
+        continue label40;
        } else {
-        $32_1 = $4_1 + $20_1 | 0;
-        block23 : {
-         if ($28_1) {
-          $7_1 = $4_1 + $19_1 | 0;
-          $6_1 = $4_1 + $13_1 | 0;
-          $6_1 = (u8[$7_1 | 0] + (u8[$6_1 + 1 | 0] + u8[$6_1 | 0] | 0) | 0) + u8[$7_1 + 1 | 0] << 1;
-          break block23;
+        $31_1 = $6_1 + $16_1 | 0;
+        block26 : {
+         if ($4_1) {
+          $21_1 = $6_1 + $7_1 | 0;
+          $27_1 = $6_1 + $23_1 | 0;
+          $21_1 = (u8[$21_1 | 0] + (u8[$27_1 + 1 | 0] + u8[$27_1 | 0] | 0) | 0) + u8[$21_1 + 1 | 0] << 1;
+          break block26;
          }
-         $6_1 = u8[$5_1 + $13_1 | 0] << 3;
+         $21_1 = u8[$11_1 + $23_1 | 0] << 3;
         }
-        i16[$32_1 >> 1] = $6_1;
-        $4_1 = $4_1 + 2 | 0;
-        $5_1 = $5_1 + 1 | 0;
-        $11_1 = $6_1 + $11_1 | 0;
+        i16[$31_1 >> 1] = $21_1;
+        $6_1 = $6_1 + 2 | 0;
+        $11_1 = $11_1 + 1 | 0;
+        $13_1 = $13_1 + $21_1 | 0;
         continue;
        };
       }
       break;
      };
-     $4_1 = $34_1 << 1;
-     $5_1 = $4_1 + 4 | 0;
-     $6_1 = $5_1 ? (1 << $4_1 + 3) + $11_1 >> $5_1 : $11_1;
-     $5_1 = imul($10_1, $10_1);
-     $4_1 = $14_1 + 25856 | 0;
+     $6_1 = $8_1 << 1;
+     $4_1 = $6_1 + 4 | 0;
+     $4_1 = $4_1 ? (1 << $6_1 + 3) + $13_1 >> $4_1 : $13_1;
+     $11_1 = imul($5_1, $5_1);
+     $6_1 = $12_1 + 25856 | 0;
      while (1) {
-      if ($5_1) {
-       i16[$4_1 >> 1] = u16[$4_1 >> 1] - $6_1;
-       $5_1 = $5_1 - 1 | 0;
-       $4_1 = $4_1 + 2 | 0;
+      if ($11_1) {
+       i16[$6_1 >> 1] = u16[$6_1 >> 1] - $4_1;
+       $11_1 = $11_1 - 1 | 0;
+       $6_1 = $6_1 + 2 | 0;
        continue;
       }
       break;
      };
-     i32[$14_1 + 24644 >> 2] = 0;
-     i32[$14_1 + 24648 >> 2] = 2;
-     i32[$14_1 + 24636 >> 2] = 32768;
-     i32[$14_1 + 24640 >> 2] = 15;
-     i32[$14_1 + 24628 >> 2] = 0;
-     i32[$14_1 + 24632 >> 2] = 0;
-     i32[$14_1 + 24620 >> 2] = 0;
-     i32[$14_1 + 24624 >> 2] = 0;
-     $5_1 = u16[$25_1 + 18 >> 1] | u16[$25_1 + 20 >> 1] << 16;
-     $4_1 = u16[$25_1 + 14 >> 1] | u16[$25_1 + 16 >> 1] << 16;
-     i16[$14_1 + 24606 >> 1] = $4_1;
-     i16[$14_1 + 24608 >> 1] = $4_1 >>> 16;
-     i16[$14_1 + 24610 >> 1] = $5_1;
-     i16[$14_1 + 24612 >> 1] = $5_1 >>> 16;
-     $4_1 = u16[$25_1 + 12 >> 1] | u16[$25_1 + 14 >> 1] << 16;
-     i32[$14_1 + 24600 >> 2] = u16[$25_1 + 8 >> 1] | u16[$25_1 + 10 >> 1] << 16;
-     i32[$14_1 + 24604 >> 2] = $4_1;
-     $4_1 = u16[$25_1 + 4 >> 1] | u16[$25_1 + 6 >> 1] << 16;
-     i32[$14_1 + 24592 >> 2] = u16[$25_1 >> 1] | u16[$25_1 + 2 >> 1] << 16;
-     i32[$14_1 + 24596 >> 2] = $4_1;
-     $29_1 = $10_1 << 1;
-     $50_1 = imul($8_1, $40_1);
-     $30_1 = $0_1 + 60 | 0;
+     i32[$12_1 + 24644 >> 2] = 0;
+     i32[$12_1 + 24648 >> 2] = 2;
+     i32[$12_1 + 24636 >> 2] = 32768;
+     i32[$12_1 + 24640 >> 2] = 15;
+     i32[$12_1 + 24628 >> 2] = 0;
+     i32[$12_1 + 24632 >> 2] = 0;
+     i32[$12_1 + 24620 >> 2] = 0;
+     i32[$12_1 + 24624 >> 2] = 0;
+     $4_1 = u16[$15_1 + 18 >> 1] | u16[$15_1 + 20 >> 1] << 16;
+     $6_1 = u16[$15_1 + 14 >> 1] | u16[$15_1 + 16 >> 1] << 16;
+     i16[$12_1 + 24606 >> 1] = $6_1;
+     i16[$12_1 + 24608 >> 1] = $6_1 >>> 16;
+     i16[$12_1 + 24610 >> 1] = $4_1;
+     i16[$12_1 + 24612 >> 1] = $4_1 >>> 16;
+     $4_1 = u16[$15_1 + 12 >> 1] | u16[$15_1 + 14 >> 1] << 16;
+     i32[$12_1 + 24600 >> 2] = u16[$15_1 + 8 >> 1] | u16[$15_1 + 10 >> 1] << 16;
+     i32[$12_1 + 24604 >> 2] = $4_1;
+     $4_1 = u16[$15_1 + 4 >> 1] | u16[$15_1 + 6 >> 1] << 16;
+     i32[$12_1 + 24592 >> 2] = u16[$15_1 >> 1] | u16[$15_1 + 2 >> 1] << 16;
+     i32[$12_1 + 24596 >> 2] = $4_1;
+     $31_1 = $5_1 << 1;
+     $27_1 = imul($10_1, $24_1);
+     $39_1 = $0_1 + 60 | 0;
      while (1) {
-      if (($18_1 | 0) == 14) {
-       $43($14_1 + 24656 | 0, 14);
-       $29_1 = $10_1 << 2;
-       $42_1 = fround(0.0);
-       label41 : while (1) {
-        block24 : {
-         if (($39_1 | 0) == 3) {
-          break block24
-         }
-         $41_1 = ($14_1 + 24656 | 0) + imul($39_1, 12) | 0;
-         if (f32[$41_1 >> 2] >= fround(1000000015047466219876688.0e6)) {
-          break block24
-         }
-         $12_1 = 0;
-         $27_1 = i8[$41_1 + 8 | 0];
-         $32_1 = ($27_1 | 0) != 13 ? $27_1 : 0;
-         $18_1 = ($14_1 + 16 | 0) + ($44_1 ? 0 : 8192) | 0;
-         $4_1 = ($34_1 | 0) != 3 ? u8[$27_1 + 294980 | 0] : 0;
-         $28_1 = $4_1 & 1;
-         $23_1 = $4_1 >>> 1 | 0;
-         $8_1 = $41_1 + 10 | 0;
-         $22_1 = fround(fround(f32[$0_1 + 96 >> 2] * fround(i32[$41_1 + 4 >> 2])) * fround(.00390625));
-         $31_1 = i8[$41_1 + 9 | 0];
-         label42 : while (1) {
-          if (($12_1 | 0) == 2) {
-           if (!($22_1 < $42_1 ? 0 : $39_1)) {
-            i8[$25_1 + 3 | 0] = $31_1;
-            i8[$25_1 + 2 | 0] = $27_1;
-            i16[$25_1 + 4 >> 1] = u16[$41_1 + 10 >> 1];
-            $44_1 = $44_1 ^ 1;
-            $51_1 = i32[$14_1 + 12 >> 2];
-            $43_1 = i32[$14_1 + 8 >> 2];
-            $42_1 = $22_1;
-           }
-           $39_1 = $39_1 + 1 | 0;
-           continue label41;
-          }
-          $15_1 = $12_1 + 1 | 0;
-          $5_1 = i32[$30_1 + ($15_1 << 2) >> 2];
-          $4_1 = $14_1 + 24832 | 0;
-          $44($4_1, $10_1, $34_1, $32_1, $31_1, ($14_1 + 27904 | 0) + imul($12_1, 152) | 0);
-          if (($27_1 | 0) == 13) {
-           $52($4_1, $10_1, $10_1, $14_1 + 25856 | 0, i8[$8_1 + $12_1 | 0])
-          }
-          $13_1 = $47_1 + ($5_1 + $50_1 | 0) | 0;
-          $20_1 = 0;
-          $6_1 = $14_1 + 20496 | 0;
-          $19_1 = $14_1 + 24832 | 0;
-          while (1) {
-           $4_1 = $10_1;
-           $5_1 = $19_1;
-           $7_1 = $6_1;
-           $11_1 = $13_1;
-           if (($20_1 | 0) == ($49_1 | 0)) {
-            $4_1 = $14_1 + 16400 | 0;
-            $45($34_1, $23_1, $14_1 + 20496 | 0, $4_1);
-            $5_1 = $4_1;
-            $4_1 = $18_1 + ($12_1 << 12) | 0;
-            $49($34_1, $28_1, $5_1, $4_1);
-            $22_1 = fround($22_1 + $46($0_1, $34_1, $4_1, ($14_1 + 8 | 0) + ($12_1 << 2) | 0));
-            $12_1 = $15_1;
-            continue label42;
-           } else {
-            while (1) {
-             if ($4_1) {
-              i32[$7_1 >> 2] = u8[$11_1 | 0] - u8[$5_1 | 0];
-              $4_1 = $4_1 - 1 | 0;
-              $5_1 = $5_1 + 1 | 0;
-              $7_1 = $7_1 + 4 | 0;
-              $11_1 = $11_1 + 1 | 0;
-              continue;
-             }
-             break;
-            };
-            $19_1 = $10_1 + $19_1 | 0;
-            $6_1 = $6_1 + $29_1 | 0;
-            $13_1 = $13_1 + $40_1 | 0;
-            $20_1 = $20_1 + 1 | 0;
-            continue;
-           }
-          };
-         };
-        }
-        break;
-       };
-       i32[$14_1 + 8 >> 2] = $43_1;
-       i32[$14_1 + 12 >> 2] = $51_1;
-       $15_1 = $0_1 + 76 | 0;
-       $11_1 = ($14_1 + 16 | 0) + ($44_1 << 13) | 0;
-       $7_1 = $14_1 + 27904 | 0;
-       $12_1 = ($34_1 | 0) == 3;
-       $4_1 = -8;
+      if (($30_1 | 0) == 14) {
+       $43($12_1 + 24656 | 0, 14);
+       $36_1 = $5_1 << 2;
+       $37_1 = $10_1 >> 2;
+       $40_1 = $17_1 >> 2;
+       $22_1 = fround(0.0);
+       $30_1 = 1;
        while (1) {
-        if ($4_1) {
-         $8_1 = $47_1 + ($50_1 + i32[($4_1 + $15_1 | 0) + 8 >> 2] | 0) | 0;
-         $6_1 = ($4_1 + $9_1 | 0) + 8 | 0;
-         if (i32[($4_1 + $14_1 | 0) + 16 >> 2]) {
-          $5_1 = $47($0_1, $34_1, 1, $11_1, i32[($4_1 + $38_1 | 0) + 8 >> 2])
-         } else {
-          $5_1 = 0
-         }
-         i32[$6_1 >> 2] = $5_1;
-         $5_1 = u8[$25_1 + 2 | 0];
-         $44($8_1, $40_1, $34_1, (($5_1 | 0) != 13 ? $5_1 : 0) << 24 >> 24, i8[$25_1 + 3 | 0], $7_1);
-         if (u8[$25_1 + 2 | 0] == 13) {
-          $52($8_1, $40_1, $10_1, $14_1 + 25856 | 0, i8[$25_1 + (($4_1 | 0) == -8 ? 4 : 5) | 0])
-         }
-         if (i32[$6_1 >> 2]) {
-          $48($0_1, $34_1, $12_1 ? 0 : u8[i8[$25_1 + 2 | 0] + 294980 | 0], i32[($4_1 + $38_1 | 0) + 8 >> 2], $8_1, $40_1)
-         }
-         $11_1 = $11_1 + 4096 | 0;
-         $7_1 = $7_1 + 152 | 0;
-         $4_1 = $4_1 + 4 | 0;
-         continue;
-        }
-        break;
-       };
-       global0 = $14_1 + 28208 | 0;
-      } else {
-       $8_1 = ($14_1 + 24656 | 0) + imul($18_1, 12) | 0;
-       i8[$8_1 + 8 | 0] = $18_1;
-       $15_1 = 0;
-       $27_1 = i8[$25_1 | 0] == ($18_1 | 0) ? u8[$25_1 + 1 | 0] : 0;
-       i8[$8_1 + 9 | 0] = $27_1;
-       i16[$8_1 + 10 >> 1] = 0;
-       $32_1 = ($18_1 | 0) == 13;
-       $28_1 = $32_1 ? 0 : $18_1;
-       $31_1 = $8_1 + 10 | 0;
-       $23_1 = $27_1 << 24 >> 24;
-       $52_1 = fround(0.0);
-       block27 : {
-        block26 : {
+        if (($25_1 | 0) == 14) {
+         i32[$12_1 + 8 >> 2] = $38_1;
+         i32[$12_1 + 12 >> 2] = $32_1;
+         $11_1 = $0_1 + 76 | 0;
+         $13_1 = ($12_1 + 16 | 0) + ($26_1 << 13) | 0;
+         $19_1 = $12_1 + 27904 | 0;
+         $9_1 = ($8_1 | 0) == 3;
+         $6_1 = -8;
          while (1) {
-          block25 : {
-           if (($15_1 | 0) == 2) {
-            $4_1 = u8[$31_1 | 0];
-            if ($32_1) {
-             break block25
-            }
-            $5_1 = u8[$8_1 + 11 | 0];
-            break block26;
+          if ($6_1) {
+           $4_1 = $17_1 + ($27_1 + i32[($6_1 + $11_1 | 0) + 8 >> 2] | 0) | 0;
+           $14_1 = ($6_1 + $46_1 | 0) + 8 | 0;
+           if (i32[($6_1 + $12_1 | 0) + 16 >> 2]) {
+            $7_1 = $48($0_1, $8_1, 1, $13_1, i32[($6_1 + $28_1 | 0) + 8 >> 2])
+           } else {
+            $7_1 = 0
            }
-           $12_1 = $15_1 + 1 | 0;
-           $4_1 = i32[$30_1 + ($12_1 << 2) >> 2];
-           $44($14_1 + 24832 | 0, $10_1, $34_1, $28_1, $23_1, ($14_1 + 27904 | 0) + imul($15_1, 152) | 0);
-           $11_1 = $47_1 + ($4_1 + $50_1 | 0) | 0;
-           if (($18_1 | 0) == 13) {
-            $42_1 = fround(0.0);
-            $13_1 = 0;
-            $20_1 = $14_1 + 25856 | 0;
-            $19_1 = u8[$14_1 + 24832 | 0];
-            $6_1 = $11_1;
-            $26_1 = fround(0.0);
-            label47 : while (1) {
-             if (($13_1 | 0) != ($49_1 | 0)) {
-              $4_1 = $10_1;
-              $5_1 = $6_1;
-              $7_1 = $20_1;
-              while (1) if ($4_1) {
-               $4_1 = $4_1 - 1 | 0;
-               $22_1 = fround(i16[$7_1 >> 1]);
-               $42_1 = fround(fround($22_1 * $22_1) + $42_1);
-               $26_1 = fround(fround($22_1 * fround(u8[$5_1 | 0] - $19_1 | 0)) + $26_1);
-               $5_1 = $5_1 + 1 | 0;
-               $7_1 = $7_1 + 2 | 0;
-               continue;
-              } else {
-               $6_1 = $6_1 + $40_1 | 0;
-               $20_1 = $20_1 + $29_1 | 0;
-               $13_1 = $13_1 + 1 | 0;
-               continue label47;
-              };
-             }
-             break;
-            };
-            $22_1 = fround(0.0);
-            if ($42_1 > fround(0.0)) {
-             $22_1 = fround(fround($26_1 * fround(64.0)) / $42_1)
-            }
-            $4_1 = ~~fround($22_1 + ($22_1 < fround(0.0) ? fround(-.5) : fround(.5)));
-            $4_1 = ($4_1 | 0) <= -16 ? -16 : $4_1;
-            $4_1 = ($4_1 | 0) >= 16 ? 16 : $4_1;
-            i8[$15_1 + $31_1 | 0] = $4_1;
-            $52($14_1 + 24832 | 0, $10_1, $10_1, $14_1 + 25856 | 0, $4_1);
+           i32[$14_1 >> 2] = $7_1;
+           $16_1 = u8[$15_1 + 2 | 0];
+           $44($4_1, $24_1, $8_1, (($16_1 | 0) != 13 ? $16_1 : 0) << 24 >> 24, i8[$15_1 + 3 | 0], $19_1);
+           if (u8[$15_1 + 2 | 0] == 13) {
+            $53($4_1, $24_1, $5_1, $12_1 + 25856 | 0, i8[$15_1 + (($6_1 | 0) == -8 ? 4 : 5) | 0])
            }
-           $52_1 = fround($52_1 + fround($51($14_1 + 24832 | 0, $11_1, $40_1, $10_1) | 0));
-           $15_1 = $12_1;
+           if (i32[$14_1 >> 2]) {
+            $49($0_1, $8_1, $9_1 ? 0 : u8[i8[$15_1 + 2 | 0] + 294979 | 0], i32[($6_1 + $28_1 | 0) + 8 >> 2], $4_1, $24_1)
+           }
+           $13_1 = $13_1 + 4096 | 0;
+           $19_1 = $19_1 + 152 | 0;
+           $6_1 = $6_1 + 4 | 0;
            continue;
           }
           break;
          };
-         $5_1 = u8[$8_1 + 11 | 0];
+         global0 = $12_1 + 28208 | 0;
+        } else {
+         block27 : {
+          $10_1 = ($12_1 + 24656 | 0) + imul($25_1, 12) | 0;
+          if (f32[$10_1 >> 2] >= fround(1000000015047466219876688.0e6)) {
+           break block27
+          }
+          block28 : {
+           if ($25_1 >>> 0 < 3) {
+            break block28
+           }
+           $4_1 = u8[$10_1 + 8 | 0];
+           if (!$4_1) {
+            break block28
+           }
+           if (($4_1 | 0) == u8[$15_1 | 0]) {
+            break block28
+           }
+           switch ($4_1 - 9 | 0) {
+           case 0:
+           case 4:
+            break block28;
+           default:
+            break block27;
+           };
+          }
+          $9_1 = 0;
+          $21_1 = i8[$10_1 + 8 | 0];
+          $41_1 = ($21_1 | 0) != 13 ? $21_1 : 0;
+          $47_1 = ($12_1 + 16 | 0) + ($26_1 ? 0 : 8192) | 0;
+          $34_1 = ($8_1 | 0) != 3 ? u8[$21_1 + 294979 | 0] : 0;
+          $43_1 = $34_1 & 1;
+          $44_1 = $34_1 >>> 1 | 0;
+          $48_1 = $10_1 + 10 | 0;
+          $20_1 = fround(fround(f32[$0_1 + 96 >> 2] * fround(i32[$10_1 + 4 >> 2])) * fround(.00390625));
+          $31_1 = i8[$10_1 + 9 | 0];
+          label44 : while (1) {
+           if (($9_1 | 0) == 2) {
+            if ($20_1 < $22_1 | $30_1) {
+             i8[$15_1 + 3 | 0] = $31_1;
+             i8[$15_1 + 2 | 0] = $21_1;
+             i16[$15_1 + 4 >> 1] = u16[$10_1 + 10 >> 1];
+             $26_1 = !$26_1;
+             $32_1 = i32[$12_1 + 12 >> 2];
+             $38_1 = i32[$12_1 + 8 >> 2];
+             $22_1 = $20_1;
+            }
+            $30_1 = 0;
+            break block27;
+           }
+           $14_1 = $9_1 + 1 | 0;
+           $6_1 = i32[$39_1 + ($14_1 << 2) >> 2];
+           $4_1 = $12_1 + 24832 | 0;
+           $44($4_1, $5_1, $8_1, $41_1, $31_1, ($12_1 + 27904 | 0) + imul($9_1, 152) | 0);
+           if (($21_1 | 0) == 13) {
+            $53($4_1, $5_1, $5_1, $12_1 + 25856 | 0, i8[$9_1 + $48_1 | 0])
+           }
+           $23_1 = 0;
+           $16_1 = $12_1 + 20496 | 0;
+           $4_1 = $12_1 + 24832 | 0;
+           $42_1 = $17_1 + ($6_1 + $27_1 | 0) | 0;
+           $7_1 = $42_1;
+           while (1) {
+            $6_1 = $5_1;
+            $11_1 = $4_1;
+            $19_1 = $16_1;
+            $13_1 = $7_1;
+            if (($23_1 | 0) == ($29_1 | 0)) {
+             $4_1 = $12_1 + 16400 | 0;
+             $45($8_1, $44_1, $12_1 + 20496 | 0, $4_1);
+             $11_1 = $4_1;
+             $4_1 = $47_1 + ($9_1 << 12) | 0;
+             $46($8_1, $43_1, $11_1, $4_1);
+             $20_1 = fround($20_1 + $47($0_1, $14_1, $8_1, $34_1, $4_1, $12_1 + 24832 | 0, $42_1, $40_1, $37_1, $15_1, ($12_1 + 8 | 0) + ($9_1 << 2) | 0));
+             $9_1 = $14_1;
+             continue label44;
+            } else {
+             while (1) {
+              if ($6_1) {
+               i32[$19_1 >> 2] = u8[$13_1 | 0] - u8[$11_1 | 0];
+               $6_1 = $6_1 - 1 | 0;
+               $11_1 = $11_1 + 1 | 0;
+               $19_1 = $19_1 + 4 | 0;
+               $13_1 = $13_1 + 1 | 0;
+               continue;
+              }
+              break;
+             };
+             $4_1 = $4_1 + $5_1 | 0;
+             $16_1 = $16_1 + $36_1 | 0;
+             $7_1 = $7_1 + $24_1 | 0;
+             $23_1 = $23_1 + 1 | 0;
+             continue;
+            }
+           };
+          };
+         }
+         $25_1 = $25_1 + 1 | 0;
+         continue;
+        }
+        break;
+       };
+      } else {
+       $7_1 = ($12_1 + 24656 | 0) + imul($30_1, 12) | 0;
+       i8[$7_1 + 8 | 0] = $30_1;
+       $9_1 = 0;
+       $21_1 = i8[$15_1 | 0] == ($30_1 | 0) ? u8[$15_1 + 1 | 0] : 0;
+       i8[$7_1 + 9 | 0] = $21_1;
+       i16[$7_1 + 10 >> 1] = 0;
+       $36_1 = ($30_1 | 0) == 13;
+       $37_1 = $36_1 ? 0 : $30_1;
+       $34_1 = $7_1 + 10 | 0;
+       $40_1 = $21_1 << 24 >> 24;
+       $45_1 = fround(0.0);
+       block31 : {
+        block30 : {
+         while (1) {
+          block29 : {
+           if (($9_1 | 0) == 2) {
+            $4_1 = u8[$34_1 | 0];
+            if ($36_1) {
+             break block29
+            }
+            $11_1 = u8[$7_1 + 11 | 0];
+            break block30;
+           }
+           $14_1 = $9_1 + 1 | 0;
+           $4_1 = i32[$39_1 + ($14_1 << 2) >> 2];
+           $44($12_1 + 24832 | 0, $5_1, $8_1, $37_1, $40_1, ($12_1 + 27904 | 0) + imul($9_1, 152) | 0);
+           $13_1 = $17_1 + ($4_1 + $27_1 | 0) | 0;
+           if (($30_1 | 0) == 13) {
+            $22_1 = fround(0.0);
+            $23_1 = 0;
+            $16_1 = $12_1 + 25856 | 0;
+            $41_1 = u8[$12_1 + 24832 | 0];
+            $4_1 = $13_1;
+            $35_1 = fround(0.0);
+            label49 : while (1) {
+             if (($23_1 | 0) != ($29_1 | 0)) {
+              $6_1 = $5_1;
+              $11_1 = $4_1;
+              $19_1 = $16_1;
+              while (1) if ($6_1) {
+               $6_1 = $6_1 - 1 | 0;
+               $20_1 = fround(i16[$19_1 >> 1]);
+               $22_1 = fround(fround($20_1 * $20_1) + $22_1);
+               $35_1 = fround(fround($20_1 * fround(u8[$11_1 | 0] - $41_1 | 0)) + $35_1);
+               $11_1 = $11_1 + 1 | 0;
+               $19_1 = $19_1 + 2 | 0;
+               continue;
+              } else {
+               $4_1 = $4_1 + $24_1 | 0;
+               $16_1 = $16_1 + $31_1 | 0;
+               $23_1 = $23_1 + 1 | 0;
+               continue label49;
+              };
+             }
+             break;
+            };
+            $20_1 = fround(0.0);
+            if ($22_1 > fround(0.0)) {
+             $20_1 = fround(fround($35_1 * fround(64.0)) / $22_1)
+            }
+            $4_1 = ~~fround($20_1 + ($20_1 < fround(0.0) ? fround(-.5) : fround(.5)));
+            $4_1 = ($4_1 | 0) <= -16 ? -16 : $4_1;
+            $4_1 = ($4_1 | 0) >= 16 ? 16 : $4_1;
+            i8[$9_1 + $34_1 | 0] = $4_1;
+            $53($12_1 + 24832 | 0, $5_1, $5_1, $12_1 + 25856 | 0, $4_1);
+           }
+           $45_1 = fround($45_1 + fround($52($12_1 + 24832 | 0, $13_1, $24_1, $5_1) | 0));
+           $9_1 = $14_1;
+           continue;
+          }
+          break;
+         };
+         $11_1 = u8[$7_1 + 11 | 0];
          $22_1 = fround(1000000015047466219876688.0e6);
-         if (!($4_1 | $5_1)) {
-          break block27
+         if (!($4_1 | $11_1)) {
+          break block31
          }
         }
-        i8[$14_1 + 24597 | 0] = $5_1;
-        i8[$14_1 + 24596 | 0] = $4_1;
-        i8[$14_1 + 24595 | 0] = $27_1;
-        i8[$14_1 + 24594 | 0] = $18_1;
-        i32[$14_1 + 24652 >> 2] = 0;
-        $53($0_1, $14_1 + 24620 | 0, $14_1 + 24592 | 0);
-        $4_1 = i32[$14_1 + 24652 >> 2];
-        i32[$8_1 + 4 >> 2] = $4_1;
-        $22_1 = fround($52_1 + fround(fround(f32[$0_1 + 100 >> 2] * fround($4_1 >>> 0)) * fround(.00390625)));
+        i8[$12_1 + 24597 | 0] = $11_1;
+        i8[$12_1 + 24596 | 0] = $4_1;
+        i8[$12_1 + 24595 | 0] = $21_1;
+        i8[$12_1 + 24594 | 0] = $30_1;
+        i32[$12_1 + 24652 >> 2] = 0;
+        $54($0_1, $12_1 + 24620 | 0, $12_1 + 24592 | 0);
+        $4_1 = i32[$12_1 + 24652 >> 2];
+        i32[$7_1 + 4 >> 2] = $4_1;
+        $22_1 = fround($45_1 + fround(fround(f32[$0_1 + 100 >> 2] * fround($4_1 >>> 0)) * fround(.00390625)));
        }
-       f32[$8_1 >> 2] = $22_1;
-       $18_1 = $18_1 + 1 | 0;
+       f32[$7_1 >> 2] = $22_1;
+       $30_1 = $30_1 + 1 | 0;
        continue;
       }
       break;
      };
     }
     $22($0_1, $1_1, $2_1, $3_1, 1);
-    $37($0_1, $16_1 + 17196 | 0, $1_1, $2_1, $3_1, $16_1 + 12 | 0, $16_1 + 4148 | 0, $16_1 + 26 | 0, $16_1 + 48 | 0);
-    $22_1 = fround(fround(fround(f32[$0_1 + 96 >> 2] * fround(u32[$16_1 + 17228 >> 2])) * fround(.00390625)) + fround($38($0_1, $1_1, $2_1, $3_1) | 0));
+    $37($0_1, $18_1 + 17196 | 0, $1_1, $2_1, $3_1, $18_1 + 12 | 0, $18_1 + 4148 | 0, $18_1 + 26 | 0, $18_1 + 48 | 0);
+    $22_1 = fround(fround(fround(f32[$0_1 + 96 >> 2] * fround(u32[$18_1 + 17228 >> 2])) * fround(.00390625)) + fround($38($0_1, $1_1, $2_1, $3_1) | 0));
     if (u8[$0_1 + 944 | 0] & 2) {
-     $20_1 = 0;
-     $42_1 = fround(0.0);
-     $8_1 = global0 - 32176 | 0;
-     global0 = $8_1;
-     $7_1 = 0;
-     $33_1 = 0;
-     $39_1 = 0;
-     $52_1 = fround(0.0);
-     $21_1 = global0 - 96 | 0;
-     global0 = $21_1;
-     $13_1 = i32[$0_1 + 36 >> 2];
-     $18_1 = -1;
-     $4_1 = $60($0_1, $1_1, $2_1, $3_1);
-     if ($65($0_1, $1_1, $2_1, $3_1, $4_1 >> 16, $4_1 << 16 >> 16)) {
-      i32[$21_1 + 64 >> 2] = $4_1;
-      $7_1 = 1;
+     $17_1 = 0;
+     $20_1 = fround(0.0);
+     $7_1 = global0 - 32176 | 0;
+     global0 = $7_1;
+     $8_1 = 0;
+     $21_1 = 0;
+     $26_1 = 0;
+     $35_1 = fround(0.0);
+     $15_1 = global0 - 96 | 0;
+     global0 = $15_1;
+     $9_1 = i32[$0_1 + 36 >> 2];
+     $16_1 = -1;
+     $4_1 = $62($0_1, $1_1, $2_1, $3_1);
+     if ($67($0_1, $1_1, $2_1, $3_1, $4_1 >> 16, $4_1 << 16 >> 16)) {
+      i32[$15_1 + 64 >> 2] = $4_1;
+      $8_1 = 1;
      }
-     $19_1 = i32[$0_1 + 60 >> 2];
-     $14_1 = $1_1 << 2;
-     $5_1 = $19_1 + imul($14_1, $13_1) | 0;
-     $25_1 = $2_1 << 2;
-     $4_1 = $25($0_1, $14_1, $25_1);
-     if (($4_1 | 0) >= 0) {
-      $18_1 = i32[i32[$0_1 + 264 >> 2] + ($4_1 << 2) >> 2]
+     $14_1 = i32[$0_1 + 60 >> 2];
+     $30_1 = $1_1 << 2;
+     $4_1 = $14_1 + imul($30_1, $9_1) | 0;
+     $29_1 = $2_1 << 2;
+     $5_1 = $25($0_1, $30_1, $29_1);
+     if (($5_1 | 0) >= 0) {
+      $16_1 = i32[i32[$0_1 + 264 >> 2] + ($5_1 << 2) >> 2]
      }
-     $36_1 = $16_1 + 26 | 0;
-     $49_1 = $16_1 + 12352 | 0;
-     $47_1 = $16_1 + 4160 | 0;
-     $50_1 = $16_1 + 4148 | 0;
-     $38_1 = $16_1 + 16828 | 0;
-     $37_1 = $8_1 + 32154 | 0;
-     $30_1 = $0_1 + 36 | 0;
-     $34_1 = 8 << $3_1 - 1;
-     $27_1 = $0_1 + 60 | 0;
-     $5_1 = $5_1 + $25_1 | 0;
+     $24_1 = $18_1 + 26 | 0;
+     $38_1 = $18_1 + 12352 | 0;
+     $39_1 = $18_1 + 4160 | 0;
+     $34_1 = $18_1 + 4148 | 0;
+     $31_1 = $18_1 + 16828 | 0;
+     $10_1 = $7_1 + 32154 | 0;
+     $46_1 = $0_1 + 36 | 0;
+     $27_1 = 8 << $3_1 - 1;
+     $36_1 = $0_1 + 60 | 0;
+     $5_1 = $4_1 + $29_1 | 0;
      while (1) {
-      block31 : {
-       block32 : {
-        block33 : {
-         block30 : {
-          block29 : {
-           block28 : {
-            if (($18_1 | 0) < 0) {
-             break block28
+      block35 : {
+       block36 : {
+        block37 : {
+         block34 : {
+          block33 : {
+           block32 : {
+            if (($16_1 | 0) < 0) {
+             break block32
             }
-            if ($33_1 >>> 0 > 255) {
-             break block28
+            if ($21_1 >>> 0 > 255) {
+             break block32
             }
-            if (($7_1 | 0) < 8) {
-             break block29
+            if (($8_1 | 0) < 8) {
+             break block33
             }
            }
-           if ($7_1) {
-            break block30
+           if ($8_1) {
+            break block34
            }
-           $23_1 = 0;
-           break block31;
+           $13_1 = 0;
+           break block35;
           }
-          $4_1 = ($18_1 | 0) / ($13_1 | 0) | 0;
+          $4_1 = ($16_1 | 0) / ($9_1 | 0) | 0;
           $6_1 = $4_1 + i32[$0_1 + 28 >> 2] | 0;
-          $11_1 = $6_1 - $14_1 | 0;
-          $4_1 = $18_1 - imul($4_1, $13_1) | 0;
-          $15_1 = $4_1 - $25_1 | 0;
-          if (!$65($0_1, $1_1, $2_1, $3_1, $11_1, $15_1)) {
-           break block32
+          $12_1 = $6_1 - $30_1 | 0;
+          $4_1 = $16_1 - imul($4_1, $9_1) | 0;
+          $25_1 = $4_1 - $29_1 | 0;
+          if (!$67($0_1, $1_1, $2_1, $3_1, $12_1, $25_1)) {
+           break block36
           }
-          $10_1 = $4_1 + ($19_1 + imul($6_1, $13_1) | 0) | 0;
-          $12_1 = 0;
+          $11_1 = $4_1 + ($14_1 + imul($6_1, $9_1) | 0) | 0;
+          $19_1 = 0;
           $6_1 = 1;
           $4_1 = $5_1;
-          label51 : while (1) {
-           if (($12_1 | 0) >= ($34_1 | 0)) {
-            break block33
+          label53 : while (1) {
+           if (($19_1 | 0) >= ($27_1 | 0)) {
+            break block37
            }
            if (!$6_1) {
-            break block33
+            break block37
            }
-           $23_1 = 0;
+           $13_1 = 0;
            $6_1 = 1;
-           while (1) if ($6_1 ? ($23_1 | 0) < ($34_1 | 0) : 0) {
-            $6_1 = u8[$4_1 + $23_1 | 0] == u8[$10_1 + $23_1 | 0];
-            $23_1 = $23_1 + 1 | 0;
+           while (1) if ($6_1 ? ($13_1 | 0) < ($27_1 | 0) : 0) {
+            $6_1 = u8[$4_1 + $13_1 | 0] == u8[$11_1 + $13_1 | 0];
+            $13_1 = $13_1 + 1 | 0;
             continue;
            } else {
-            $4_1 = $4_1 + $13_1 | 0;
-            $10_1 = $10_1 + $13_1 | 0;
-            $12_1 = $12_1 + 1 | 0;
-            continue label51;
+            $4_1 = $4_1 + $9_1 | 0;
+            $11_1 = $9_1 + $11_1 | 0;
+            $19_1 = $19_1 + 1 | 0;
+            continue label53;
            };
           };
          }
-         i32[$21_1 + 52 >> 2] = 0;
-         i32[$21_1 + 56 >> 2] = 2;
-         i32[$21_1 + 44 >> 2] = 32768;
-         i32[$21_1 + 48 >> 2] = 15;
-         i32[$21_1 + 36 >> 2] = 0;
-         i32[$21_1 + 40 >> 2] = 0;
-         i32[$21_1 + 28 >> 2] = 0;
-         i32[$21_1 + 32 >> 2] = 0;
-         $23_1 = 0;
-         i16[$21_1 + 16 >> 1] = 0;
-         i32[$21_1 + 8 >> 2] = 0;
-         i32[$21_1 + 12 >> 2] = 0;
-         i32[$21_1 >> 2] = 0;
-         i32[$21_1 + 4 >> 2] = 0;
-         i8[$21_1 + 16 | 0] = 1;
-         $31_1 = ($7_1 | 0) > 0 ? $7_1 : 0;
-         $51_1 = $0_1 + 72 | 0;
-         $40_1 = 1;
-         label54 : while (1) {
-          if (($31_1 | 0) == ($39_1 | 0)) {
-           break block31
+         i32[$15_1 + 52 >> 2] = 0;
+         i32[$15_1 + 56 >> 2] = 2;
+         i32[$15_1 + 44 >> 2] = 32768;
+         i32[$15_1 + 48 >> 2] = 15;
+         i32[$15_1 + 36 >> 2] = 0;
+         i32[$15_1 + 40 >> 2] = 0;
+         i32[$15_1 + 28 >> 2] = 0;
+         i32[$15_1 + 32 >> 2] = 0;
+         $13_1 = 0;
+         i16[$15_1 + 16 >> 1] = 0;
+         i32[$15_1 + 8 >> 2] = 0;
+         i32[$15_1 + 12 >> 2] = 0;
+         i32[$15_1 >> 2] = 0;
+         i32[$15_1 + 4 >> 2] = 0;
+         i8[$15_1 + 16 | 0] = 1;
+         $37_1 = ($8_1 | 0) > 0 ? $8_1 : 0;
+         $40_1 = $0_1 + 72 | 0;
+         $23_1 = 1;
+         label56 : while (1) {
+          if (($26_1 | 0) == ($37_1 | 0)) {
+           break block35
           }
-          $19_1 = 0;
-          i32[$21_1 + 60 >> 2] = 0;
-          $5_1 = i32[($21_1 - -64 | 0) + ($39_1 << 2) >> 2];
-          $4_1 = $5_1;
-          $4_1 = ($4_1 & 65535) << 16 | ($4_1 & -65536) >>> 16;
-          i16[$21_1 + 18 >> 1] = $4_1;
-          i16[$21_1 + 20 >> 1] = $4_1 >>> 16;
-          $54($0_1, $21_1 + 28 | 0, $1_1, $2_1, $3_1, $21_1);
-          $41_1 = $5_1 >> 16;
-          $44_1 = $5_1 << 16 >> 16;
-          $43_1 = i32[$0_1 + 16 >> 2];
-          $18_1 = 0;
+          $8_1 = 0;
+          i32[$15_1 + 60 >> 2] = 0;
+          $4_1 = i32[($15_1 - -64 | 0) + ($26_1 << 2) >> 2];
+          $5_1 = ($4_1 & 65535) << 16 | ($4_1 & -65536) >>> 16;
+          i16[$15_1 + 18 >> 1] = $5_1;
+          i16[$15_1 + 20 >> 1] = $5_1 >>> 16;
+          $55($0_1, $15_1 + 28 | 0, $1_1, $2_1, $3_1, $15_1);
+          $28_1 = $4_1 >> 16;
+          $32_1 = $4_1 << 16 >> 16;
+          $41_1 = i32[$0_1 + 16 >> 2];
+          $12_1 = 0;
           while (1) {
-           block35 : {
-            block34 : {
-             if (($19_1 | 0) >= ($43_1 | 0)) {
-              break block34
+           block39 : {
+            block38 : {
+             if (($8_1 | 0) >= ($41_1 | 0)) {
+              break block38
              }
-             if (($18_1 | 0) > 1073741823) {
-              break block34
+             if (($12_1 | 0) > 1073741823) {
+              break block38
              }
-             $33_1 = 0;
-             $11_1 = $19_1 << 2;
-             $12_1 = i32[$11_1 + $51_1 >> 2];
-             $13_1 = $19_1 ? i32[$0_1 + 20 >> 2] : 0;
-             $6_1 = $44_1 >> $13_1;
-             $10_1 = $25_1 >> $13_1;
-             $45_1 = i32[$11_1 + $30_1 >> 2];
-             $5_1 = $14_1 >> $13_1;
-             $4_1 = $5_1 + ($41_1 >> $13_1) | 0;
-             $15_1 = $12_1 + (($6_1 + $10_1 | 0) + imul($45_1, $4_1 + 1 | 0) | 0) | 0;
-             $7_1 = $34_1 >> $13_1;
-             $9_1 = ($7_1 | 0) > 0 ? $7_1 : 0;
-             $29_1 = $13_1 & $41_1;
-             $32_1 = $13_1 & $44_1;
-             $28_1 = ($29_1 | 0) != 0 & ($32_1 | 0) != 0;
-             $5_1 = $10_1 + (i32[$11_1 + $27_1 >> 2] + imul($5_1, $45_1) | 0) | 0;
-             $11_1 = $6_1 + ($10_1 + ($12_1 + imul($4_1, $45_1) | 0) | 0) | 0;
-             label53 : while (1) {
-              if (($9_1 | 0) == ($33_1 | 0)) {
-               break block35
+             $25_1 = 0;
+             $5_1 = $8_1 << 2;
+             $6_1 = i32[$5_1 + $40_1 >> 2];
+             $4_1 = $8_1 ? i32[$0_1 + 20 >> 2] : 0;
+             $16_1 = $32_1 >> $4_1;
+             $11_1 = $29_1 >> $4_1;
+             $21_1 = i32[$5_1 + $46_1 >> 2];
+             $19_1 = $30_1 >> $4_1;
+             $13_1 = $19_1 + ($28_1 >> $4_1) | 0;
+             $14_1 = $6_1 + (($16_1 + $11_1 | 0) + imul($21_1, $13_1 + 1 | 0) | 0) | 0;
+             $9_1 = $27_1 >> $4_1;
+             $47_1 = ($9_1 | 0) > 0 ? $9_1 : 0;
+             $43_1 = $4_1 & $28_1;
+             $44_1 = $4_1 & $32_1;
+             $48_1 = ($43_1 | 0) != 0 & ($44_1 | 0) != 0;
+             $5_1 = $11_1 + (i32[$5_1 + $36_1 >> 2] + imul($19_1, $21_1) | 0) | 0;
+             $16_1 = $16_1 + ($11_1 + ($6_1 + imul($13_1, $21_1) | 0) | 0) | 0;
+             label55 : while (1) {
+              if (($25_1 | 0) == ($47_1 | 0)) {
+               break block39
               }
-              $6_1 = $11_1;
-              $12_1 = $5_1;
-              $10_1 = $15_1;
-              $4_1 = $7_1;
+              $6_1 = $16_1;
+              $19_1 = $5_1;
+              $11_1 = $14_1;
+              $4_1 = $9_1;
               while (1) if ($4_1) {
-               $23_1 = u8[$6_1 | 0];
-               block36 : {
-                if ($28_1) {
-                 $23_1 = (u8[$10_1 + 1 | 0] + (u8[$10_1 | 0] + (u8[$6_1 + 1 | 0] + $23_1 | 0) | 0) | 0) + 2 >>> 2 | 0;
-                 break block36;
+               $13_1 = u8[$6_1 | 0];
+               block40 : {
+                if ($48_1) {
+                 $13_1 = (u8[$11_1 + 1 | 0] + (u8[$11_1 | 0] + (u8[$6_1 + 1 | 0] + $13_1 | 0) | 0) | 0) + 2 >>> 2 | 0;
+                 break block40;
                 }
-                if ($29_1) {
-                 $23_1 = (u8[$10_1 | 0] + $23_1 | 0) + 1 >>> 1 | 0;
-                 break block36;
+                if ($43_1) {
+                 $13_1 = (u8[$11_1 | 0] + $13_1 | 0) + 1 >>> 1 | 0;
+                 break block40;
                 }
-                if (!$32_1) {
-                 break block36
+                if (!$44_1) {
+                 break block40
                 }
-                $23_1 = (u8[$6_1 + 1 | 0] + $23_1 | 0) + 1 >>> 1 | 0;
+                $13_1 = (u8[$6_1 + 1 | 0] + $13_1 | 0) + 1 >>> 1 | 0;
                }
-               $13_1 = u8[$12_1 | 0] - $23_1 | 0;
-               $23_1 = $13_1 >> 31;
-               $18_1 = (($13_1 ^ $23_1) - $23_1 | 0) + $18_1 | 0;
+               $42_1 = u8[$19_1 | 0] - $13_1 | 0;
+               $13_1 = $42_1 >> 31;
+               $12_1 = (($13_1 ^ $42_1) - $13_1 | 0) + $12_1 | 0;
                $6_1 = $6_1 + 1 | 0;
-               $12_1 = $12_1 + 1 | 0;
-               $10_1 = $10_1 + 1 | 0;
+               $19_1 = $19_1 + 1 | 0;
+               $11_1 = $11_1 + 1 | 0;
                $4_1 = $4_1 - 1 | 0;
                continue;
               } else {
-               $11_1 = $11_1 + $45_1 | 0;
-               $5_1 = $5_1 + $45_1 | 0;
-               $15_1 = $15_1 + $45_1 | 0;
-               $33_1 = $33_1 + 1 | 0;
-               continue label53;
+               $16_1 = $16_1 + $21_1 | 0;
+               $5_1 = $5_1 + $21_1 | 0;
+               $14_1 = $14_1 + $21_1 | 0;
+               $25_1 = $25_1 + 1 | 0;
+               continue label55;
               };
              };
             }
-            $26_1 = fround(fround(fround(f32[$0_1 + 100 >> 2] * fround(u32[$21_1 + 60 >> 2])) * fround(.00390625)) + fround($18_1 | 0));
-            if ($26_1 < $52_1 | $40_1) {
-             $5_1 = u16[$21_1 + 18 >> 1] | u16[$21_1 + 20 >> 1] << 16;
-             $4_1 = u16[$21_1 + 14 >> 1] | u16[$21_1 + 16 >> 1] << 16;
-             i16[$37_1 + 14 >> 1] = $4_1;
-             i16[$37_1 + 16 >> 1] = $4_1 >>> 16;
-             i16[$37_1 + 18 >> 1] = $5_1;
-             i16[$37_1 + 20 >> 1] = $5_1 >>> 16;
-             $5_1 = i32[$21_1 + 12 >> 2];
-             $4_1 = i32[$21_1 + 8 >> 2];
-             i16[$37_1 + 8 >> 1] = $4_1;
-             i16[$37_1 + 10 >> 1] = $4_1 >>> 16;
-             i16[$37_1 + 12 >> 1] = $5_1;
-             i16[$37_1 + 14 >> 1] = $5_1 >>> 16;
-             $5_1 = i32[$21_1 + 4 >> 2];
-             $4_1 = i32[$21_1 >> 2];
-             i16[$37_1 >> 1] = $4_1;
-             i16[$37_1 + 2 >> 1] = $4_1 >>> 16;
-             i16[$37_1 + 4 >> 1] = $5_1;
-             i16[$37_1 + 6 >> 1] = $5_1 >>> 16;
-             $52_1 = $26_1;
+            $45_1 = fround(fround(fround(f32[$0_1 + 100 >> 2] * fround(u32[$15_1 + 60 >> 2])) * fround(.00390625)) + fround($12_1 | 0));
+            if ($45_1 < $35_1 | $23_1) {
+             $4_1 = u16[$15_1 + 18 >> 1] | u16[$15_1 + 20 >> 1] << 16;
+             $5_1 = u16[$15_1 + 14 >> 1] | u16[$15_1 + 16 >> 1] << 16;
+             i16[$10_1 + 14 >> 1] = $5_1;
+             i16[$10_1 + 16 >> 1] = $5_1 >>> 16;
+             i16[$10_1 + 18 >> 1] = $4_1;
+             i16[$10_1 + 20 >> 1] = $4_1 >>> 16;
+             $4_1 = i32[$15_1 + 12 >> 2];
+             $5_1 = i32[$15_1 + 8 >> 2];
+             i16[$10_1 + 8 >> 1] = $5_1;
+             i16[$10_1 + 10 >> 1] = $5_1 >>> 16;
+             i16[$10_1 + 12 >> 1] = $4_1;
+             i16[$10_1 + 14 >> 1] = $4_1 >>> 16;
+             $4_1 = i32[$15_1 + 4 >> 2];
+             $5_1 = i32[$15_1 >> 2];
+             i16[$10_1 >> 1] = $5_1;
+             i16[$10_1 + 2 >> 1] = $5_1 >>> 16;
+             i16[$10_1 + 4 >> 1] = $4_1;
+             i16[$10_1 + 6 >> 1] = $4_1 >>> 16;
+             $35_1 = $45_1;
             }
-            $23_1 = 1;
-            $39_1 = $39_1 + 1 | 0;
-            $40_1 = 0;
-            continue label54;
+            $13_1 = 1;
+            $26_1 = $26_1 + 1 | 0;
+            $23_1 = 0;
+            continue label56;
            }
-           $19_1 = $19_1 + 1 | 0;
+           $8_1 = $8_1 + 1 | 0;
            continue;
           };
          };
         }
         if (!$6_1) {
-         break block32
+         break block36
         }
-        i32[($21_1 - -64 | 0) + ($7_1 << 2) >> 2] = $15_1 & 65535 | $11_1 << 16;
-        $7_1 = $7_1 + 1 | 0;
+        i32[($15_1 - -64 | 0) + ($8_1 << 2) >> 2] = $25_1 & 65535 | $12_1 << 16;
+        $8_1 = $8_1 + 1 | 0;
        }
-       $33_1 = $33_1 + 1 | 0;
-       $18_1 = i32[i32[$0_1 + 268 >> 2] + ($18_1 << 2) >> 2];
+       $21_1 = $21_1 + 1 | 0;
+       $16_1 = i32[i32[$0_1 + 268 >> 2] + ($16_1 << 2) >> 2];
        continue;
       }
       break;
      };
-     global0 = $21_1 + 96 | 0;
-     block37 : {
-      if (!$23_1) {
-       break block37
+     global0 = $15_1 + 96 | 0;
+     block41 : {
+      if (!$13_1) {
+       break block41
       }
-      $20($0_1, $1_1, $2_1, $3_1, $8_1 + 31784 | 0, 0);
-      $40($0_1, $1_1, $2_1, $3_1, $8_1 + 28704 | 0, 0);
-      $20($0_1, $1_1, $2_1, $3_1, $38_1, 1);
-      i32[$8_1 + 16408 >> 2] = 0;
-      i32[$8_1 + 16400 >> 2] = 0;
-      i32[$8_1 + 16404 >> 2] = 0;
-      $38_1 = $2_1 << 2;
-      $27_1 = $1_1 << 2;
-      $31_1 = $0_1 + 72 | 0;
-      $51_1 = $0_1 + 36 | 0;
-      $29_1 = 8 << $3_1 - 1;
-      $43_1 = i16[$8_1 + 32174 >> 1];
-      $9_1 = i16[$8_1 + 32172 >> 1];
-      label57 : while (1) {
-       if (i32[$0_1 + 16 >> 2] > ($20_1 | 0)) {
-        $11_1 = 0;
-        $4_1 = $20_1 << 2;
-        $10_1 = i32[$4_1 + $31_1 >> 2];
-        $12_1 = $20_1 ? i32[$0_1 + 20 >> 2] : 0;
-        $7_1 = $43_1 >> $12_1;
-        $6_1 = $38_1 >> $12_1;
-        $30_1 = i32[$4_1 + $51_1 >> 2];
-        $5_1 = $9_1 >> $12_1;
-        $4_1 = $27_1 >> $12_1;
-        $23_1 = $10_1 + (($7_1 + $6_1 | 0) + imul($30_1, ($5_1 + $4_1 | 0) + 1 | 0) | 0) | 0;
-        $18_1 = $6_1 + ($10_1 + imul($4_1, $30_1) | 0) | 0;
-        $19_1 = $7_1 + ($18_1 + imul($5_1, $30_1) | 0) | 0;
-        $10_1 = $29_1 >> $12_1;
-        $32_1 = ($10_1 | 0) > 0 ? $10_1 : 0;
-        $28_1 = $9_1 & $12_1;
-        $15_1 = $12_1 & $43_1;
-        $12_1 = ($28_1 | 0) != 0 & ($15_1 | 0) != 0;
-        label59 : while (1) {
-         $4_1 = $19_1;
-         $13_1 = $18_1;
-         $5_1 = $23_1;
-         $6_1 = $10_1;
-         if (($11_1 | 0) == ($32_1 | 0)) {
-          $20_1 = $20_1 + 1 | 0;
-          continue label57;
+      $20($0_1, $1_1, $2_1, $3_1, $7_1 + 31784 | 0, 0);
+      $40($0_1, $1_1, $2_1, $3_1, $7_1 + 28704 | 0, 0);
+      $20($0_1, $1_1, $2_1, $3_1, $31_1, 1);
+      i32[$7_1 + 16408 >> 2] = 0;
+      i32[$7_1 + 16400 >> 2] = 0;
+      i32[$7_1 + 16404 >> 2] = 0;
+      $25_1 = $2_1 << 2;
+      $10_1 = $1_1 << 2;
+      $21_1 = $0_1 + 72 | 0;
+      $30_1 = $0_1 + 36 | 0;
+      $23_1 = 8 << $3_1 - 1;
+      $19_1 = i16[$7_1 + 32174 >> 1];
+      $26_1 = i16[$7_1 + 32172 >> 1];
+      label59 : while (1) {
+       if (i32[$0_1 + 16 >> 2] > ($17_1 | 0)) {
+        $16_1 = 0;
+        $6_1 = $17_1 << 2;
+        $5_1 = i32[$6_1 + $21_1 >> 2];
+        $4_1 = $17_1 ? i32[$0_1 + 20 >> 2] : 0;
+        $11_1 = $19_1 >> $4_1;
+        $9_1 = $25_1 >> $4_1;
+        $14_1 = i32[$6_1 + $30_1 >> 2];
+        $6_1 = $26_1 >> $4_1;
+        $13_1 = $10_1 >> $4_1;
+        $15_1 = $5_1 + (($11_1 + $9_1 | 0) + imul($14_1, ($6_1 + $13_1 | 0) + 1 | 0) | 0) | 0;
+        $13_1 = $9_1 + ($5_1 + imul($13_1, $14_1) | 0) | 0;
+        $8_1 = $11_1 + ($13_1 + imul($6_1, $14_1) | 0) | 0;
+        $11_1 = $23_1 >> $4_1;
+        $29_1 = ($11_1 | 0) > 0 ? $11_1 : 0;
+        $27_1 = $4_1 & $26_1;
+        $28_1 = $4_1 & $19_1;
+        $32_1 = ($27_1 | 0) != 0 & ($28_1 | 0) != 0;
+        label61 : while (1) {
+         $4_1 = $8_1;
+         $12_1 = $13_1;
+         $5_1 = $15_1;
+         $6_1 = $11_1;
+         if (($16_1 | 0) == ($29_1 | 0)) {
+          $17_1 = $17_1 + 1 | 0;
+          continue label59;
          }
          while (1) if ($6_1) {
-          $7_1 = u8[$4_1 | 0];
-          block38 : {
-           if ($12_1) {
-            $7_1 = (u8[$5_1 + 1 | 0] + (u8[$5_1 | 0] + (u8[$4_1 + 1 | 0] + ($7_1 & 255) | 0) | 0) | 0) + 2 >>> 2 | 0;
-            break block38;
+          $9_1 = u8[$4_1 | 0];
+          block42 : {
+           if ($32_1) {
+            $9_1 = (u8[$5_1 + 1 | 0] + (u8[$5_1 | 0] + (u8[$4_1 + 1 | 0] + ($9_1 & 255) | 0) | 0) | 0) + 2 >>> 2 | 0;
+            break block42;
            }
-           if ($28_1) {
-            $7_1 = (u8[$5_1 | 0] + ($7_1 & 255) | 0) + 1 >>> 1 | 0;
-            break block38;
+           if ($27_1) {
+            $9_1 = (u8[$5_1 | 0] + ($9_1 & 255) | 0) + 1 >>> 1 | 0;
+            break block42;
            }
-           if (!$15_1) {
-            break block38
+           if (!$28_1) {
+            break block42
            }
-           $7_1 = (u8[$4_1 + 1 | 0] + ($7_1 & 255) | 0) + 1 >>> 1 | 0;
+           $9_1 = (u8[$4_1 + 1 | 0] + ($9_1 & 255) | 0) + 1 >>> 1 | 0;
           }
-          i8[$13_1 | 0] = $7_1;
+          i8[$12_1 | 0] = $9_1;
           $4_1 = $4_1 + 1 | 0;
-          $13_1 = $13_1 + 1 | 0;
+          $12_1 = $12_1 + 1 | 0;
           $5_1 = $5_1 + 1 | 0;
           $6_1 = $6_1 - 1 | 0;
           continue;
          } else {
-          $19_1 = $19_1 + $30_1 | 0;
-          $18_1 = $18_1 + $30_1 | 0;
-          $23_1 = $23_1 + $30_1 | 0;
-          $11_1 = $11_1 + 1 | 0;
-          continue label59;
+          $8_1 = $8_1 + $14_1 | 0;
+          $13_1 = $13_1 + $14_1 | 0;
+          $15_1 = $15_1 + $14_1 | 0;
+          $16_1 = $16_1 + 1 | 0;
+          continue label61;
          };
         };
        }
        break;
       };
-      $13_1 = 0;
-      $20_1 = 4 << $3_1;
-      $23_1 = ($20_1 | 0) > 0 ? $20_1 : 0;
+      $12_1 = 0;
+      $16_1 = 4 << $3_1;
+      $15_1 = ($16_1 | 0) > 0 ? $16_1 : 0;
       $29_1 = $0_1 + 60 | 0;
-      $11_1 = $20_1 << 2;
-      $28_1 = i32[$0_1 + 36 >> 2];
-      $4_1 = imul($28_1, $27_1);
-      $15_1 = $38_1 + ($4_1 + i32[$0_1 + 60 >> 2] | 0) | 0;
-      $10_1 = $8_1 + 12288 | 0;
-      $19_1 = $38_1 + ($4_1 + i32[$0_1 + 72 >> 2] | 0) | 0;
-      $12_1 = $19_1;
-      block42 : {
+      $8_1 = $16_1 << 2;
+      $13_1 = i32[$0_1 + 36 >> 2];
+      $4_1 = imul($13_1, $10_1);
+      $14_1 = $25_1 + ($4_1 + i32[$0_1 + 60 >> 2] | 0) | 0;
+      $11_1 = $7_1 + 12288 | 0;
+      $17_1 = $25_1 + ($4_1 + i32[$0_1 + 72 >> 2] | 0) | 0;
+      $19_1 = $17_1;
+      block46 : {
        while (1) {
-        block40 : {
-         $7_1 = $20_1;
-         $4_1 = $10_1;
-         $5_1 = $15_1;
-         $6_1 = $12_1;
-         if (($13_1 | 0) == ($23_1 | 0)) {
-          $11_1 = (imul($3_1, 6) + $0_1 | 0) + 10626 | 0;
-          $12_1 = $8_1 + 4096 | 0;
-          $10_1 = imul($7_1, $7_1);
+        block44 : {
+         $9_1 = $16_1;
+         $4_1 = $11_1;
+         $5_1 = $14_1;
+         $6_1 = $19_1;
+         if (($12_1 | 0) == ($15_1 | 0)) {
+          $15_1 = (imul($3_1, 6) + $0_1 | 0) + 10626 | 0;
+          $11_1 = $7_1 + 4096 | 0;
+          $19_1 = imul($9_1, $9_1);
           $6_1 = 0;
-          $15_1 = 0;
-          $13_1 = 0;
+          $14_1 = 0;
+          $12_1 = 0;
           while (1) {
            if (($6_1 | 0) == 2) {
-            block39 : {
-             $21_1 = $13_1 ? 4 : 0;
-             i8[$8_1 + 32160 | 0] = $21_1;
-             if ($15_1) {
-              break block39
+            block43 : {
+             $26_1 = $12_1 ? 4 : 0;
+             i8[$7_1 + 32160 | 0] = $26_1;
+             if ($14_1) {
+              break block43
              }
-             i32[$8_1 + 16400 >> 2] = 0;
-             break block40;
+             i32[$7_1 + 16400 >> 2] = 0;
+             break block44;
             }
            } else {
-            block41 : {
+            block45 : {
              if ($6_1) {
-              $4_1 = $8_1 + 12288 | 0;
-              $7_1 = $10_1;
-              $5_1 = $12_1;
+              $4_1 = $7_1 + 12288 | 0;
+              $9_1 = $19_1;
+              $5_1 = $11_1;
               while (1) {
-               if (!$7_1) {
-                break block41
+               if (!$9_1) {
+                break block45
                }
                f32[$5_1 >> 2] = fround(i32[$4_1 >> 2]) * fround(8.0);
-               $7_1 = $7_1 - 1 | 0;
+               $9_1 = $9_1 - 1 | 0;
                $5_1 = $5_1 + 4 | 0;
                $4_1 = $4_1 + 4 | 0;
                continue;
               };
              }
-             $4_1 = $8_1 - -8192 | 0;
-             $45($3_1, 0, $8_1 + 12288 | 0, $4_1);
-             $49($3_1, 0, $4_1, $8_1);
+             $4_1 = $7_1 - -8192 | 0;
+             $45($3_1, 0, $7_1 + 12288 | 0, $4_1);
+             $46($3_1, 0, $4_1, $7_1);
             }
-            $26_1 = fround($46($0_1, $3_1, $8_1 + ($6_1 << 12) | 0, $8_1 + 16396 | 0) + fround(fround(f32[$0_1 + 96 >> 2] * fround($41($11_1, $6_1 ^ 1) >>> 0)) * fround(.00390625)));
-            $4_1 = !$6_1 | $26_1 < $42_1;
-            $42_1 = $4_1 ? $26_1 : $42_1;
-            $13_1 = $4_1 ? $6_1 : $13_1;
-            $15_1 = $4_1 ? i32[$8_1 + 16396 >> 2] : $15_1;
+            $35_1 = fround($50($0_1, $3_1, $7_1 + ($6_1 << 12) | 0, $7_1 + 16396 | 0) + fround(fround(f32[$0_1 + 96 >> 2] * fround($41($15_1, $6_1 ^ 1) >>> 0)) * fround(.00390625)));
+            $4_1 = !$6_1 | $35_1 < $20_1;
+            $20_1 = $4_1 ? $35_1 : $20_1;
+            $12_1 = $4_1 ? $6_1 : $12_1;
+            $14_1 = $4_1 ? i32[$7_1 + 16396 >> 2] : $14_1;
             $6_1 = $6_1 + 1 | 0;
             continue;
            }
            break;
           };
-          $5_1 = $8_1 + 16416 | 0;
-          $4_1 = $47($0_1, $3_1, 0, $8_1 + ($13_1 << 12) | 0, $5_1);
-          i32[$8_1 + 16400 >> 2] = $4_1;
-          if (!$4_1) {
-           break block40
+          $4_1 = $7_1 + 16416 | 0;
+          $5_1 = $48($0_1, $3_1, 0, $7_1 + ($12_1 << 12) | 0, $4_1);
+          i32[$7_1 + 16400 >> 2] = $5_1;
+          if (!$5_1) {
+           break block44
           }
-          $48($0_1, $3_1, $21_1, $5_1, $19_1, $28_1);
-          $32_1 = !$13_1;
-          break block42;
+          $49($0_1, $3_1, $26_1, $4_1, $17_1, $13_1);
+          $27_1 = !$12_1;
+          break block46;
          } else {
           while (1) {
-           if ($7_1) {
+           if ($9_1) {
             i32[$4_1 >> 2] = u8[$5_1 | 0] - u8[$6_1 | 0];
-            $7_1 = $7_1 - 1 | 0;
+            $9_1 = $9_1 - 1 | 0;
             $4_1 = $4_1 + 4 | 0;
             $5_1 = $5_1 + 1 | 0;
             $6_1 = $6_1 + 1 | 0;
@@ -4156,116 +4252,116 @@ export function create() {
            }
            break;
           };
-          $10_1 = $10_1 + $11_1 | 0;
-          $15_1 = $15_1 + $28_1 | 0;
-          $12_1 = $12_1 + $28_1 | 0;
-          $13_1 = $13_1 + 1 | 0;
+          $11_1 = $8_1 + $11_1 | 0;
+          $14_1 = $13_1 + $14_1 | 0;
+          $19_1 = $13_1 + $19_1 | 0;
+          $12_1 = $12_1 + 1 | 0;
           continue;
          }
         }
         break;
        };
-       $21_1 = 0;
-       $32_1 = 1;
+       $26_1 = 0;
+       $27_1 = 1;
       }
-      $19_1 = 1;
+      $8_1 = 1;
       while (1) {
-       if (i32[$0_1 + 16 >> 2] <= ($19_1 | 0)) {
-        $7_1 = 0;
-        i32[$8_1 + 32 >> 2] = 0;
-        i32[$8_1 + 16 >> 2] = 32768;
-        i32[$8_1 + 20 >> 2] = 15;
-        i32[$8_1 + 8 >> 2] = 0;
-        i32[$8_1 + 12 >> 2] = 0;
-        i32[$8_1 >> 2] = 0;
-        i32[$8_1 + 4 >> 2] = 0;
-        i32[$8_1 + 24 >> 2] = 0;
-        i32[$8_1 + 28 >> 2] = 1;
-        $19($0_1, $8_1, $1_1, $2_1, $3_1, 0);
-        $10_1 = $8_1 + 24608 | 0;
-        i32[$8_1 + 12296 >> 2] = $10_1;
-        $6_1 = $8_1 + 20512 | 0;
-        i32[$8_1 + 12292 >> 2] = $6_1;
-        $5_1 = $8_1 + 16416 | 0;
-        i32[$8_1 + 12288 >> 2] = $5_1;
-        $37($0_1, $8_1, $1_1, $2_1, $3_1, $8_1 + 12288 | 0, $8_1 + 16400 | 0, $8_1 + 32154 | 0, 0);
-        $26_1 = fround(fround(fround(f32[$0_1 + 96 >> 2] * fround(u32[$8_1 + 32 >> 2])) * fround(.00390625)) + fround($38($0_1, $1_1, $2_1, $3_1) | 0));
-        if ($26_1 < $22_1) {
-         $12_1 = u16[$8_1 + 32172 >> 1] | u16[$8_1 + 32174 >> 1] << 16;
-         $4_1 = u16[$8_1 + 32168 >> 1] | u16[$8_1 + 32170 >> 1] << 16;
-         i16[$36_1 + 14 >> 1] = $4_1;
-         i16[$36_1 + 16 >> 1] = $4_1 >>> 16;
-         i16[$36_1 + 18 >> 1] = $12_1;
-         i16[$36_1 + 20 >> 1] = $12_1 >>> 16;
-         $12_1 = u16[$8_1 + 32166 >> 1] | u16[$8_1 + 32168 >> 1] << 16;
-         $4_1 = u16[$8_1 + 32162 >> 1] | u16[$8_1 + 32164 >> 1] << 16;
-         i16[$36_1 + 8 >> 1] = $4_1;
-         i16[$36_1 + 10 >> 1] = $4_1 >>> 16;
-         i16[$36_1 + 12 >> 1] = $12_1;
-         i16[$36_1 + 14 >> 1] = $12_1 >>> 16;
-         $12_1 = u16[$8_1 + 32158 >> 1] | u16[$8_1 + 32160 >> 1] << 16;
-         $4_1 = u16[$8_1 + 32154 >> 1] | u16[$8_1 + 32156 >> 1] << 16;
-         i16[$36_1 >> 1] = $4_1;
-         i16[$36_1 + 2 >> 1] = $4_1 >>> 16;
-         i16[$36_1 + 4 >> 1] = $12_1;
-         i16[$36_1 + 6 >> 1] = $12_1 >>> 16;
-         $1($49_1, $5_1, 4 << ($3_1 << 1) + 4);
-         $1($1($47_1, $6_1, 4 << ($3_1 - i32[$0_1 + 20 >> 2] << 1) + 4) + 4096 | 0, $10_1, 4 << ($3_1 - i32[$0_1 + 20 >> 2] << 1) + 4);
-         while (1) if (($7_1 | 0) == 12) {
-          $22_1 = $26_1;
-          break block37;
+       if (i32[$0_1 + 16 >> 2] <= ($8_1 | 0)) {
+        $9_1 = 0;
+        i32[$7_1 + 32 >> 2] = 0;
+        i32[$7_1 + 16 >> 2] = 32768;
+        i32[$7_1 + 20 >> 2] = 15;
+        i32[$7_1 + 8 >> 2] = 0;
+        i32[$7_1 + 12 >> 2] = 0;
+        i32[$7_1 >> 2] = 0;
+        i32[$7_1 + 4 >> 2] = 0;
+        i32[$7_1 + 24 >> 2] = 0;
+        i32[$7_1 + 28 >> 2] = 1;
+        $19($0_1, $7_1, $1_1, $2_1, $3_1, 0);
+        $5_1 = $7_1 + 24608 | 0;
+        i32[$7_1 + 12296 >> 2] = $5_1;
+        $6_1 = $7_1 + 20512 | 0;
+        i32[$7_1 + 12292 >> 2] = $6_1;
+        $11_1 = $7_1 + 16416 | 0;
+        i32[$7_1 + 12288 >> 2] = $11_1;
+        $37($0_1, $7_1, $1_1, $2_1, $3_1, $7_1 + 12288 | 0, $7_1 + 16400 | 0, $7_1 + 32154 | 0, 0);
+        $20_1 = fround(fround(fround(f32[$0_1 + 96 >> 2] * fround(u32[$7_1 + 32 >> 2])) * fround(.00390625)) + fround($38($0_1, $1_1, $2_1, $3_1) | 0));
+        if ($20_1 < $22_1) {
+         $4_1 = u16[$7_1 + 32172 >> 1] | u16[$7_1 + 32174 >> 1] << 16;
+         $14_1 = u16[$7_1 + 32168 >> 1] | u16[$7_1 + 32170 >> 1] << 16;
+         i16[$24_1 + 14 >> 1] = $14_1;
+         i16[$24_1 + 16 >> 1] = $14_1 >>> 16;
+         i16[$24_1 + 18 >> 1] = $4_1;
+         i16[$24_1 + 20 >> 1] = $4_1 >>> 16;
+         $4_1 = u16[$7_1 + 32166 >> 1] | u16[$7_1 + 32168 >> 1] << 16;
+         $14_1 = u16[$7_1 + 32162 >> 1] | u16[$7_1 + 32164 >> 1] << 16;
+         i16[$24_1 + 8 >> 1] = $14_1;
+         i16[$24_1 + 10 >> 1] = $14_1 >>> 16;
+         i16[$24_1 + 12 >> 1] = $4_1;
+         i16[$24_1 + 14 >> 1] = $4_1 >>> 16;
+         $4_1 = u16[$7_1 + 32158 >> 1] | u16[$7_1 + 32160 >> 1] << 16;
+         $14_1 = u16[$7_1 + 32154 >> 1] | u16[$7_1 + 32156 >> 1] << 16;
+         i16[$24_1 >> 1] = $14_1;
+         i16[$24_1 + 2 >> 1] = $14_1 >>> 16;
+         i16[$24_1 + 4 >> 1] = $4_1;
+         i16[$24_1 + 6 >> 1] = $4_1 >>> 16;
+         $1($38_1, $11_1, 4 << ($3_1 << 1) + 4);
+         $1($1($39_1, $6_1, 4 << ($3_1 - i32[$0_1 + 20 >> 2] << 1) + 4) + 4096 | 0, $5_1, 4 << ($3_1 - i32[$0_1 + 20 >> 2] << 1) + 4);
+         while (1) if (($9_1 | 0) == 12) {
+          $22_1 = $20_1;
+          break block41;
          } else {
-          i32[$7_1 + $50_1 >> 2] = i32[($8_1 + 16400 | 0) + $7_1 >> 2];
-          $7_1 = $7_1 + 4 | 0;
+          i32[$9_1 + $34_1 >> 2] = i32[($7_1 + 16400 | 0) + $9_1 >> 2];
+          $9_1 = $9_1 + 4 | 0;
           continue;
          };
         }
-        $40($0_1, $1_1, $2_1, $3_1, $8_1 + 28704 | 0, 1);
-        $20($0_1, $1_1, $2_1, $3_1, $8_1 + 31784 | 0, 1);
+        $40($0_1, $1_1, $2_1, $3_1, $7_1 + 28704 | 0, 1);
+        $20($0_1, $1_1, $2_1, $3_1, $7_1 + 31784 | 0, 1);
        } else {
-        $13_1 = 0;
-        $43_1 = i32[$0_1 + 20 >> 2];
-        $11_1 = $20_1 >> $43_1;
-        $18_1 = ($11_1 | 0) > 0 ? $11_1 : 0;
-        $30_1 = $19_1 << 2;
-        $9_1 = i32[$30_1 + $51_1 >> 2];
-        $5_1 = imul($9_1, $27_1 >> $43_1);
-        $4_1 = $38_1 >> $43_1;
-        $15_1 = $4_1 + ($5_1 + i32[$29_1 + $30_1 >> 2] | 0) | 0;
-        $28_1 = $11_1 << 2;
-        $10_1 = $8_1;
-        $23_1 = $4_1 + ($5_1 + i32[$31_1 + $30_1 >> 2] | 0) | 0;
-        $12_1 = $23_1;
-        block44 : {
+        $12_1 = 0;
+        $17_1 = i32[$0_1 + 20 >> 2];
+        $13_1 = $16_1 >> $17_1;
+        $28_1 = ($13_1 | 0) > 0 ? $13_1 : 0;
+        $15_1 = $8_1 << 2;
+        $23_1 = i32[$15_1 + $30_1 >> 2];
+        $4_1 = imul($23_1, $10_1 >> $17_1);
+        $5_1 = $25_1 >> $17_1;
+        $14_1 = $5_1 + ($4_1 + i32[$15_1 + $29_1 >> 2] | 0) | 0;
+        $32_1 = $13_1 << 2;
+        $11_1 = $7_1;
+        $31_1 = $5_1 + ($4_1 + i32[$15_1 + $21_1 >> 2] | 0) | 0;
+        $19_1 = $31_1;
+        block48 : {
          while (1) {
-          block43 : {
-           $7_1 = $11_1;
-           $4_1 = $10_1;
-           $5_1 = $15_1;
-           $6_1 = $12_1;
-           if (($13_1 | 0) == ($18_1 | 0)) {
-            $6_1 = $3_1 - $43_1 | 0;
-            if ($32_1) {
-             break block43
+          block47 : {
+           $9_1 = $13_1;
+           $4_1 = $11_1;
+           $5_1 = $14_1;
+           $6_1 = $19_1;
+           if (($12_1 | 0) == ($28_1 | 0)) {
+            $6_1 = $3_1 - $17_1 | 0;
+            if ($27_1) {
+             break block47
             }
-            $7_1 = imul($7_1, $7_1);
-            $4_1 = $8_1;
+            $9_1 = imul($9_1, $9_1);
+            $4_1 = $7_1;
             $5_1 = $4_1 - -8192 | 0;
             while (1) {
-             if (!$7_1) {
-              break block44
+             if (!$9_1) {
+              break block48
              }
              f32[$5_1 >> 2] = fround(i32[$4_1 >> 2]) * fround(8.0);
-             $7_1 = $7_1 - 1 | 0;
+             $9_1 = $9_1 - 1 | 0;
              $5_1 = $5_1 + 4 | 0;
              $4_1 = $4_1 + 4 | 0;
              continue;
             };
            } else {
             while (1) {
-             if ($7_1) {
+             if ($9_1) {
               i32[$4_1 >> 2] = u8[$5_1 | 0] - u8[$6_1 | 0];
-              $7_1 = $7_1 - 1 | 0;
+              $9_1 = $9_1 - 1 | 0;
               $4_1 = $4_1 + 4 | 0;
               $5_1 = $5_1 + 1 | 0;
               $6_1 = $6_1 + 1 | 0;
@@ -4273,106 +4369,106 @@ export function create() {
              }
              break;
             };
-            $10_1 = $10_1 + $28_1 | 0;
-            $15_1 = $9_1 + $15_1 | 0;
-            $12_1 = $9_1 + $12_1 | 0;
-            $13_1 = $13_1 + 1 | 0;
+            $11_1 = $11_1 + $32_1 | 0;
+            $14_1 = $14_1 + $23_1 | 0;
+            $19_1 = $19_1 + $23_1 | 0;
+            $12_1 = $12_1 + 1 | 0;
             continue;
            }
           }
           break;
          };
-         $4_1 = $8_1 + 12288 | 0;
-         $45($6_1, 0, $8_1, $4_1);
-         $49($6_1, 0, $4_1, $8_1 - -8192 | 0);
+         $4_1 = $7_1 + 12288 | 0;
+         $45($6_1, 0, $7_1, $4_1);
+         $46($6_1, 0, $4_1, $7_1 - -8192 | 0);
         }
-        $46($0_1, $6_1, $8_1 - -8192 | 0, $8_1 + 16396 | 0);
-        block45 : {
-         if (!i32[$8_1 + 16396 >> 2]) {
-          i32[$30_1 + ($8_1 + 16400 | 0) >> 2] = 0;
-          break block45;
+        $50($0_1, $6_1, $7_1 - -8192 | 0, $7_1 + 16396 | 0);
+        block49 : {
+         if (!i32[$7_1 + 16396 >> 2]) {
+          i32[$15_1 + ($7_1 + 16400 | 0) >> 2] = 0;
+          break block49;
          }
-         $5_1 = ($8_1 + 16416 | 0) + ($19_1 << 12) | 0;
-         $4_1 = $47($0_1, $6_1, 1, $8_1 - -8192 | 0, $5_1);
-         i32[$30_1 + ($8_1 + 16400 | 0) >> 2] = $4_1;
-         if (!$4_1) {
-          break block45
+         $4_1 = ($7_1 + 16416 | 0) + ($8_1 << 12) | 0;
+         $5_1 = $48($0_1, $6_1, 1, $7_1 - -8192 | 0, $4_1);
+         i32[$15_1 + ($7_1 + 16400 | 0) >> 2] = $5_1;
+         if (!$5_1) {
+          break block49
          }
-         $48($0_1, $6_1, $21_1, $5_1, $23_1, $9_1);
+         $49($0_1, $6_1, $26_1, $4_1, $31_1, $23_1);
         }
-        $19_1 = $19_1 + 1 | 0;
+        $8_1 = $8_1 + 1 | 0;
         continue;
        }
        break;
       };
      }
-     global0 = $8_1 + 32176 | 0;
+     global0 = $7_1 + 32176 | 0;
     }
-    block48 : {
-     block46 : {
+    block52 : {
+     block50 : {
       if (($3_1 | 0) == 1) {
-       break block46
+       break block50
       }
-      block47 : {
-       if (i32[$16_1 + 4148 >> 2]) {
-        break block47
+      block51 : {
+       if (i32[$18_1 + 4148 >> 2]) {
+        break block51
        }
-       if (i32[$16_1 + 4152 >> 2]) {
-        break block47
+       if (i32[$18_1 + 4152 >> 2]) {
+        break block51
        }
-       if (!i32[$16_1 + 4156 >> 2]) {
-        break block46
+       if (!i32[$18_1 + 4156 >> 2]) {
+        break block50
        }
       }
       if (!(fround(f32[$0_1 + 96 >> 2] * fround(80.0)) > $22_1)) {
-       break block48
+       break block52
       }
      }
-     $39($0_1 + 10652 | 0, $57_1, $3_1, $16_1 + 12 | 0, $16_1 + 4148 | 0, $16_1 + 26 | 0, $16_1 + 48 | 0);
-     $35_1 = fround($35_1 * $22_1);
-     break block49;
+     $39($0_1 + 10652 | 0, $51_1, $3_1, $18_1 + 12 | 0, $18_1 + 4148 | 0, $18_1 + 26 | 0, $18_1 + 48 | 0);
+     $33_1 = fround($33_1 * $22_1);
+     break block53;
     }
-    $40($0_1, $1_1, $2_1, $3_1, $16_1 + 1072 | 0, 0);
-    $20($0_1, $1_1, $2_1, $3_1, $16_1 + 16460 | 0, 0);
-    $20($0_1, $1_1, $2_1, $3_1, $16_1 + 16828 | 0, 1);
+    $40($0_1, $1_1, $2_1, $3_1, $18_1 + 1072 | 0, 0);
+    $20($0_1, $1_1, $2_1, $3_1, $18_1 + 16460 | 0, 0);
+    $20($0_1, $1_1, $2_1, $3_1, $18_1 + 16828 | 0, 1);
     $22($0_1, $1_1, $2_1, $3_1, 0);
-    $22_1 = fround($35_1 * $22_1);
+    $22_1 = fround($33_1 * $22_1);
    }
-   $7_1 = 0;
-   i32[$16_1 + 17228 >> 2] = 0;
-   $19($0_1, $16_1 + 17196 | 0, $1_1, $2_1, $3_1, 1);
-   $35_1 = fround(fround(f32[$0_1 + 104 >> 2] * fround(u32[$16_1 + 17228 >> 2])) * fround(.00390625));
+   $13_1 = 0;
+   i32[$18_1 + 17228 >> 2] = 0;
+   $19($0_1, $18_1 + 17196 | 0, $1_1, $2_1, $3_1, 1);
+   $33_1 = fround(fround(f32[$0_1 + 104 >> 2] * fround(u32[$18_1 + 17228 >> 2])) * fround(.00390625));
    while (1) {
-    $4_1 = $22_1 < fround(0.0) | $22_1 > $35_1;
-    if ($4_1 & $7_1 >>> 0 <= 3) {
-     $5_1 = ($7_1 >>> 1 << $53_1) + $1_1 | 0;
-     block50 : {
-      if (($5_1 | 0) >= i32[$0_1 + 12 >> 2]) {
-       break block50
+    $4_1 = $22_1 < fround(0.0) | $22_1 > $33_1;
+    if ($4_1 & $13_1 >>> 0 <= 3) {
+     $4_1 = ($13_1 >>> 1 << $49_1) + $1_1 | 0;
+     block54 : {
+      if (($4_1 | 0) >= i32[$0_1 + 12 >> 2]) {
+       break block54
       }
-      $4_1 = (($7_1 & 1) << $53_1) + $2_1 | 0;
-      if (($4_1 | 0) >= i32[$0_1 + 8 >> 2]) {
-       break block50
+      $5_1 = (($13_1 & 1) << $49_1) + $2_1 | 0;
+      if (($5_1 | 0) >= i32[$0_1 + 8 >> 2]) {
+       break block54
       }
-      $35_1 = fround($35_1 + $21($0_1, $5_1, $4_1, $53_1));
+      $33_1 = fround($33_1 + $21($0_1, $4_1, $5_1, $49_1));
      }
-     $7_1 = $7_1 + 1 | 0;
+     $13_1 = $13_1 + 1 | 0;
      continue;
     } else {
      if ($4_1) {
-      break block49
+      break block53
      }
-     $40($0_1, $1_1, $2_1, $3_1, $16_1 + 1072 | 0, 1);
-     $20($0_1, $1_1, $2_1, $3_1, $16_1 + 16460 | 0, 1);
+     $40($0_1, $1_1, $2_1, $3_1, $18_1 + 1072 | 0, 1);
+     $20($0_1, $1_1, $2_1, $3_1, $18_1 + 16460 | 0, 1);
      $22($0_1, $1_1, $2_1, $3_1, 1);
-     $39($0_1 + 10652 | 0, $57_1, $3_1, $16_1 + 12 | 0, $16_1 + 4148 | 0, $16_1 + 26 | 0, $16_1 + 48 | 0);
+     $39($0_1 + 10652 | 0, $51_1, $3_1, $18_1 + 12 | 0, $18_1 + 4148 | 0, $18_1 + 26 | 0, $18_1 + 48 | 0);
     }
     break;
    };
-   $35_1 = $22_1;
+   $33_1 = $22_1;
   }
-  global0 = $16_1 + 17232 | 0;
-  return $35_1;
+  global0 = $18_1 + 17232 | 0;
+  return $33_1;
  }
  
  function $22($0_1, $1_1, $2_1, $3_1, $4_1) {
@@ -4798,9 +4894,9 @@ export function create() {
   if (!i32[$0_1 + 28 >> 2]) {
    $5_1 = ($2_1 << 1) + $1_1 | 0;
    $0_1 = u16[$5_1 >> 1];
-   if ($2_1 >>> 0 >= 2) {
-    $4_1 = clz32($2_1) ^ 31;
-    $4_1 = (($0_1 >>> 0 > 31) + ($4_1 >>> 0 >= 2 ? 2 : $4_1) | 0) + ($0_1 >>> 0 > 15 ? 4 : 3) | 0;
+   if (($2_1 | 0) >= 2) {
+    $4_1 = 31 - clz32($2_1) | 0;
+    $4_1 = (($0_1 >>> 0 > 31) + (($4_1 | 0) >= 2 ? 2 : $4_1) | 0) + ($0_1 >>> 0 > 15 ? 4 : 3) | 0;
     $6_1 = $2_1 - 1 | 0;
     $2_1 = 0;
     while (1) {
@@ -5007,14 +5103,14 @@ export function create() {
   $18_1 = $4_1 - 1 | 0;
   block1 : {
    if (u8[$7_1 + 16 | 0]) {
-    $54($9_1, $1_1, $2_1, $3_1, $4_1, $7_1);
+    $55($9_1, $1_1, $2_1, $3_1, $4_1, $7_1);
     break block1;
    }
-   $50($9_1, $1_1, $2_1, $3_1, $7_1);
+   $51($9_1, $1_1, $2_1, $3_1, $7_1);
    if (i32[$9_1 + 16 >> 2] < 2) {
     break block1
    }
-   $53($9_1, $1_1, $7_1);
+   $54($9_1, $1_1, $7_1);
   }
   $12_1 = 1 << $18_1;
   block2 : {
@@ -5049,7 +5145,7 @@ export function create() {
      break block3
     }
     $34($1_1, (($4_1 << 5) + $9_1 | 0) + 9644 | 0, 7, $0_1 - 2 | 0);
-    $55($9_1, $1_1, $2_1, $3_1, $7_1);
+    $56($9_1, $1_1, $2_1, $3_1, $7_1);
    }
    block4 : {
     if (i32[$9_1 + 16 >> 2] < 2) {
@@ -5080,7 +5176,7 @@ export function create() {
    if (!$0_1) {
     break block2
    }
-   $56($9_1, $1_1, $0_1, $8_1, 8 << $18_1);
+   $57($9_1, $1_1, $0_1, $8_1, 8 << $18_1);
   }
   $16_1 = 0;
   $15_1 = ($12_1 | 0) > 0 ? $12_1 : 0;
@@ -5203,14 +5299,14 @@ export function create() {
      };
     };
    }
-   $57($9_1, $1_1, 0, $4_1, $3_1, $2_1, i32[$5_1 >> 2], i32[$6_1 >> 2], $7_1);
+   $58($9_1, $1_1, 0, $4_1, $3_1, $2_1, i32[$5_1 >> 2], i32[$6_1 >> 2], $7_1);
    if (i32[$9_1 + 16 >> 2] == 1) {
     break block11
    }
    $0_1 = i32[$9_1 + 20 >> 2];
-   $57($9_1, $1_1, 1, $4_1 - $0_1 | 0, $3_1 >> $0_1, $2_1 >> $0_1, i32[$5_1 + 4 >> 2], i32[$6_1 + 4 >> 2], $7_1);
+   $58($9_1, $1_1, 1, $4_1 - $0_1 | 0, $3_1 >> $0_1, $2_1 >> $0_1, i32[$5_1 + 4 >> 2], i32[$6_1 + 4 >> 2], $7_1);
    $0_1 = i32[$9_1 + 20 >> 2];
-   $57($9_1, $1_1, 2, $4_1 - $0_1 | 0, $3_1 >> $0_1, $2_1 >> $0_1, i32[$5_1 + 8 >> 2], i32[$6_1 + 8 >> 2], $7_1);
+   $58($9_1, $1_1, 2, $4_1 - $0_1 | 0, $3_1 >> $0_1, $2_1 >> $0_1, i32[$5_1 + 8 >> 2], i32[$6_1 + 8 >> 2], $7_1);
   }
  }
  
@@ -6258,97 +6354,206 @@ export function create() {
  }
  
  function $46($0_1, $1_1, $2_1, $3_1) {
-  var $4_1 = fround(0), $5_1 = 0, $6_1 = fround(0), $7_1 = fround(0), $8_1 = fround(0), $9_1 = fround(0);
-  $5_1 = $1_1 << 1;
-  if ($5_1 >>> 0 > 27) {
-   i32[$3_1 >> 2] = 0;
-   return fround(0.0);
-  }
-  $1_1 = i32[$0_1 + 92 >> 2];
-  $7_1 = fround(fround(1.0) / fround($1_1 | 0));
-  $8_1 = fround(fround(imul($1_1, $1_1) >>> 0) * fround(1.3020833721384406e-03));
-  $9_1 = f32[$0_1 + 96 >> 2];
-  $5_1 = 16 << $5_1;
-  $1_1 = 0;
-  while (1) {
-   $4_1 = f32[$2_1 >> 2];
-   $4_1 = $4_1 < fround(0.0) ? fround(-$4_1) : $4_1;
-   $0_1 = ~~fround(fround($4_1 * $7_1) + fround(.5));
-   block : {
-    if ($0_1) {
-     $4_1 = fround(fround($9_1 * f32[((($0_1 | 0) >= 15 ? 15 : $0_1) << 2) + 295072 >> 2]) + $8_1);
-     break block;
+  var $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = fround(0), $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0;
+  $6_1 = 4 << $0_1;
+  if (($6_1 | 0) > 0) {
+   $13_1 = (($1_1 << 14) + ($0_1 << 12) | 0) + 295136 | 0;
+   $10_1 = $6_1 << 2;
+   $14_1 = $6_1 & 2147483640;
+   $15_1 = $6_1 >>> 0 < 8;
+   while (1) {
+    $5_1 = 0;
+    block : {
+     if (!$15_1) {
+      $1_1 = $3_1;
+      while (1) {
+       i32[$1_1 >> 2] = 0;
+       i32[$1_1 + 4 >> 2] = 0;
+       $4_1 = $1_1 + 24 | 0;
+       i32[$4_1 >> 2] = 0;
+       i32[$4_1 + 4 >> 2] = 0;
+       $4_1 = $1_1 + 16 | 0;
+       i32[$4_1 >> 2] = 0;
+       i32[$4_1 + 4 >> 2] = 0;
+       $4_1 = $1_1 + 8 | 0;
+       i32[$4_1 >> 2] = 0;
+       i32[$4_1 + 4 >> 2] = 0;
+       $1_1 = $1_1 + 32 | 0;
+       $5_1 = $5_1 + 8 | 0;
+       if (($14_1 | 0) != ($5_1 | 0)) {
+        continue
+       }
+       break;
+      };
+      if ($0_1) {
+       break block
+      }
+     }
+     $5_1 = ($5_1 << 2) + $3_1 | 0;
+     $1_1 = 0;
+     while (1) {
+      i32[$1_1 + $5_1 >> 2] = 0;
+      $1_1 = $1_1 + 4 | 0;
+      if (($1_1 | 0) != 16) {
+       continue
+      }
+      break;
+     };
     }
-    $4_1 = fround(fround($4_1 * $4_1) * fround(.015625));
-   }
-   $1_1 = $0_1 | $1_1;
-   $2_1 = $2_1 + 4 | 0;
-   $6_1 = fround($6_1 + $4_1);
-   $5_1 = $5_1 - 1 | 0;
-   if ($5_1) {
-    continue
-   }
-   break;
-  };
-  i32[$3_1 >> 2] = ($1_1 | 0) != 0;
-  return $6_1;
- }
- 
- function $47($0_1, $1_1, $2_1, $3_1, $4_1) {
-  var $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = fround(0), $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0, $20_1 = 0, $21_1 = fround(0), $22_1 = 0, $23_1 = fround(0), $24_1 = 0, $25_1 = fround(0), $26_1 = 0, $27_1 = 0, $28_1 = 0, $29_1 = 0, $30_1 = 0, $31_1 = 0, $32_1 = 0, $33_1 = 0, $34_1 = 0, $35_1 = 0, $36_1 = 0, $37_1 = 0, $38_1 = 0, $39_1 = 0, $40_1 = 0, $41_1 = 0, $42_1 = 0, $43_1 = 0, $44_1 = 0;
-  $12_1 = global0 - 1024 | 0;
-  global0 = $12_1;
-  $25_1 = f32[$0_1 + 96 >> 2];
-  $30_1 = i32[($1_1 << 2) + 292144 >> 2];
-  $31_1 = $1_1 + 2 | 0;
-  $10_1 = 1 << $31_1;
-  $18_1 = $10_1 << $31_1;
-  $20_1 = ($18_1 | 0) <= 0;
-  block : {
-   if ($20_1) {
-    break block
-   }
-   $21_1 = fround(fround(1.0) / fround(i32[$0_1 + 92 >> 2]));
-   if (($18_1 | 0) != 1) {
-    $24_1 = $18_1 & 1;
-    $32_1 = $18_1 & 2147483646;
-    $6_1 = $4_1;
-    $8_1 = $3_1;
+    $16_1 = ($9_1 << 2) + $13_1 | 0;
+    $8_1 = 0;
+    $4_1 = $2_1;
     while (1) {
-     $11_1 = f32[$8_1 >> 2];
-     i32[$6_1 >> 2] = ~~fround(fround(($11_1 < fround(0.0) ? fround(-$11_1) : $11_1) * $21_1) + fround(.5));
-     $11_1 = f32[$8_1 + 4 >> 2];
-     i32[$6_1 + 4 >> 2] = ~~fround(fround(($11_1 < fround(0.0) ? fround(-$11_1) : $11_1) * $21_1) + fround(.5));
-     $6_1 = $6_1 + 8 | 0;
-     $8_1 = $8_1 + 8 | 0;
-     $5_1 = $5_1 + 2 | 0;
-     if (($32_1 | 0) != ($5_1 | 0)) {
+     $11_1 = fround(f32[(imul($6_1, $8_1) << 2) + $16_1 >> 2] * fround(8.0));
+     $5_1 = $6_1;
+     $1_1 = 0;
+     while (1) {
+      $7_1 = $1_1 + $3_1 | 0;
+      $12_1 = $1_1 + $4_1 | 0;
+      f32[$7_1 >> 2] = fround($11_1 * f32[$12_1 >> 2]) + f32[$7_1 >> 2];
+      $7_1 = $7_1 + 4 | 0;
+      f32[$7_1 >> 2] = fround($11_1 * f32[$12_1 + 4 >> 2]) + f32[$7_1 >> 2];
+      $1_1 = $1_1 + 8 | 0;
+      $5_1 = $5_1 - 2 | 0;
+      if ($5_1) {
+       continue
+      }
+      break;
+     };
+     $4_1 = $4_1 + $10_1 | 0;
+     $8_1 = $8_1 + 1 | 0;
+     if (($8_1 | 0) != ($6_1 | 0)) {
       continue
      }
      break;
     };
-    if (!$24_1) {
+    $3_1 = $3_1 + $10_1 | 0;
+    $9_1 = $9_1 + 1 | 0;
+    if (($9_1 | 0) != ($6_1 | 0)) {
+     continue
+    }
+    break;
+   };
+  }
+ }
+ 
+ function $47($0_1, $1_1, $2_1, $3_1, $4_1, $5_1, $6_1, $7_1, $8_1, $9_1, $10_1) {
+  var $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0;
+  $11_1 = global0 - 5168 | 0;
+  global0 = $11_1;
+  $17_1 = i32[(($1_1 << 2) + $0_1 | 0) + 36 >> 2];
+  $12_1 = 4 << $2_1;
+  $5_1 = $1($11_1 + 48 | 0, $5_1, imul($12_1, $12_1));
+  $14_1 = $4_1;
+  $4_1 = $11_1 + 1072 | 0;
+  $15_1 = $48($0_1, $2_1, ($1_1 | 0) != 0, $14_1, $4_1);
+  i32[$10_1 >> 2] = $15_1;
+  if ($15_1) {
+   $49($0_1, $2_1, $3_1, $4_1, $5_1, $12_1)
+  }
+  $5_1 = 0;
+  $13_1 = $1_1 ? i32[$0_1 + 20 >> 2] : 0;
+  $3_1 = (i32[$0_1 + 12 >> 2] << 2 >> $13_1) - ($8_1 << 2) | 0;
+  $3_1 = ($3_1 | 0) > ($12_1 | 0) ? $12_1 : $3_1;
+  $18_1 = ($3_1 | 0) > 0 ? $3_1 : 0;
+  $3_1 = (i32[$0_1 + 8 >> 2] << 2 >> $13_1) - ($7_1 << 2) | 0;
+  $3_1 = ($3_1 | 0) > ($12_1 | 0) ? $12_1 : $3_1;
+  $19_1 = ($3_1 | 0) > 0 ? $3_1 : 0;
+  $3_1 = $11_1 + 48 | 0;
+  label1 : while (1) {
+   if (($16_1 | 0) != ($18_1 | 0)) {
+    $13_1 = $19_1;
+    $10_1 = $3_1;
+    $4_1 = $6_1;
+    while (1) if ($13_1) {
+     $13_1 = $13_1 - 1 | 0;
+     $14_1 = $5_1;
+     $5_1 = u8[$4_1 | 0] - u8[$10_1 | 0] | 0;
+     $5_1 = $14_1 + imul($5_1, $5_1) | 0;
+     $10_1 = $10_1 + 1 | 0;
+     $4_1 = $4_1 + 1 | 0;
+     continue;
+    } else {
+     $3_1 = $3_1 + $12_1 | 0;
+     $6_1 = $6_1 + $17_1 | 0;
+     $16_1 = $16_1 + 1 | 0;
+     continue label1;
+    };
+   }
+   break;
+  };
+  i32[$11_1 + 44 >> 2] = 0;
+  i32[$11_1 + 28 >> 2] = 32768;
+  i32[$11_1 + 32 >> 2] = 15;
+  i32[$11_1 + 20 >> 2] = 0;
+  i32[$11_1 + 24 >> 2] = 0;
+  i32[$11_1 + 12 >> 2] = 0;
+  i32[$11_1 + 16 >> 2] = 0;
+  i32[$11_1 + 36 >> 2] = 0;
+  i32[$11_1 + 40 >> 2] = 2;
+  $58($0_1, $11_1 + 12 | 0, $1_1, $2_1, $7_1, $8_1, $11_1 + 1072 | 0, $15_1, $9_1);
+  global0 = $11_1 + 5168 | 0;
+  return fround(fround(fround(f32[$0_1 + 96 >> 2] * fround(u32[$11_1 + 44 >> 2])) * fround(.00390625)) + fround($5_1 | 0));
+ }
+ 
+ function $48($0_1, $1_1, $2_1, $3_1, $4_1) {
+  var $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = fround(0), $13_1 = 0, $14_1 = fround(0), $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0, $20_1 = 0, $21_1 = 0, $22_1 = 0, $23_1 = 0, $24_1 = fround(0), $25_1 = 0, $26_1 = 0, $27_1 = 0, $28_1 = 0, $29_1 = 0, $30_1 = fround(0), $31_1 = 0, $32_1 = fround(0), $33_1 = 0, $34_1 = fround(0), $35_1 = fround(0), $36_1 = 0, $37_1 = 0, $38_1 = 0, $39_1 = 0, $40_1 = 0, $41_1 = fround(0), $42_1 = 0, $43_1 = fround(0), $44_1 = 0, $45_1 = 0, $46_1 = 0, $47_1 = 0, $48_1 = 0, $49_1 = 0, $50_1 = 0, $51_1 = 0, $52_1 = 0;
+  $9_1 = global0 - 1072 | 0;
+  global0 = $9_1;
+  $32_1 = f32[$0_1 + 96 >> 2];
+  $25_1 = i32[($1_1 << 2) + 292128 >> 2];
+  $33_1 = $1_1 + 2 | 0;
+  $17_1 = 1 << $33_1;
+  $16_1 = $17_1 << $33_1;
+  $26_1 = ($16_1 | 0) <= 0;
+  block : {
+   if ($26_1) {
+    break block
+   }
+   $14_1 = fround(fround(1.0) / fround(i32[$0_1 + 92 >> 2]));
+   if (($16_1 | 0) != 1) {
+    $11_1 = $16_1 & 1;
+    $20_1 = $16_1 & 2147483646;
+    $5_1 = $4_1;
+    $7_1 = $3_1;
+    while (1) {
+     $12_1 = f32[$7_1 >> 2];
+     i32[$5_1 >> 2] = ~~fround(fround(($12_1 < fround(0.0) ? fround(-$12_1) : $12_1) * $14_1) + fround(.5));
+     $12_1 = f32[$7_1 + 4 >> 2];
+     i32[$5_1 + 4 >> 2] = ~~fround(fround(($12_1 < fround(0.0) ? fround(-$12_1) : $12_1) * $14_1) + fround(.5));
+     $5_1 = $5_1 + 8 | 0;
+     $7_1 = $7_1 + 8 | 0;
+     $6_1 = $6_1 + 2 | 0;
+     if (($20_1 | 0) != ($6_1 | 0)) {
+      continue
+     }
+     break;
+    };
+    if (!$11_1) {
      break block
     }
    }
-   $6_1 = $5_1 << 2;
-   $11_1 = f32[$6_1 + $3_1 >> 2];
-   i32[$4_1 + $6_1 >> 2] = ~~fround(fround(($11_1 < fround(0.0) ? fround(-$11_1) : $11_1) * $21_1) + fround(.5));
+   $5_1 = $6_1 << 2;
+   $12_1 = f32[$5_1 + $3_1 >> 2];
+   i32[$4_1 + $5_1 >> 2] = ~~fround(fround(($12_1 < fround(0.0) ? fround(-$12_1) : $12_1) * $14_1) + fround(.5));
   }
-  $21_1 = f32[$3_1 >> 2];
-  i32[$4_1 >> 2] = ~~fround(fround(($21_1 < fround(0.0) ? fround(-$21_1) : $21_1) / fround(i32[$0_1 + 88 >> 2])) + fround(.5));
+  $14_1 = f32[$3_1 >> 2];
+  i32[$4_1 >> 2] = ~~fround(fround(($14_1 < fround(0.0) ? fround(-$14_1) : $14_1) / fround(i32[$0_1 + 88 >> 2])) + fround(.5));
   block1 : {
-   if ($20_1) {
+   if ($26_1) {
     break block1
    }
-   $37_1 = $0_1 + 92 | 0;
-   $21_1 = fround($25_1 * fround(.00390625));
-   $38_1 = $0_1 + 88 | 0;
-   $24_1 = (($18_1 << 1) + $30_1 | 0) - 4 | 0;
-   $20_1 = $18_1;
+   $44_1 = $0_1 + 92 | 0;
+   $45_1 = $0_1 + 992 | 0;
+   $32_1 = fround($32_1 * fround(.00390625));
+   $46_1 = $0_1 + 88 | 0;
+   $5_1 = (($16_1 << 1) + $25_1 | 0) - 2 | 0;
+   $26_1 = $16_1;
+   $20_1 = $16_1;
    while (1) {
-    if (!i32[(u16[$24_1 + 2 >> 1] << 2) + $4_1 >> 2]) {
-     $24_1 = $24_1 - 2 | 0;
+    if (!i32[(u16[$5_1 >> 1] << 2) + $4_1 >> 2]) {
+     $5_1 = $5_1 - 2 | 0;
+     $26_1 = $26_1 + 3 | 0;
      $6_1 = ($20_1 | 0) < 2;
      $20_1 = $20_1 - 1 | 0;
      if (!$6_1) {
@@ -6358,437 +6563,411 @@ export function create() {
     }
     break;
    };
-   $8_1 = $18_1 & 7;
+   $7_1 = $16_1 & 7;
    block2 : {
-    if (!$8_1) {
-     $6_1 = $12_1;
-     $5_1 = $18_1;
+    if (!$7_1) {
+     $5_1 = $9_1;
+     $6_1 = $16_1;
      break block2;
     }
-    $5_1 = $18_1 & -8;
-    $6_1 = $12_1;
+    $6_1 = $16_1 & -8;
+    $5_1 = $9_1;
     while (1) {
-     i8[$6_1 | 0] = 0;
-     $6_1 = $6_1 + 1 | 0;
-     $8_1 = $8_1 - 1 | 0;
-     if ($8_1) {
+     i8[$5_1 | 0] = 0;
+     $5_1 = $5_1 + 1 | 0;
+     $7_1 = $7_1 - 1 | 0;
+     if ($7_1) {
       continue
      }
      break;
     };
    }
-   if ($18_1 >>> 0 >= 8) {
+   if ($16_1 >>> 0 >= 8) {
     while (1) {
-     i8[$6_1 | 0] = 0;
-     i8[$6_1 + 1 | 0] = 0;
-     i8[$6_1 + 2 | 0] = 0;
-     i8[$6_1 + 3 | 0] = 0;
-     i8[$6_1 + 4 | 0] = 0;
-     i8[$6_1 + 5 | 0] = 0;
-     i8[$6_1 + 6 | 0] = 0;
-     i8[$6_1 + 7 | 0] = 0;
-     $6_1 = $6_1 + 8 | 0;
-     $5_1 = $5_1 - 8 | 0;
-     if ($5_1) {
+     i8[$5_1 | 0] = 0;
+     i8[$5_1 + 1 | 0] = 0;
+     i8[$5_1 + 2 | 0] = 0;
+     i8[$5_1 + 3 | 0] = 0;
+     i8[$5_1 + 4 | 0] = 0;
+     i8[$5_1 + 5 | 0] = 0;
+     i8[$5_1 + 6 | 0] = 0;
+     i8[$5_1 + 7 | 0] = 0;
+     $5_1 = $5_1 + 8 | 0;
+     $6_1 = $6_1 - 8 | 0;
+     if ($6_1) {
       continue
      }
      break;
     }
    }
-   $22_1 = $20_1 - 1 | 0;
-   $39_1 = ((imul($1_1, 420) + $0_1 | 0) + imul($2_1, 210) | 0) + 7858 | 0;
-   $32_1 = ((($1_1 << 6) + $0_1 | 0) + ($2_1 << 5) | 0) + 4242 | 0;
-   $18_1 = ((imul($1_1, 840) + $0_1 | 0) + imul($2_1, 420) | 0) + 4498 | 0;
-   $9_1 = 4 << $1_1;
-   $34_1 = $10_1 - 1 | 0;
-   $35_1 = imul($1_1, 25) + 294880 | 0;
+   $47_1 = ((imul($1_1, 420) + $0_1 | 0) + imul($2_1, 210) | 0) + 7858 | 0;
+   $16_1 = ((($1_1 << 6) + $0_1 | 0) + ($2_1 << 5) | 0) + 4242 | 0;
+   $48_1 = ((imul($1_1, 840) + $0_1 | 0) + imul($2_1, 420) | 0) + 4498 | 0;
+   $10_1 = 4 << $1_1;
+   $49_1 = $17_1 + 65535 | 0;
+   $50_1 = imul($1_1, 25) + 294864 | 0;
    $0_1 = 16 << ($1_1 << 1);
-   $40_1 = $0_1 >>> 2 | 0;
-   $41_1 = $0_1 >>> 3 | 0;
+   $36_1 = $0_1 >>> 2 | 0;
+   $37_1 = $0_1 >>> 3 | 0;
+   $38_1 = $20_1 - 1 | 0;
+   $5_1 = $38_1;
    while (1) {
-    block22 : {
-     block23 : {
-      block21 : {
-       $26_1 = u16[($22_1 << 1) + $30_1 >> 1];
-       $0_1 = $26_1 << 2;
-       $33_1 = $0_1 + $4_1 | 0;
-       $15_1 = i32[$33_1 >> 2];
-       if ($15_1) {
-        $11_1 = f32[$0_1 + $3_1 >> 2];
-        $27_1 = i32[($26_1 ? $37_1 : $38_1) >> 2];
-        $2_1 = $26_1 & $34_1;
-        $8_1 = $26_1 >>> $31_1 | 0;
-        block8 : {
-         if ($13_1) {
-          if ($2_1 | $8_1) {
-           $0_1 = $2_1 + 1 | 0;
-           $5_1 = 0;
-           $10_1 = ($9_1 | 0) <= ($8_1 | 0);
-           block3 : {
-            if ($10_1) {
-             break block3
-            }
-            if (($0_1 | 0) >= ($9_1 | 0)) {
-             break block3
-            }
-            $6_1 = u8[$0_1 + (imul($9_1, $8_1) + $12_1 | 0) | 0];
-            $5_1 = $6_1 >>> 0 >= 3 ? 3 : $6_1;
-           }
-           $6_1 = $8_1 + 1 | 0;
-           $16_1 = ($2_1 | 0) >= ($9_1 | 0);
-           block4 : {
-            if ($16_1) {
-             break block4
-            }
-            if (($6_1 | 0) >= ($9_1 | 0)) {
-             break block4
-            }
-            $17_1 = $5_1;
-            $5_1 = u8[$2_1 + (imul($6_1, $9_1) + $12_1 | 0) | 0];
-            $5_1 = $17_1 + ($5_1 >>> 0 >= 3 ? 3 : $5_1) | 0;
-           }
-           block5 : {
-            if (($6_1 | 0) >= ($9_1 | 0)) {
-             break block5
-            }
-            if (($0_1 | 0) >= ($9_1 | 0)) {
-             break block5
-            }
-            $0_1 = u8[$0_1 + (imul($6_1, $9_1) + $12_1 | 0) | 0];
-            $5_1 = ($0_1 >>> 0 >= 3 ? 3 : $0_1) + $5_1 | 0;
-           }
-           block6 : {
-            if ($10_1) {
-             break block6
-            }
-            $0_1 = $2_1 + 2 | 0;
-            if (($0_1 | 0) >= ($9_1 | 0)) {
-             break block6
-            }
-            $0_1 = u8[$0_1 + (imul($9_1, $8_1) + $12_1 | 0) | 0];
-            $5_1 = ($0_1 >>> 0 >= 3 ? 3 : $0_1) + $5_1 | 0;
-           }
-           block7 : {
-            if ($16_1) {
-             break block7
-            }
-            $0_1 = $8_1 + 2 | 0;
-            if (($0_1 | 0) >= ($9_1 | 0)) {
-             break block7
-            }
-            $0_1 = u8[$2_1 + (imul($0_1, $9_1) + $12_1 | 0) | 0];
-            $5_1 = ($0_1 >>> 0 >= 3 ? 3 : $0_1) + $5_1 | 0;
-           }
-           $0_1 = $5_1 + 1 >>> 1 | 0;
-           $0_1 = u8[(imul($8_1 >>> 0 >= 4 ? 4 : $8_1, 5) + $35_1 | 0) + ($2_1 >>> 0 >= 4 ? 4 : $2_1) | 0] + ($0_1 >>> 0 >= 4 ? 4 : $0_1) | 0;
-          } else {
-           $0_1 = 0
-          }
-          $6_1 = imul($0_1, 10) + $18_1 | 0;
-          break block8;
-         }
-         $0_1 = 0;
-         block9 : {
-          if (!$22_1) {
-           break block9
-          }
-          $0_1 = 1;
-          if ($22_1 >>> 0 <= $41_1 >>> 0) {
-           break block9
-          }
-          $0_1 = $22_1 >>> 0 > $40_1 >>> 0 ? 3 : 2;
-         }
-         $6_1 = ($0_1 << 3) + $32_1 | 0;
+    $17_1 = $5_1;
+    $27_1 = u16[($5_1 << 1) + $25_1 >> 1];
+    $0_1 = $27_1 << 2;
+    $14_1 = f32[$0_1 + $3_1 >> 2];
+    $5_1 = $27_1 & $49_1;
+    $7_1 = $27_1 >>> $33_1 | 0;
+    $39_1 = i32[($27_1 ? $44_1 : $46_1) >> 2];
+    $40_1 = $0_1 + $4_1 | 0;
+    $22_1 = i32[$40_1 >> 2];
+    $23_1 = ($17_1 | 0) >= ($38_1 | 0);
+    block8 : {
+     if (!$23_1) {
+      if ($5_1 | $7_1) {
+       $0_1 = $5_1 + 1 | 0;
+       $6_1 = 0;
+       $28_1 = ($7_1 | 0) >= ($10_1 | 0);
+       block3 : {
+        if ($28_1) {
+         break block3
         }
-        $0_1 = 0;
-        $16_1 = 0;
-        if (($15_1 | 0) >= 3) {
-         $10_1 = $2_1 + 1 | 0;
-         $5_1 = 0;
-         block10 : {
-          if (($9_1 | 0) <= ($8_1 | 0)) {
-           break block10
-          }
-          if (($9_1 | 0) <= ($10_1 | 0)) {
-           break block10
-          }
-          $5_1 = u8[$10_1 + (imul($9_1, $8_1) + $12_1 | 0) | 0];
-         }
-         $16_1 = $8_1 + 1 | 0;
-         block11 : {
-          if (($2_1 | 0) >= ($9_1 | 0)) {
-           break block11
-          }
-          if (($9_1 | 0) <= ($16_1 | 0)) {
-           break block11
-          }
-          $5_1 = u8[$2_1 + (imul($9_1, $16_1) + $12_1 | 0) | 0] + $5_1 | 0;
-         }
-         block12 : {
-          if (($9_1 | 0) <= ($16_1 | 0)) {
-           break block12
-          }
-          if (($9_1 | 0) <= ($10_1 | 0)) {
-           break block12
-          }
-          $5_1 = u8[$10_1 + (imul($9_1, $16_1) + $12_1 | 0) | 0] + $5_1 | 0;
-         }
-         $5_1 = $5_1 + 1 >>> 1 | 0;
-         $2_1 = $2_1 | $8_1;
-         $16_1 = (imul($5_1 >>> 0 >= 6 ? 6 : $5_1, 10) + $39_1 | 0) + imul($2_1 ? ($2_1 >>> 0 < 2 ? 7 : 14) : 0, 10) | 0;
+        if (($0_1 | 0) >= ($10_1 | 0)) {
+         break block3
         }
-        $11_1 = $11_1 < fround(0.0) ? fround(-$11_1) : $11_1;
-        $25_1 = fround(0.0);
-        $2_1 = !$13_1;
-        if (($2_1 | 0) <= ($15_1 | 0)) {
-         $5_1 = $15_1 - 1 | 0;
-         $42_1 = ($2_1 | 0) < ($5_1 | 0) ? $5_1 : $2_1;
-         $8_1 = 0;
-         $43_1 = $13_1 ? 0 : -1;
-         $5_1 = imul($15_1, $27_1);
-         while (1) {
-          block13 : {
-           if (($1_1 | 0) == 3) {
-            $2_1 = $5_1 & -2;
-            $2_1 = ($2_1 | 0) >= 65534 ? 65534 : $2_1;
-            break block13;
-           }
-           $2_1 = ($5_1 | 0) >= 32767 ? 32767 : $5_1;
-          }
-          $23_1 = fround(fround($11_1 - fround($2_1 | 0)) * fround(.125));
-          $10_1 = $8_1 + $15_1 | 0;
-          $2_1 = $10_1 >>> 0 < 3;
-          $7_1 = $43_1 + ($2_1 ? $10_1 : 3) | 0;
-          $14_1 = $6_1 + ($7_1 << 1) | 0;
-          $7_1 = u16[$14_1 >> 1] - ($7_1 ? u16[$14_1 - 2 >> 1] : 0) | 0;
-          $7_1 = ($7_1 | 0) <= 1 ? 1 : $7_1;
-          $14_1 = clz32($7_1) ^ 16;
-          $7_1 = ($14_1 << 8) - u16[($7_1 << $14_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
-          $7_1 = ($7_1 | 0) > 0 ? $7_1 : 0;
-          $28_1 = $7_1 + 256 | 0;
-          $44_1 = !$8_1;
-          $23_1 = fround($23_1 * $23_1);
-          if ($2_1) {
-           $2_1 = $10_1 ? $28_1 : $7_1
-          } else {
-           $36_1 = $10_1 >>> 0 < 15;
-           $7_1 = ($36_1 ? $10_1 : 15) - 3 | 0;
-           $14_1 = $7_1 >>> 0 >= 3 ? 3 : $7_1;
-           $2_1 = ($14_1 << 1) + $16_1 | 0;
-           $2_1 = u16[$2_1 >> 1] - ($7_1 ? u16[$2_1 - 2 >> 1] : 0) | 0;
-           $2_1 = ($2_1 | 0) <= 1 ? 1 : $2_1;
-           $19_1 = clz32($2_1) ^ 16;
-           $2_1 = ($19_1 << 8) - u16[($2_1 << $19_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
-           $2_1 = ($2_1 | 0) > 0 ? $2_1 : 0;
-           $17_1 = $2_1;
-           block14 : {
-            if ($10_1 >>> 0 < 6) {
-             break block14
-            }
-            $7_1 = $7_1 - $14_1 | 0;
-            $14_1 = $7_1 >>> 0 < 3;
-            $29_1 = $14_1 ? $7_1 : 3;
-            $19_1 = ($29_1 << 1) + $16_1 | 0;
-            $2_1 = u16[$19_1 >> 1] - (($10_1 | 0) != 6 ? u16[$19_1 - 2 >> 1] : 0) | 0;
-            $2_1 = ($2_1 | 0) <= 1 ? 1 : $2_1;
-            $19_1 = clz32($2_1) ^ 16;
-            $2_1 = ($19_1 << 8) - u16[($2_1 << $19_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
-            $2_1 = $17_1 + (($2_1 | 0) > 0 ? $2_1 : 0) | 0;
-            $17_1 = $2_1;
-            block15 : {
-             if ($14_1) {
-              break block15
-             }
-             $14_1 = $7_1 - $29_1 | 0;
-             $19_1 = $14_1 >>> 0 < 3;
-             $29_1 = $19_1 ? $14_1 : 3;
-             $2_1 = ($29_1 << 1) + $16_1 | 0;
-             $2_1 = u16[$2_1 >> 1] - (($7_1 | 0) != 3 ? u16[$2_1 - 2 >> 1] : 0) | 0;
-             $2_1 = ($2_1 | 0) <= 1 ? 1 : $2_1;
-             $7_1 = clz32($2_1) ^ 16;
-             $2_1 = ($7_1 << 8) - u16[($2_1 << $7_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
-             $2_1 = $17_1 + (($2_1 | 0) > 0 ? $2_1 : 0) | 0;
-             $17_1 = $2_1;
-             if ($19_1) {
-              break block15
-             }
-             $7_1 = $14_1 - $29_1 | 0;
-             $7_1 = (($7_1 >>> 0 >= 3 ? 3 : $7_1) << 1) + $16_1 | 0;
-             $2_1 = u16[$7_1 >> 1] - (($14_1 | 0) != 3 ? u16[$7_1 - 2 >> 1] : 0) | 0;
-             $2_1 = ($2_1 | 0) <= 1 ? 1 : $2_1;
-             $7_1 = clz32($2_1) ^ 16;
-             $2_1 = ($7_1 << 8) - u16[($2_1 << $7_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
-             $17_1 = $17_1 + (($2_1 | 0) > 0 ? $2_1 : 0) | 0;
-            }
-            $2_1 = $17_1;
-            $17_1 = $2_1;
-            if ($36_1) {
-             break block14
-            }
-            $17_1 = ($2_1 - (clz32($10_1 - 14 | 0) << 9) | 0) + 16128 | 0;
-           }
-           $2_1 = $17_1 + $28_1 | 0;
-          }
-          $23_1 = fround($23_1 + fround($21_1 * fround($2_1 >>> 0)));
-          $2_1 = $44_1 | $23_1 < $25_1;
-          $25_1 = $2_1 ? $23_1 : $25_1;
-          $0_1 = $2_1 ? $10_1 : $0_1;
-          $5_1 = $5_1 - $27_1 | 0;
-          $8_1 = $8_1 - 1 | 0;
-          if (($42_1 | 0) < (($15_1 + $8_1 | 0) + 1 | 0)) {
-           continue
-          }
-          break;
-         };
-        }
-        $7_1 = ($0_1 | 0) >= 15 ? 15 : $0_1;
-        if (!$13_1) {
-         $14_1 = $12_1 + $26_1 | 0;
-         i8[$14_1 | 0] = $7_1;
-         if (($22_1 | 0) <= 0) {
-          $23_1 = fround(0.0)
-         } else {
-          $2_1 = 0;
-          $8_1 = $24_1;
-          $6_1 = $20_1;
-          while (1) {
-           $5_1 = u16[$8_1 >> 1];
-           if (!i32[($5_1 << 2) + $4_1 >> 2]) {
-            $17_1 = $2_1;
-            $13_1 = $5_1 & $34_1;
-            $10_1 = $5_1 >>> $31_1 | 0;
-            if ($13_1 | $10_1) {
-             $15_1 = $13_1 + 1 | 0;
-             $5_1 = 0;
-             $27_1 = ($9_1 | 0) <= ($10_1 | 0);
-             block16 : {
-              if ($27_1) {
-               break block16
-              }
-              if (($9_1 | 0) <= ($15_1 | 0)) {
-               break block16
-              }
-              $5_1 = u8[$15_1 + (imul($9_1, $10_1) + $12_1 | 0) | 0];
-              $5_1 = $5_1 >>> 0 >= 3 ? 3 : $5_1;
-             }
-             $16_1 = $10_1 + 1 | 0;
-             $28_1 = ($9_1 | 0) <= ($13_1 | 0);
-             block17 : {
-              if ($28_1) {
-               break block17
-              }
-              if (($9_1 | 0) <= ($16_1 | 0)) {
-               break block17
-              }
-              $2_1 = $5_1;
-              $5_1 = u8[$13_1 + (imul($9_1, $16_1) + $12_1 | 0) | 0];
-              $5_1 = $2_1 + ($5_1 >>> 0 >= 3 ? 3 : $5_1) | 0;
-             }
-             block18 : {
-              if (($9_1 | 0) <= ($16_1 | 0)) {
-               break block18
-              }
-              if (($9_1 | 0) <= ($15_1 | 0)) {
-               break block18
-              }
-              $2_1 = $5_1;
-              $5_1 = u8[$15_1 + (imul($9_1, $16_1) + $12_1 | 0) | 0];
-              $5_1 = $2_1 + ($5_1 >>> 0 >= 3 ? 3 : $5_1) | 0;
-             }
-             block19 : {
-              if ($27_1) {
-               break block19
-              }
-              $15_1 = $13_1 + 2 | 0;
-              if (($15_1 | 0) >= ($9_1 | 0)) {
-               break block19
-              }
-              $2_1 = $5_1;
-              $5_1 = u8[$15_1 + (imul($9_1, $10_1) + $12_1 | 0) | 0];
-              $5_1 = $2_1 + ($5_1 >>> 0 >= 3 ? 3 : $5_1) | 0;
-             }
-             block20 : {
-              if ($28_1) {
-               break block20
-              }
-              $15_1 = $10_1 + 2 | 0;
-              if (($15_1 | 0) >= ($9_1 | 0)) {
-               break block20
-              }
-              $2_1 = $5_1;
-              $5_1 = u8[$13_1 + (imul($9_1, $15_1) + $12_1 | 0) | 0];
-              $5_1 = $2_1 + ($5_1 >>> 0 >= 3 ? 3 : $5_1) | 0;
-             }
-             $5_1 = $5_1 + 1 >>> 1 | 0;
-             $2_1 = u8[(imul($10_1 >>> 0 >= 4 ? 4 : $10_1, 5) + $35_1 | 0) + ($13_1 >>> 0 >= 4 ? 4 : $13_1) | 0] + ($5_1 >>> 0 >= 4 ? 4 : $5_1) | 0;
-            } else {
-             $2_1 = 0
-            }
-            $2_1 = u16[imul($2_1, 10) + $18_1 >> 1];
-            $2_1 = $2_1 >>> 0 <= 1 ? 1 : $2_1;
-            $5_1 = clz32($2_1) ^ 16;
-            $2_1 = ($5_1 << 8) - u16[($2_1 << $5_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
-            $2_1 = $17_1 + (($2_1 | 0) > 0 ? $2_1 : 0) | 0;
-            $8_1 = $8_1 - 2 | 0;
-            $6_1 = $6_1 - 1 | 0;
-            if ($6_1 >>> 0 > 1) {
-             continue
-            }
-           }
-           break;
-          };
-          $23_1 = fround($2_1 >>> 0);
-         }
-         $11_1 = fround($11_1 * fround(.125));
-         if (fround(fround($21_1 * $23_1) + $25_1) >= fround($11_1 * $11_1)) {
-          break block21
-         }
-         $13_1 = $22_1 + 1 | 0;
-        }
-        i32[$33_1 >> 2] = $0_1;
-        i8[$12_1 + $26_1 | 0] = $7_1;
+        $6_1 = u8[$0_1 + (imul($7_1, $10_1) + $9_1 | 0) | 0];
+        $6_1 = $6_1 >>> 0 >= 3 ? 3 : $6_1;
        }
-       if (($22_1 | 0) <= 0) {
-        break block22
+       $11_1 = $7_1 + 1 | 0;
+       $21_1 = ($5_1 | 0) >= ($10_1 | 0);
+       block4 : {
+        if ($21_1) {
+         break block4
+        }
+        if (($10_1 | 0) <= ($11_1 | 0)) {
+         break block4
+        }
+        $18_1 = $6_1;
+        $6_1 = u8[$5_1 + (imul($10_1, $11_1) + $9_1 | 0) | 0];
+        $6_1 = $18_1 + ($6_1 >>> 0 >= 3 ? 3 : $6_1) | 0;
        }
-       break block23;
+       block5 : {
+        if (($10_1 | 0) <= ($11_1 | 0)) {
+         break block5
+        }
+        if (($0_1 | 0) >= ($10_1 | 0)) {
+         break block5
+        }
+        $0_1 = u8[$0_1 + (imul($10_1, $11_1) + $9_1 | 0) | 0];
+        $6_1 = ($0_1 >>> 0 >= 3 ? 3 : $0_1) + $6_1 | 0;
+       }
+       block6 : {
+        if ($28_1) {
+         break block6
+        }
+        $0_1 = $5_1 + 2 | 0;
+        if (($0_1 | 0) >= ($10_1 | 0)) {
+         break block6
+        }
+        $0_1 = u8[$0_1 + (imul($7_1, $10_1) + $9_1 | 0) | 0];
+        $6_1 = ($0_1 >>> 0 >= 3 ? 3 : $0_1) + $6_1 | 0;
+       }
+       block7 : {
+        if ($21_1) {
+         break block7
+        }
+        $0_1 = $7_1 + 2 | 0;
+        if (($0_1 | 0) >= ($10_1 | 0)) {
+         break block7
+        }
+        $0_1 = u8[$5_1 + (imul($0_1, $10_1) + $9_1 | 0) | 0];
+        $6_1 = ($0_1 >>> 0 >= 3 ? 3 : $0_1) + $6_1 | 0;
+       }
+       $0_1 = $6_1 + 1 >>> 1 | 0;
+       $0_1 = u8[(imul($7_1 >>> 0 >= 4 ? 4 : $7_1, 5) + $50_1 | 0) + ($5_1 >>> 0 >= 4 ? 4 : $5_1) | 0] + ($0_1 >>> 0 >= 4 ? 4 : $0_1) | 0;
+      } else {
+       $0_1 = 0
       }
-      $13_1 = 0;
-      i32[$33_1 >> 2] = 0;
-      i8[$14_1 | 0] = 0;
-      if (($22_1 | 0) <= 0) {
-       break block1
-      }
+      $28_1 = imul($0_1, 10) + $48_1 | 0;
+      break block8;
      }
-     $24_1 = $24_1 - 2 | 0;
-     $20_1 = $20_1 - 1 | 0;
-     $22_1 = $22_1 - 1 | 0;
-     continue;
+     $0_1 = 0;
+     block9 : {
+      if (!$17_1) {
+       break block9
+      }
+      $0_1 = 1;
+      if ($17_1 >>> 0 <= $37_1 >>> 0) {
+       break block9
+      }
+      $0_1 = $17_1 >>> 0 > $36_1 >>> 0 ? 3 : 2;
+     }
+     $28_1 = ($0_1 << 3) + $16_1 | 0;
+    }
+    $29_1 = 0;
+    if (($22_1 | 0) >= 3) {
+     $0_1 = $5_1 + 1 | 0;
+     $6_1 = 0;
+     block10 : {
+      if (($7_1 | 0) >= ($10_1 | 0)) {
+       break block10
+      }
+      if (($0_1 | 0) >= ($10_1 | 0)) {
+       break block10
+      }
+      $6_1 = u8[$0_1 + (imul($7_1, $10_1) + $9_1 | 0) | 0];
+     }
+     $11_1 = $7_1 + 1 | 0;
+     block11 : {
+      if (($5_1 | 0) >= ($10_1 | 0)) {
+       break block11
+      }
+      if (($10_1 | 0) <= ($11_1 | 0)) {
+       break block11
+      }
+      $6_1 = u8[$5_1 + (imul($10_1, $11_1) + $9_1 | 0) | 0] + $6_1 | 0;
+     }
+     block12 : {
+      if (($10_1 | 0) <= ($11_1 | 0)) {
+       break block12
+      }
+      if (($0_1 | 0) >= ($10_1 | 0)) {
+       break block12
+      }
+      $6_1 = u8[$0_1 + (imul($10_1, $11_1) + $9_1 | 0) | 0] + $6_1 | 0;
+     }
+     $0_1 = $6_1 + 1 >>> 1 | 0;
+     $6_1 = imul($0_1 >>> 0 >= 6 ? 6 : $0_1, 10) + $47_1 | 0;
+     $0_1 = $5_1 | $7_1;
+     $29_1 = $6_1 + imul($0_1 ? ($0_1 >>> 0 < 2 ? 7 : 14) : 0, 10) | 0;
+    }
+    $14_1 = $14_1 < fround(0.0) ? fround(-$14_1) : $14_1;
+    block17 : {
+     if (($22_1 | 0) >= ($23_1 | 0)) {
+      $0_1 = $22_1 - 1 | 0;
+      $51_1 = ($0_1 | 0) > ($23_1 | 0) ? $0_1 : $23_1;
+      $5_1 = 0;
+      $52_1 = $23_1 ? -1 : 0;
+      $6_1 = imul($22_1, $39_1);
+      $41_1 = fround(0.0);
+      $7_1 = 0;
+      $11_1 = 0;
+      $12_1 = fround(0.0);
+      while (1) {
+       $21_1 = $7_1;
+       $21_1 = $7_1;
+       block13 : {
+        if (($1_1 | 0) == 3) {
+         $0_1 = $6_1 & -2;
+         $0_1 = ($0_1 | 0) >= 65534 ? 65534 : $0_1;
+         break block13;
+        }
+        $0_1 = ($6_1 | 0) >= 32767 ? 32767 : $6_1;
+       }
+       $30_1 = fround(fround($14_1 - fround($0_1 | 0)) * fround(.125));
+       $30_1 = fround($30_1 * $30_1);
+       $7_1 = $22_1 + $21_1 | 0;
+       $0_1 = 0;
+       block14 : {
+        if (!$7_1) {
+         break block14
+        }
+        $0_1 = 256;
+        if ($7_1 >>> 0 < 3) {
+         break block14
+        }
+        $42_1 = $7_1 >>> 0 < 15;
+        $8_1 = ($42_1 ? $7_1 : 15) - 3 | 0;
+        $13_1 = $8_1 >>> 0 >= 3 ? 3 : $8_1;
+        $0_1 = ($13_1 << 1) + $29_1 | 0;
+        $0_1 = u16[$0_1 >> 1] - ($8_1 ? u16[$0_1 - 2 >> 1] : 0) | 0;
+        $0_1 = ($0_1 | 0) <= 1 ? 1 : $0_1;
+        $19_1 = clz32($0_1) ^ 16;
+        $0_1 = ($19_1 << 8) - u16[($0_1 << $19_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
+        $0_1 = ($0_1 | 0) > 0 ? $0_1 : 0;
+        $18_1 = $0_1;
+        block15 : {
+         if ($7_1 >>> 0 < 6) {
+          break block15
+         }
+         $8_1 = $8_1 - $13_1 | 0;
+         $13_1 = $8_1 >>> 0 < 3;
+         $31_1 = $13_1 ? $8_1 : 3;
+         $19_1 = ($31_1 << 1) + $29_1 | 0;
+         $0_1 = u16[$19_1 >> 1] - (($7_1 | 0) != 6 ? u16[$19_1 - 2 >> 1] : 0) | 0;
+         $0_1 = ($0_1 | 0) <= 1 ? 1 : $0_1;
+         $19_1 = clz32($0_1) ^ 16;
+         $0_1 = ($19_1 << 8) - u16[($0_1 << $19_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
+         $0_1 = $18_1 + (($0_1 | 0) > 0 ? $0_1 : 0) | 0;
+         $18_1 = $0_1;
+         block16 : {
+          if ($13_1) {
+           break block16
+          }
+          $13_1 = $8_1 - $31_1 | 0;
+          $19_1 = $13_1 >>> 0 < 3;
+          $31_1 = $19_1 ? $13_1 : 3;
+          $0_1 = ($31_1 << 1) + $29_1 | 0;
+          $0_1 = u16[$0_1 >> 1] - (($8_1 | 0) != 3 ? u16[$0_1 - 2 >> 1] : 0) | 0;
+          $0_1 = ($0_1 | 0) <= 1 ? 1 : $0_1;
+          $8_1 = clz32($0_1) ^ 16;
+          $0_1 = ($8_1 << 8) - u16[($0_1 << $8_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
+          $0_1 = $18_1 + (($0_1 | 0) > 0 ? $0_1 : 0) | 0;
+          $18_1 = $0_1;
+          if ($19_1) {
+           break block16
+          }
+          $8_1 = $13_1 - $31_1 | 0;
+          $8_1 = (($8_1 >>> 0 >= 3 ? 3 : $8_1) << 1) + $29_1 | 0;
+          $0_1 = u16[$8_1 >> 1] - (($13_1 | 0) != 3 ? u16[$8_1 - 2 >> 1] : 0) | 0;
+          $0_1 = ($0_1 | 0) <= 1 ? 1 : $0_1;
+          $8_1 = clz32($0_1) ^ 16;
+          $0_1 = ($8_1 << 8) - u16[($0_1 << $8_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
+          $18_1 = $18_1 + (($0_1 | 0) > 0 ? $0_1 : 0) | 0;
+         }
+         $0_1 = $18_1;
+         $18_1 = $0_1;
+         if ($42_1) {
+          break block15
+         }
+         $18_1 = ($0_1 - (clz32(($22_1 + $21_1 | 0) - 14 | 0) << 9) | 0) + 16128 | 0;
+        }
+        $0_1 = $18_1 + 256 | 0;
+       }
+       $8_1 = ($7_1 >>> 0 >= 3 ? 3 : $7_1) + $52_1 | 0;
+       $13_1 = ($8_1 << 1) + $28_1 | 0;
+       $8_1 = u16[$13_1 >> 1] - ($8_1 ? u16[$13_1 - 2 >> 1] : 0) | 0;
+       $8_1 = ($8_1 | 0) <= 1 ? 1 : $8_1;
+       $13_1 = clz32($8_1) ^ 16;
+       $8_1 = ($13_1 << 8) - u16[($8_1 << $13_1 >>> 6 & 33554430) + 327392 >> 1] | 0;
+       $43_1 = fround($30_1 + fround($32_1 * fround($0_1 + (($8_1 | 0) > 0 ? $8_1 : 0) >>> 0)));
+       if (!($43_1 < $12_1 ? 0 : $21_1)) {
+        $12_1 = $43_1;
+        $41_1 = $30_1;
+        $11_1 = $7_1;
+        $5_1 = $0_1;
+       }
+       $6_1 = $6_1 - $39_1 | 0;
+       $7_1 = $21_1 - 1 | 0;
+       if ((($22_1 + $7_1 | 0) + 1 | 0) > ($51_1 | 0)) {
+        continue
+       }
+       break;
+      };
+      $24_1 = $23_1 ? $24_1 : fround($24_1 + $12_1);
+      if (!$11_1) {
+       $11_1 = 0;
+       break block17;
+      }
+      $7_1 = 0;
+      block18 : {
+       if (!$17_1) {
+        break block18
+       }
+       $7_1 = 1;
+       if ($17_1 >>> 0 <= $37_1 >>> 0) {
+        break block18
+       }
+       $7_1 = $17_1 >>> 0 > $36_1 >>> 0 ? 3 : 2;
+      }
+      $0_1 = (($11_1 | 0) >= 3 ? 3 : $11_1) - 1 | 0;
+      $6_1 = (($7_1 << 3) + $16_1 | 0) + ($0_1 << 1) | 0;
+      $0_1 = u16[$6_1 >> 1] - ($0_1 ? u16[$6_1 - 2 >> 1] : 0) | 0;
+      $6_1 = ($0_1 | 0) <= 1 ? 1 : $0_1;
+      $0_1 = clz32($6_1) ^ 16;
+      $6_1 = u16[($6_1 << $0_1 >>> 6 & 33554430) + 327392 >> 1];
+      i32[$9_1 + 1052 >> 2] = 32768;
+      i32[$9_1 + 1056 >> 2] = 15;
+      i32[$9_1 + 1044 >> 2] = 0;
+      i32[$9_1 + 1048 >> 2] = 0;
+      i32[$9_1 + 1036 >> 2] = 0;
+      i32[$9_1 + 1040 >> 2] = 0;
+      i32[$9_1 + 1060 >> 2] = 0;
+      i32[$9_1 + 1064 >> 2] = 2;
+      i32[$9_1 + 1068 >> 2] = 0;
+      $7_1 = $17_1 + 1 | 0;
+      $59($9_1 + 1036 | 0, $45_1, $1_1, $2_1, $7_1);
+      $0_1 = ($0_1 << 8) - $6_1 | 0;
+      $12_1 = fround(fround($34_1 + fround(fround($32_1 * fround(i32[$9_1 + 1068 >> 2] + ((($0_1 | 0) > 0 ? $0_1 : 0) + $5_1 | 0) | 0)) + $41_1)) - $24_1);
+      $0_1 = !$15_1 | $12_1 < $35_1;
+      $35_1 = $0_1 ? $12_1 : $35_1;
+      $15_1 = $0_1 ? $7_1 : $15_1;
+      break block17;
+     }
+     $24_1 = $23_1 ? $24_1 : fround($24_1 + fround(0.0));
+     $11_1 = 0;
+    }
+    i32[$40_1 >> 2] = $11_1;
+    i8[$9_1 + $27_1 | 0] = ($11_1 | 0) >= 15 ? 15 : $11_1;
+    $5_1 = $17_1 - 1 | 0;
+    $34_1 = fround(fround(fround($14_1 * $14_1) * fround(.015625)) + $34_1);
+    if (($17_1 | 0) > 0) {
+     continue
     }
     break;
    };
-   if (($13_1 | 0) <= 0) {
+   $15_1 = (fround($35_1 + $24_1) > $34_1 ? 0 : $15_1) ? $15_1 : 0;
+   block19 : {
+    if (($20_1 | 0) <= ($15_1 | 0)) {
+     break block19
+    }
+    $0_1 = $20_1 - $15_1 | 0;
+    $1_1 = $0_1 - 1 | 0;
+    $6_1 = $15_1;
+    $0_1 = $0_1 & 3;
+    if ($0_1) {
+     $6_1 = $0_1 + $6_1 | 0;
+     $7_1 = $26_1 - $15_1 & 3;
+     $5_1 = ($15_1 << 1) + $25_1 | 0;
+     while (1) {
+      i32[(u16[$5_1 >> 1] << 2) + $4_1 >> 2] = 0;
+      $5_1 = $5_1 + 2 | 0;
+      $7_1 = $7_1 - 1 | 0;
+      if ($7_1) {
+       continue
+      }
+      break;
+     };
+    }
+    if ($1_1 >>> 0 < 3) {
+     break block19
+    }
+    $5_1 = ($6_1 << 1) + $25_1 | 0;
+    while (1) {
+     i32[(u16[$5_1 >> 1] << 2) + $4_1 >> 2] = 0;
+     i32[(u16[$5_1 + 2 >> 1] << 2) + $4_1 >> 2] = 0;
+     i32[(u16[$5_1 + 4 >> 1] << 2) + $4_1 >> 2] = 0;
+     i32[(u16[$5_1 + 6 >> 1] << 2) + $4_1 >> 2] = 0;
+     $5_1 = $5_1 + 8 | 0;
+     $6_1 = $6_1 + 4 | 0;
+     if (($20_1 | 0) > ($6_1 | 0)) {
+      continue
+     }
+     break;
+    };
+   }
+   if (($15_1 | 0) <= 0) {
     break block1
    }
-   $8_1 = 0;
-   if (($13_1 | 0) != 1) {
-    $0_1 = $13_1 & 1;
-    $1_1 = $13_1 & 2147483646;
-    $6_1 = $30_1;
+   $7_1 = 0;
+   if (($15_1 | 0) != 1) {
+    $0_1 = $15_1 & 1;
+    $1_1 = $15_1 & 2147483646;
+    $5_1 = $25_1;
     while (1) {
-     $2_1 = u16[$6_1 >> 1] << 2;
+     $2_1 = u16[$5_1 >> 1] << 2;
      if (f32[$2_1 + $3_1 >> 2] < fround(0.0)) {
       $2_1 = $2_1 + $4_1 | 0;
       i32[$2_1 >> 2] = 0 - i32[$2_1 >> 2];
      }
-     $2_1 = u16[$6_1 + 2 >> 1] << 2;
+     $2_1 = u16[$5_1 + 2 >> 1] << 2;
      if (f32[$2_1 + $3_1 >> 2] < fround(0.0)) {
       $2_1 = $2_1 + $4_1 | 0;
       i32[$2_1 >> 2] = 0 - i32[$2_1 >> 2];
      }
-     $6_1 = $6_1 + 4 | 0;
-     $8_1 = $8_1 + 2 | 0;
-     if (($1_1 | 0) != ($8_1 | 0)) {
+     $5_1 = $5_1 + 4 | 0;
+     $7_1 = $7_1 + 2 | 0;
+     if (($1_1 | 0) != ($7_1 | 0)) {
       continue
      }
      break;
@@ -6797,18 +6976,18 @@ export function create() {
      break block1
     }
    }
-   $0_1 = u16[($8_1 << 1) + $30_1 >> 1] << 2;
+   $0_1 = u16[($7_1 << 1) + $25_1 >> 1] << 2;
    if (!(f32[$0_1 + $3_1 >> 2] < fround(0.0))) {
     break block1
    }
    $0_1 = $0_1 + $4_1 | 0;
    i32[$0_1 >> 2] = 0 - i32[$0_1 >> 2];
   }
-  global0 = $12_1 + 1024 | 0;
-  return $13_1;
+  global0 = $9_1 + 1072 | 0;
+  return $15_1;
  }
  
- function $48($0_1, $1_1, $2_1, $3_1, $4_1, $5_1) {
+ function $49($0_1, $1_1, $2_1, $3_1, $4_1, $5_1) {
   var $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0, $20_1 = 0, $21_1 = 0, $22_1 = 0, $23_1 = 0, $24_1 = 0, $25_1 = 0, $26_1 = 0, $27_1 = 0, $28_1 = 0, $29_1 = 0;
   $16_1 = global0 - 4096 | 0;
   global0 = $16_1;
@@ -6963,7 +7142,7 @@ export function create() {
          $5($8_1, $9_1);
          break block7;
         }
-        $59($8_1, $9_1);
+        $61($8_1, $9_1);
        }
        $6_1 = $6_1 + ($8_1 + 128 | 0) | 0;
        $3_1 = 0;
@@ -7087,7 +7266,7 @@ export function create() {
         $5($8_1, $9_1);
         break block14;
        }
-       $59($8_1, $9_1);
+       $61($8_1, $9_1);
       }
       $3_1 = 0;
       block15 : {
@@ -7145,91 +7324,44 @@ export function create() {
   };
  }
  
- function $49($0_1, $1_1, $2_1, $3_1) {
-  var $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = fround(0), $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0;
-  $6_1 = 4 << $0_1;
-  if (($6_1 | 0) > 0) {
-   $13_1 = (($1_1 << 14) + ($0_1 << 12) | 0) + 295136 | 0;
-   $10_1 = $6_1 << 2;
-   $14_1 = $6_1 & 2147483640;
-   $15_1 = $6_1 >>> 0 < 8;
-   while (1) {
-    $5_1 = 0;
-    block : {
-     if (!$15_1) {
-      $1_1 = $3_1;
-      while (1) {
-       i32[$1_1 >> 2] = 0;
-       i32[$1_1 + 4 >> 2] = 0;
-       $4_1 = $1_1 + 24 | 0;
-       i32[$4_1 >> 2] = 0;
-       i32[$4_1 + 4 >> 2] = 0;
-       $4_1 = $1_1 + 16 | 0;
-       i32[$4_1 >> 2] = 0;
-       i32[$4_1 + 4 >> 2] = 0;
-       $4_1 = $1_1 + 8 | 0;
-       i32[$4_1 >> 2] = 0;
-       i32[$4_1 + 4 >> 2] = 0;
-       $1_1 = $1_1 + 32 | 0;
-       $5_1 = $5_1 + 8 | 0;
-       if (($14_1 | 0) != ($5_1 | 0)) {
-        continue
-       }
-       break;
-      };
-      if ($0_1) {
-       break block
-      }
-     }
-     $5_1 = ($5_1 << 2) + $3_1 | 0;
-     $1_1 = 0;
-     while (1) {
-      i32[$1_1 + $5_1 >> 2] = 0;
-      $1_1 = $1_1 + 4 | 0;
-      if (($1_1 | 0) != 16) {
-       continue
-      }
-      break;
-     };
-    }
-    $16_1 = ($9_1 << 2) + $13_1 | 0;
-    $8_1 = 0;
-    $4_1 = $2_1;
-    while (1) {
-     $11_1 = fround(f32[(imul($6_1, $8_1) << 2) + $16_1 >> 2] * fround(8.0));
-     $5_1 = $6_1;
-     $1_1 = 0;
-     while (1) {
-      $7_1 = $1_1 + $3_1 | 0;
-      $12_1 = $1_1 + $4_1 | 0;
-      f32[$7_1 >> 2] = fround($11_1 * f32[$12_1 >> 2]) + f32[$7_1 >> 2];
-      $7_1 = $7_1 + 4 | 0;
-      f32[$7_1 >> 2] = fround($11_1 * f32[$12_1 + 4 >> 2]) + f32[$7_1 >> 2];
-      $1_1 = $1_1 + 8 | 0;
-      $5_1 = $5_1 - 2 | 0;
-      if ($5_1) {
-       continue
-      }
-      break;
-     };
-     $4_1 = $4_1 + $10_1 | 0;
-     $8_1 = $8_1 + 1 | 0;
-     if (($8_1 | 0) != ($6_1 | 0)) {
-      continue
-     }
-     break;
-    };
-    $3_1 = $3_1 + $10_1 | 0;
-    $9_1 = $9_1 + 1 | 0;
-    if (($9_1 | 0) != ($6_1 | 0)) {
-     continue
-    }
-    break;
-   };
+ function $50($0_1, $1_1, $2_1, $3_1) {
+  var $4_1 = fround(0), $5_1 = 0, $6_1 = fround(0), $7_1 = fround(0), $8_1 = fround(0), $9_1 = fround(0);
+  $5_1 = $1_1 << 1;
+  if ($5_1 >>> 0 > 27) {
+   i32[$3_1 >> 2] = 0;
+   return fround(0.0);
   }
+  $1_1 = i32[$0_1 + 92 >> 2];
+  $7_1 = fround(fround(1.0) / fround($1_1 | 0));
+  $8_1 = fround(fround(imul($1_1, $1_1) >>> 0) * fround(1.3020833721384406e-03));
+  $9_1 = f32[$0_1 + 96 >> 2];
+  $5_1 = 16 << $5_1;
+  $1_1 = 0;
+  while (1) {
+   $4_1 = f32[$2_1 >> 2];
+   $4_1 = $4_1 < fround(0.0) ? fround(-$4_1) : $4_1;
+   $0_1 = ~~fround(fround($4_1 * $7_1) + fround(.5));
+   block : {
+    if ($0_1) {
+     $4_1 = fround(fround($9_1 * f32[((($0_1 | 0) >= 15 ? 15 : $0_1) << 2) + 295072 >> 2]) + $8_1);
+     break block;
+    }
+    $4_1 = fround(fround($4_1 * $4_1) * fround(.015625));
+   }
+   $1_1 = $0_1 | $1_1;
+   $2_1 = $2_1 + 4 | 0;
+   $6_1 = fround($6_1 + $4_1);
+   $5_1 = $5_1 - 1 | 0;
+   if ($5_1) {
+    continue
+   }
+   break;
+  };
+  i32[$3_1 >> 2] = ($1_1 | 0) != 0;
+  return $6_1;
  }
  
- function $50($0_1, $1_1, $2_1, $3_1, $4_1) {
+ function $51($0_1, $1_1, $2_1, $3_1, $4_1) {
   var $5_1 = 0, $6_1 = 0;
   $5_1 = i32[$0_1 + 272 >> 2];
   $6_1 = imul($5_1, $2_1 >> 1) + ($3_1 >> 1) | 0;
@@ -7251,7 +7383,7 @@ export function create() {
   }
  }
  
- function $51($0_1, $1_1, $2_1, $3_1) {
+ function $52($0_1, $1_1, $2_1, $3_1) {
   var $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0;
   if (($3_1 | 0) <= 0) {
    return 0
@@ -7299,7 +7431,7 @@ export function create() {
   return $8_1;
  }
  
- function $52($0_1, $1_1, $2_1, $3_1, $4_1) {
+ function $53($0_1, $1_1, $2_1, $3_1, $4_1) {
   var $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0;
   $10_1 = ($2_1 | 0) > 0 ? $2_1 : 0;
   $11_1 = $2_1 << 1;
@@ -7338,7 +7470,7 @@ export function create() {
   };
  }
  
- function $53($0_1, $1_1, $2_1) {
+ function $54($0_1, $1_1, $2_1) {
   var $3_1 = 0, $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0;
   $34($1_1, (imul(i8[$2_1 | 0], 30) + $0_1 | 0) + 1692 | 0, 14, i8[$2_1 + 2 | 0]);
   block : {
@@ -7369,9 +7501,9 @@ export function create() {
   }
  }
  
- function $54($0_1, $1_1, $2_1, $3_1, $4_1, $5_1) {
+ function $55($0_1, $1_1, $2_1, $3_1, $4_1, $5_1) {
   var $6_1 = 0;
-  $2_1 = $60($0_1, $2_1, $3_1, $4_1);
+  $2_1 = $62($0_1, $2_1, $3_1, $4_1);
   $3_1 = i16[$5_1 + 20 >> 1];
   $4_1 = $2_1 << 16 >> 16;
   $5_1 = i16[$5_1 + 18 >> 1];
@@ -7379,14 +7511,14 @@ export function create() {
   $6_1 = ($5_1 | 0) == ($2_1 | 0);
   $34($1_1, $0_1 + 10424 | 0, 4, ($3_1 | 0) != ($4_1 | 0) | ($6_1 ? 0 : 2));
   if (!$6_1) {
-   $61($0_1, $1_1, 0, $5_1 - $2_1 | 0)
+   $63($0_1, $1_1, 0, $5_1 - $2_1 | 0)
   }
   if (($3_1 | 0) != ($4_1 | 0)) {
-   $61($0_1, $1_1, 1, $3_1 - $4_1 | 0)
+   $63($0_1, $1_1, 1, $3_1 - $4_1 | 0)
   }
  }
  
- function $55($0_1, $1_1, $2_1, $3_1, $4_1) {
+ function $56($0_1, $1_1, $2_1, $3_1, $4_1) {
   var $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0;
   $5_1 = global0 + -64 | 0;
   global0 = $5_1;
@@ -7494,7 +7626,7 @@ export function create() {
        if (!$3_1) {
         break block5
        }
-       $58($1_1, u8[$5_1 + 40 | 0], 8);
+       $60($1_1, u8[$5_1 + 40 | 0], 8);
        if (($3_1 | 0) < 2) {
         break block5
        }
@@ -7517,7 +7649,7 @@ export function create() {
      };
      $2_1 = 27 - clz32($0_1) | 0;
      $0_1 = $0_1 >>> 0 >= 16 ? ($2_1 >>> 0 >= 3 ? 3 : $2_1) : 0;
-     $58($1_1, $0_1, 2);
+     $60($1_1, $0_1, 2);
      $0_1 = $0_1 + 5 | 0;
      $3_1 = $3_1 - 1 | 0;
      $2_1 = $5_1 + 40 | 0;
@@ -7528,7 +7660,7 @@ export function create() {
       $6_1 = u8[$2_1 | 0] ^ -1;
       $2_1 = $2_1 + 1 | 0;
       $4_1 = u8[$2_1 | 0];
-      $58($1_1, $6_1 + $4_1 | 0, $0_1);
+      $60($1_1, $6_1 + $4_1 | 0, $0_1);
       $4_1 = $4_1 >>> 0 <= 253 ? 32 - clz32(($4_1 ^ 255) - 1 | 0) | 0 : 0;
       $0_1 = ($0_1 | 0) < ($4_1 | 0) ? $0_1 : $4_1;
       $3_1 = $3_1 - 1 | 0;
@@ -7558,7 +7690,7 @@ export function create() {
     $0_1 = $0_1 + 1 | 0;
     continue;
    } else {
-    $58($1_1, $2_1, 1);
+    $60($1_1, $2_1, 1);
     $12_1 = $12_1 + 1 | 0;
     $9_1 = $2_1 + $9_1 | 0;
     continue label5;
@@ -7566,7 +7698,7 @@ export function create() {
   };
  }
  
- function $56($0_1, $1_1, $2_1, $3_1, $4_1) {
+ function $57($0_1, $1_1, $2_1, $3_1, $4_1) {
   var $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0, $20_1 = 0, $21_1 = 0, $22_1 = 0, $23_1 = 0, $24_1 = 0;
   $7_1 = global0 + -64 | 0;
   global0 = $7_1;
@@ -7576,12 +7708,12 @@ export function create() {
   $5_1 = u8[$3_1 | 0];
   block : {
    if (($8_1 | 0) > ($5_1 | 0)) {
-    $58($1_1, $5_1, $6_1);
+    $60($1_1, $5_1, $6_1);
     break block;
    }
    $5_1 = $5_1 + $8_1 | 0;
-   $58($1_1, $5_1 >>> 1 | 0, $6_1);
-   $58($1_1, $5_1 & 1, 1);
+   $60($1_1, $5_1 >>> 1 | 0, $6_1);
+   $60($1_1, $5_1 & 1, 1);
   }
   $6_1 = $4_1 << 1;
   $19_1 = (($6_1 | 0) <= 2 ? 2 : $6_1) - 1 | 0;
@@ -7774,7 +7906,7 @@ export function create() {
      }
      i32[$7_1 + 8 >> 2] = $12_1;
      $5_1 = u8[(imul($4_1, $14_1) + $3_1 | 0) + $11_1 | 0];
-     $6_1 = i8[(($6_1 + $8_1 << 1) + $0_1 | 0) + 292132 | 0];
+     $6_1 = i8[(($6_1 + $8_1 << 1) + $0_1 | 0) + 294970 | 0];
      $8_1 = -1;
      $0_1 = $7_1;
      while (1) {
@@ -7796,1005 +7928,747 @@ export function create() {
   global0 = $7_1 - -64 | 0;
  }
  
- function $57($0_1, $1_1, $2_1, $3_1, $4_1, $5_1, $6_1, $7_1, $8_1) {
+ function $58($0_1, $1_1, $2_1, $3_1, $4_1, $5_1, $6_1, $7_1, $8_1) {
   var $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0, $19_1 = 0, $20_1 = 0, $21_1 = 0, $22_1 = 0, $23_1 = 0, $24_1 = 0, $25_1 = 0, $26_1 = 0, $27_1 = 0, $28_1 = 0, $29_1 = 0, $30_1 = 0, $31_1 = 0, $32_1 = 0, $33_1 = 0, $34_1 = 0;
-  $19_1 = global0 - 1024 | 0;
-  global0 = $19_1;
-  $21_1 = $3_1 + 2 | 0;
-  $26_1 = 1 << $21_1;
-  $22_1 = $26_1 >> 2;
-  $15_1 = imul($3_1, 78) + $0_1 | 0;
+  $21_1 = global0 - 1024 | 0;
+  global0 = $21_1;
+  $28_1 = $3_1 + 2 | 0;
+  $27_1 = 1 << $28_1;
+  $23_1 = $27_1 >> 2;
+  $13_1 = imul($3_1, 78) + $0_1 | 0;
   block : {
    if (!$2_1) {
-    $24_1 = $5_1 & 15;
-    $27_1 = i32[$0_1 + 12 >> 2];
-    $28_1 = i32[$0_1 + 8 >> 2];
-    $10_1 = 0;
+    $26_1 = $5_1 & 15;
+    $29_1 = i32[$0_1 + 12 >> 2];
+    $30_1 = i32[$0_1 + 8 >> 2];
+    $9_1 = 0;
     break block;
    }
-   $10_1 = i32[$0_1 + 20 >> 2];
-   $27_1 = i32[$0_1 + 12 >> 2] >> $10_1;
-   $28_1 = i32[$0_1 + 8 >> 2] >> $10_1;
-   $24_1 = 15 >>> $10_1 & $5_1;
-   $10_1 = 7;
-   if (($22_1 | 0) <= 0) {
+   $9_1 = i32[$0_1 + 20 >> 2];
+   $29_1 = i32[$0_1 + 12 >> 2] >> $9_1;
+   $30_1 = i32[$0_1 + 8 >> 2] >> $9_1;
+   $26_1 = 15 >>> $9_1 & $5_1;
+   $9_1 = 7;
+   if (($23_1 | 0) <= 0) {
     break block
    }
-   $16_1 = ($2_1 << 4 | $24_1) + $0_1 | 0;
-   $10_1 = ($2_1 << 2) + $0_1 | 0;
-   $9_1 = $10_1 + 128 | 0;
-   $13_1 = $10_1 + 116 | 0;
-   $10_1 = 0;
+   $16_1 = ($2_1 << 4 | $26_1) + $0_1 | 0;
+   $9_1 = ($2_1 << 2) + $0_1 | 0;
+   $17_1 = $9_1 + 128 | 0;
+   $14_1 = $9_1 + 116 | 0;
+   $9_1 = 0;
    while (1) {
-    if (($4_1 + $10_1 | 0) < ($28_1 | 0)) {
-     $14_1 = u8[(i32[$9_1 >> 2] + $4_1 | 0) + $10_1 | 0] | u8[(i32[$13_1 >> 2] + $4_1 | 0) + $10_1 | 0] | $14_1
+    if (($4_1 + $9_1 | 0) < ($30_1 | 0)) {
+     $11_1 = u8[(i32[$17_1 >> 2] + $4_1 | 0) + $9_1 | 0] | u8[(i32[$14_1 >> 2] + $4_1 | 0) + $9_1 | 0] | $11_1
     }
-    if (($5_1 + $10_1 | 0) < ($27_1 | 0)) {
-     $11_1 = $10_1 + $16_1 | 0;
-     $12_1 = $12_1 | (u8[$11_1 + 188 | 0] | u8[$11_1 + 140 | 0]);
+    if (($5_1 + $9_1 | 0) < ($29_1 | 0)) {
+     $12_1 = $10_1;
+     $10_1 = $9_1 + $16_1 | 0;
+     $10_1 = $12_1 | (u8[$10_1 + 188 | 0] | u8[$10_1 + 140 | 0]);
     }
-    $10_1 = $10_1 + 1 | 0;
-    if (($22_1 | 0) != ($10_1 | 0)) {
+    $9_1 = $9_1 + 1 | 0;
+    if (($23_1 | 0) != ($9_1 | 0)) {
      continue
     }
     break;
    };
-   $10_1 = (($12_1 | 0) != 0) + ($14_1 ? 8 : 7) | 0;
+   $9_1 = (($10_1 | 0) != 0) + ($11_1 ? 8 : 7) | 0;
   }
-  $12_1 = ($15_1 + imul($10_1, 6) | 0) + 3222 | 0;
-  $36($1_1, $12_1, 2, !$7_1);
-  $10_1 = i32[$1_1 + 28 >> 2];
-  if (!$10_1) {
-   $16_1 = u16[$12_1 + 4 >> 1];
-   $9_1 = ($16_1 >>> 0 > 31 ? 2 : 1) + ($16_1 >>> 0 > 15 ? 4 : 3) | 0;
-   $13_1 = $7_1 ? 32768 : 0;
-   $14_1 = u16[$12_1 >> 1];
+  $11_1 = ($13_1 + imul($9_1, 6) | 0) + 3222 | 0;
+  $36($1_1, $11_1, 2, !$7_1);
+  $9_1 = i32[$1_1 + 28 >> 2];
+  if (!$9_1) {
+   $18_1 = u16[$11_1 + 4 >> 1];
+   $16_1 = ($18_1 >>> 0 > 31 ? 2 : 1) + ($18_1 >>> 0 > 15 ? 4 : 3) | 0;
+   $17_1 = $7_1 ? 32768 : 0;
+   $10_1 = u16[$11_1 >> 1];
    block1 : {
-    if ($13_1 >>> 0 < $14_1 >>> 0) {
-     $14_1 = $14_1 - ($14_1 - $13_1 >>> $9_1 | 0) | 0;
+    if ($17_1 >>> 0 < $10_1 >>> 0) {
+     $10_1 = $10_1 - ($10_1 - $17_1 >>> $16_1 | 0) | 0;
      break block1;
     }
-    $14_1 = $14_1 + ($13_1 - $14_1 >>> $9_1 | 0) | 0;
+    $10_1 = $10_1 + ($17_1 - $10_1 >>> $16_1 | 0) | 0;
    }
-   i16[$12_1 >> 1] = $14_1;
-   i16[$12_1 + 4 >> 1] = $16_1 + ($16_1 >>> 0 < 32);
+   i16[$11_1 >> 1] = $10_1;
+   i16[$11_1 + 4 >> 1] = $18_1 + ($18_1 >>> 0 < 32);
   }
   block2 : {
    if (!$7_1) {
-    $9_1 = 0;
-    $14_1 = 0;
+    $17_1 = 0;
+    $11_1 = 0;
     break block2;
    }
+   $24_1 = ($2_1 | 0) != 0;
+   $17_1 = $0_1 + 992 | 0;
    block3 : {
     if ($2_1) {
      break block3
     }
     if (u8[$8_1 + 16 | 0]) {
-     $10_1 = (imul($3_1, 6) + $0_1 | 0) + 10626 | 0;
+     $9_1 = (imul($3_1, 6) + $0_1 | 0) + 10626 | 0;
      $8_1 = u8[$8_1 + 6 | 0] != 4;
-     $36($1_1, $10_1, 2, $8_1);
+     $36($1_1, $9_1, 2, $8_1);
      if (i32[$1_1 + 28 >> 2]) {
       break block3
      }
-     $12_1 = u16[$10_1 + 4 >> 1];
-     $14_1 = ($12_1 >>> 0 > 31 ? 2 : 1) + ($12_1 >>> 0 > 15 ? 4 : 3) | 0;
-     $16_1 = $8_1 ? 0 : 32768;
-     $8_1 = u16[$10_1 >> 1];
+     $11_1 = u16[$9_1 + 4 >> 1];
+     $10_1 = ($11_1 >>> 0 > 31 ? 2 : 1) + ($11_1 >>> 0 > 15 ? 4 : 3) | 0;
+     $18_1 = $8_1 ? 0 : 32768;
+     $8_1 = u16[$9_1 >> 1];
      block4 : {
-      if ($16_1 >>> 0 < $8_1 >>> 0) {
-       $8_1 = $8_1 - ($8_1 - $16_1 >>> $14_1 | 0) | 0;
+      if ($18_1 >>> 0 < $8_1 >>> 0) {
+       $8_1 = $8_1 - ($8_1 - $18_1 >>> $10_1 | 0) | 0;
        break block4;
       }
-      $8_1 = $8_1 + ($16_1 - $8_1 >>> $14_1 | 0) | 0;
+      $8_1 = $8_1 + ($18_1 - $8_1 >>> $10_1 | 0) | 0;
      }
-     i16[$10_1 >> 1] = $8_1;
-     i16[$10_1 + 4 >> 1] = $12_1 + ($12_1 >>> 0 < 32);
+     i16[$9_1 >> 1] = $8_1;
+     i16[$9_1 + 4 >> 1] = $11_1 + ($11_1 >>> 0 < 32);
      break block3;
     }
     if (($3_1 | 0) > 2) {
      break block3
     }
-    $10_1 = ((imul($3_1, 156) + $0_1 | 0) + imul(i8[$8_1 | 0], 12) | 0) + 2754 | 0;
-    $14_1 = i8[$8_1 + 6 | 0];
-    $36($1_1, $10_1, 5, u8[$14_1 + 291816 | 0]);
+    $9_1 = ((imul($3_1, 156) + $0_1 | 0) + imul(i8[$8_1 | 0], 12) | 0) + 2754 | 0;
+    $10_1 = i8[$8_1 + 6 | 0];
+    $36($1_1, $9_1, 5, u8[$10_1 + 291816 | 0]);
     if (i32[$1_1 + 28 >> 2]) {
      break block3
     }
-    $16_1 = u16[$10_1 + 10 >> 1];
-    $12_1 = ($16_1 >>> 0 > 31 ? 3 : 2) + ($16_1 >>> 0 > 15 ? 4 : 3) | 0;
-    $9_1 = ($14_1 | 0) == 4 ? 32768 : 0;
-    $8_1 = $10_1;
-    $10_1 = u16[$10_1 >> 1];
+    $18_1 = u16[$9_1 + 10 >> 1];
+    $11_1 = ($18_1 >>> 0 > 31 ? 3 : 2) + ($18_1 >>> 0 > 15 ? 4 : 3) | 0;
+    $16_1 = ($10_1 | 0) == 4 ? 32768 : 0;
+    $8_1 = $9_1;
+    $9_1 = u16[$9_1 >> 1];
     block5 : {
-     if ($9_1 >>> 0 < $10_1 >>> 0) {
-      $10_1 = $10_1 - ($10_1 - $9_1 >>> $12_1 | 0) | 0;
+     if ($16_1 >>> 0 < $9_1 >>> 0) {
+      $9_1 = $9_1 - ($9_1 - $16_1 >>> $11_1 | 0) | 0;
       break block5;
      }
-     $10_1 = $10_1 + ($9_1 - $10_1 >>> $12_1 | 0) | 0;
+     $9_1 = $9_1 + ($16_1 - $9_1 >>> $11_1 | 0) | 0;
     }
-    i16[$8_1 >> 1] = $10_1;
-    $9_1 = $14_1 ? $9_1 : 32768;
-    $10_1 = u16[$8_1 + 2 >> 1];
+    i16[$8_1 >> 1] = $9_1;
+    $16_1 = $10_1 ? $16_1 : 32768;
+    $9_1 = u16[$8_1 + 2 >> 1];
     block6 : {
-     if ($9_1 >>> 0 >= $10_1 >>> 0) {
-      $10_1 = $10_1 + ($9_1 - $10_1 >>> $12_1 | 0) | 0;
+     if ($16_1 >>> 0 >= $9_1 >>> 0) {
+      $9_1 = $9_1 + ($16_1 - $9_1 >>> $11_1 | 0) | 0;
       break block6;
      }
-     $10_1 = $10_1 - ($10_1 - $9_1 >>> $12_1 | 0) | 0;
+     $9_1 = $9_1 - ($9_1 - $16_1 >>> $11_1 | 0) | 0;
     }
-    i16[$8_1 + 2 >> 1] = $10_1;
-    $9_1 = ($14_1 | 0) == 3 ? 32768 : $9_1;
-    $10_1 = u16[$8_1 + 4 >> 1];
+    i16[$8_1 + 2 >> 1] = $9_1;
+    $16_1 = ($10_1 | 0) == 3 ? 32768 : $16_1;
+    $9_1 = u16[$8_1 + 4 >> 1];
     block7 : {
-     if ($9_1 >>> 0 >= $10_1 >>> 0) {
-      $10_1 = $10_1 + ($9_1 - $10_1 >>> $12_1 | 0) | 0;
+     if ($16_1 >>> 0 >= $9_1 >>> 0) {
+      $9_1 = $9_1 + ($16_1 - $9_1 >>> $11_1 | 0) | 0;
       break block7;
      }
-     $10_1 = $10_1 - ($10_1 - $9_1 >>> $12_1 | 0) | 0;
+     $9_1 = $9_1 - ($9_1 - $16_1 >>> $11_1 | 0) | 0;
     }
-    i16[$8_1 + 4 >> 1] = $10_1;
-    $14_1 = ($14_1 | 0) == 1 ? 32768 : $9_1;
-    $10_1 = u16[$8_1 + 6 >> 1];
+    i16[$8_1 + 4 >> 1] = $9_1;
+    $10_1 = ($10_1 | 0) == 1 ? 32768 : $16_1;
+    $9_1 = u16[$8_1 + 6 >> 1];
     block8 : {
-     if ($14_1 >>> 0 >= $10_1 >>> 0) {
-      $10_1 = $10_1 + ($14_1 - $10_1 >>> $12_1 | 0) | 0;
+     if ($10_1 >>> 0 >= $9_1 >>> 0) {
+      $9_1 = $9_1 + ($10_1 - $9_1 >>> $11_1 | 0) | 0;
       break block8;
      }
-     $10_1 = $10_1 - ($10_1 - $14_1 >>> $12_1 | 0) | 0;
+     $9_1 = $9_1 - ($9_1 - $10_1 >>> $11_1 | 0) | 0;
     }
-    i16[$8_1 + 6 >> 1] = $10_1;
-    i16[$8_1 + 10 >> 1] = $16_1 + ($16_1 >>> 0 < 32);
+    i16[$8_1 + 6 >> 1] = $9_1;
+    i16[$8_1 + 10 >> 1] = $18_1 + ($18_1 >>> 0 < 32);
    }
-   $20_1 = ($2_1 | 0) != 0;
-   $16_1 = $7_1 - 1 | 0;
-   $14_1 = ($7_1 | 0) < 3 ? $7_1 : 33 - clz32($16_1) | 0;
-   $8_1 = $14_1 - 1 | 0;
-   block13 : {
-    block12 : {
-     switch ($3_1 | 0) {
-     case 0:
-      $10_1 = (imul($20_1, 24) + $0_1 | 0) + 3534 | 0;
-      $36($1_1, $10_1, 5, $8_1);
-      if (i32[$1_1 + 28 >> 2]) {
-       break block13
-      }
-      $13_1 = u16[$10_1 + 10 >> 1];
-      $12_1 = ($13_1 >>> 0 > 31 ? 3 : 2) + ($13_1 >>> 0 > 15 ? 4 : 3) | 0;
-      $11_1 = $8_1 ? 0 : 32768;
-      $9_1 = u16[$10_1 >> 1];
-      block14 : {
-       if ($11_1 >>> 0 < $9_1 >>> 0) {
-        $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-        break block14;
-       }
-       $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 1 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 2 >> 1];
-      block15 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block15;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 2 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 2 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 4 >> 1];
-      block16 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block16;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 4 >> 1] = $9_1;
-      $9_1 = ($8_1 | 0) == 3 ? 32768 : $11_1;
-      $8_1 = u16[$10_1 + 6 >> 1];
-      block17 : {
-       if ($9_1 >>> 0 >= $8_1 >>> 0) {
-        $8_1 = $8_1 + ($9_1 - $8_1 >>> $12_1 | 0) | 0;
-        break block17;
-       }
-       $8_1 = $8_1 - ($8_1 - $9_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 6 >> 1] = $8_1;
-      i16[$10_1 + 10 >> 1] = $13_1 + ($13_1 >>> 0 < 32);
-      break block13;
-     case 1:
-      $10_1 = (($20_1 << 5) + $0_1 | 0) + 3582 | 0;
-      $36($1_1, $10_1, 7, $8_1);
-      if (i32[$1_1 + 28 >> 2]) {
-       break block13
-      }
-      $13_1 = u16[$10_1 + 14 >> 1];
-      $12_1 = ($13_1 >>> 0 > 31 ? 3 : 2) + ($13_1 >>> 0 > 15 ? 4 : 3) | 0;
-      $11_1 = $8_1 ? 0 : 32768;
-      $9_1 = u16[$10_1 >> 1];
-      block18 : {
-       if ($11_1 >>> 0 < $9_1 >>> 0) {
-        $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-        break block18;
-       }
-       $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 1 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 2 >> 1];
-      block19 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block19;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 2 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 2 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 4 >> 1];
-      block20 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block20;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 4 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 3 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 6 >> 1];
-      block21 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block21;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 6 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 4 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 8 >> 1];
-      block22 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block22;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 8 >> 1] = $9_1;
-      $9_1 = ($8_1 | 0) == 5 ? 32768 : $11_1;
-      $8_1 = u16[$10_1 + 10 >> 1];
-      block23 : {
-       if ($9_1 >>> 0 >= $8_1 >>> 0) {
-        $8_1 = $8_1 + ($9_1 - $8_1 >>> $12_1 | 0) | 0;
-        break block23;
-       }
-       $8_1 = $8_1 - ($8_1 - $9_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 10 >> 1] = $8_1;
-      i16[$10_1 + 14 >> 1] = $13_1 + ($13_1 >>> 0 < 32);
-      break block13;
-     case 2:
-      $10_1 = (imul($20_1, 40) + $0_1 | 0) + 3646 | 0;
-      $36($1_1, $10_1, 9, $8_1);
-      if (i32[$1_1 + 28 >> 2]) {
-       break block13
-      }
-      $13_1 = u16[$10_1 + 18 >> 1];
-      $12_1 = ($13_1 >>> 0 > 31 ? 3 : 2) + ($13_1 >>> 0 > 15 ? 4 : 3) | 0;
-      $11_1 = $8_1 ? 0 : 32768;
-      $9_1 = u16[$10_1 >> 1];
-      block24 : {
-       if ($11_1 >>> 0 < $9_1 >>> 0) {
-        $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-        break block24;
-       }
-       $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 1 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 2 >> 1];
-      block25 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block25;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 2 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 2 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 4 >> 1];
-      block26 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block26;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 4 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 3 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 6 >> 1];
-      block27 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block27;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 6 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 4 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 8 >> 1];
-      block28 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block28;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 8 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 5 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 10 >> 1];
-      block29 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block29;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 10 >> 1] = $9_1;
-      $11_1 = ($8_1 | 0) == 6 ? 32768 : $11_1;
-      $9_1 = u16[$10_1 + 12 >> 1];
-      block30 : {
-       if ($11_1 >>> 0 >= $9_1 >>> 0) {
-        $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-        break block30;
-       }
-       $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 12 >> 1] = $9_1;
-      $9_1 = ($8_1 | 0) == 7 ? 32768 : $11_1;
-      $8_1 = u16[$10_1 + 14 >> 1];
-      block31 : {
-       if ($9_1 >>> 0 >= $8_1 >>> 0) {
-        $8_1 = $8_1 + ($9_1 - $8_1 >>> $12_1 | 0) | 0;
-        break block31;
-       }
-       $8_1 = $8_1 - ($8_1 - $9_1 >>> $12_1 | 0) | 0;
-      }
-      i16[$10_1 + 14 >> 1] = $8_1;
-      i16[$10_1 + 18 >> 1] = $13_1 + ($13_1 >>> 0 < 32);
-      break block13;
-     default:
-      break block12;
-     };
-    }
-    $10_1 = (imul($20_1, 24) + $0_1 | 0) + 3726 | 0;
-    $36($1_1, $10_1, 11, $8_1);
-    if (i32[$1_1 + 28 >> 2]) {
-     break block13
-    }
-    $13_1 = u16[$10_1 + 22 >> 1];
-    $12_1 = ($13_1 >>> 0 > 31 ? 3 : 2) + ($13_1 >>> 0 > 15 ? 4 : 3) | 0;
-    $11_1 = $8_1 ? 0 : 32768;
-    $9_1 = u16[$10_1 >> 1];
-    block32 : {
-     if ($11_1 >>> 0 < $9_1 >>> 0) {
-      $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-      break block32;
-     }
-     $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 1 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 2 >> 1];
-    block33 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block33;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 2 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 2 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 4 >> 1];
-    block34 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block34;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 4 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 3 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 6 >> 1];
-    block35 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block35;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 6 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 4 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 8 >> 1];
-    block36 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block36;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 8 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 5 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 10 >> 1];
-    block37 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block37;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 10 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 6 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 12 >> 1];
-    block38 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block38;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 12 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 7 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 14 >> 1];
-    block39 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block39;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 14 >> 1] = $9_1;
-    $11_1 = ($8_1 | 0) == 8 ? 32768 : $11_1;
-    $9_1 = u16[$10_1 + 16 >> 1];
-    block40 : {
-     if ($11_1 >>> 0 >= $9_1 >>> 0) {
-      $9_1 = $9_1 + ($11_1 - $9_1 >>> $12_1 | 0) | 0;
-      break block40;
-     }
-     $9_1 = $9_1 - ($9_1 - $11_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 16 >> 1] = $9_1;
-    $9_1 = ($8_1 | 0) == 9 ? 32768 : $11_1;
-    $8_1 = u16[$10_1 + 18 >> 1];
-    block41 : {
-     if ($9_1 >>> 0 >= $8_1 >>> 0) {
-      $8_1 = $8_1 + ($9_1 - $8_1 >>> $12_1 | 0) | 0;
-      break block41;
-     }
-     $8_1 = $8_1 - ($8_1 - $9_1 >>> $12_1 | 0) | 0;
-    }
-    i16[$10_1 + 18 >> 1] = $8_1;
-    i16[$10_1 + 22 >> 1] = $13_1 + ($13_1 >>> 0 < 32);
-   }
-   block42 : {
-    if (($14_1 | 0) < 3) {
-     break block42
-    }
-    $8_1 = (((imul($3_1, 108) + $0_1 | 0) + imul($20_1, 54) | 0) + imul($14_1, 6) | 0) + 3756 | 0;
-    $10_1 = $14_1 - 2 | 0;
-    $12_1 = $10_1 & 31;
-    $10_1 = 0 - $10_1 & 31;
-    $18_1 = $7_1 + ((-1 >>> $12_1 & -2) << $12_1 | (-1 << $10_1 & -2) >>> $10_1) | 0;
-    $12_1 = $14_1 - 3 | 0;
-    $10_1 = $18_1 >>> $12_1 & 1;
-    $36($1_1, $8_1, 2, $10_1);
-    if (!i32[$1_1 + 28 >> 2]) {
-     $9_1 = u16[$8_1 + 4 >> 1];
-     $13_1 = ($9_1 >>> 0 > 31 ? 2 : 1) + ($9_1 >>> 0 > 15 ? 4 : 3) | 0;
-     $11_1 = $10_1 << 15 ^ 32768;
-     $10_1 = u16[$8_1 >> 1];
-     block43 : {
-      if ($11_1 >>> 0 < $10_1 >>> 0) {
-       $10_1 = $10_1 - ($10_1 - $11_1 >>> $13_1 | 0) | 0;
-       break block43;
-      }
-      $10_1 = $10_1 + ($11_1 - $10_1 >>> $13_1 | 0) | 0;
-     }
-     i16[$8_1 >> 1] = $10_1;
-     i16[$8_1 + 4 >> 1] = $9_1 + ($9_1 >>> 0 < 32);
-     if (!$12_1) {
-      break block42
-     }
-     $10_1 = $14_1 - 2 | 0;
-     $8_1 = $18_1 & (-1 << $12_1 ^ -1);
-     while (1) {
-      $36($1_1, 292126, 2, $8_1 >>> $10_1 - 2 & 1);
-      $10_1 = $10_1 - 1 | 0;
-      if ($10_1 >>> 0 > 1) {
-       continue
-      }
-      break;
-     };
-     break block42;
-    }
-    if (!$12_1) {
-     break block42
-    }
-    i32[$1_1 + 32 >> 2] = i32[$1_1 + 32 >> 2] + ($12_1 << 8);
-   }
-   $8_1 = $26_1 << $21_1;
-   block44 : {
+   $59($1_1, $17_1, $3_1, $24_1, $7_1);
+   $8_1 = $27_1 << $28_1;
+   block9 : {
     if (!$8_1) {
-     break block44
+     break block9
     }
-    $14_1 = $8_1 & 7;
-    block45 : {
-     if (!$14_1) {
-      $10_1 = $19_1;
-      $12_1 = $8_1;
-      break block45;
+    $11_1 = $8_1 & 7;
+    block10 : {
+     if (!$11_1) {
+      $9_1 = $21_1;
+      $10_1 = $8_1;
+      break block10;
      }
-     $12_1 = $8_1 & -8;
-     $10_1 = $19_1;
+     $10_1 = $8_1 & -8;
+     $9_1 = $21_1;
      while (1) {
-      i8[$10_1 | 0] = 0;
-      $10_1 = $10_1 + 1 | 0;
-      $14_1 = $14_1 - 1 | 0;
-      if ($14_1) {
+      i8[$9_1 | 0] = 0;
+      $9_1 = $9_1 + 1 | 0;
+      $11_1 = $11_1 - 1 | 0;
+      if ($11_1) {
        continue
       }
       break;
      };
     }
     if ($8_1 >>> 0 < 8) {
-     break block44
+     break block9
     }
     while (1) {
-     i8[$10_1 | 0] = 0;
-     i8[$10_1 + 1 | 0] = 0;
-     i8[$10_1 + 2 | 0] = 0;
-     i8[$10_1 + 3 | 0] = 0;
-     i8[$10_1 + 4 | 0] = 0;
-     i8[$10_1 + 5 | 0] = 0;
-     i8[$10_1 + 6 | 0] = 0;
-     i8[$10_1 + 7 | 0] = 0;
-     $10_1 = $10_1 + 8 | 0;
-     $12_1 = $12_1 - 8 | 0;
-     if ($12_1) {
+     i8[$9_1 | 0] = 0;
+     i8[$9_1 + 1 | 0] = 0;
+     i8[$9_1 + 2 | 0] = 0;
+     i8[$9_1 + 3 | 0] = 0;
+     i8[$9_1 + 4 | 0] = 0;
+     i8[$9_1 + 5 | 0] = 0;
+     i8[$9_1 + 6 | 0] = 0;
+     i8[$9_1 + 7 | 0] = 0;
+     $9_1 = $9_1 + 8 | 0;
+     $10_1 = $10_1 - 8 | 0;
+     if ($10_1) {
       continue
      }
      break;
     };
    }
-   block46 : {
+   block11 : {
     if (($7_1 | 0) <= 0) {
-     $9_1 = 0;
-     $14_1 = 0;
-     break block46;
+     $17_1 = 0;
+     $11_1 = 0;
+     break block11;
     }
-    $29_1 = i32[($3_1 << 2) + 292144 >> 2];
+    $31_1 = i32[($3_1 << 2) + 292128 >> 2];
+    $18_1 = $7_1 - 1 | 0;
     $8_1 = 16 << ($3_1 << 1);
-    $8_1 = (((($3_1 << 6) + $0_1 | 0) + ($20_1 << 5) | 0) + (($16_1 ? ($16_1 >>> 0 <= $8_1 >>> 3 >>> 0 ? 1 : $16_1 >>> 0 > $8_1 >>> 2 >>> 0 ? 3 : 2) : 0) << 3) | 0) + 4242 | 0;
-    $31_1 = ((imul($3_1, 420) + $0_1 | 0) + imul($20_1, 210) | 0) + 7858 | 0;
-    $32_1 = ((imul($3_1, 840) + $0_1 | 0) + imul($20_1, 420) | 0) + 4498 | 0;
-    $9_1 = 4 << $3_1;
-    $33_1 = $26_1 + 65535 | 0;
-    $34_1 = imul($3_1, 25) + 294880 | 0;
-    $10_1 = $16_1;
+    $11_1 = (((($3_1 << 6) + $0_1 | 0) + ($24_1 << 5) | 0) + (($18_1 ? ($18_1 >>> 0 <= $8_1 >>> 3 >>> 0 ? 1 : $18_1 >>> 0 > $8_1 >>> 2 >>> 0 ? 3 : 2) : 0) << 3) | 0) + 4242 | 0;
+    $32_1 = ((imul($3_1, 420) + $0_1 | 0) + imul($24_1, 210) | 0) + 7858 | 0;
+    $17_1 = ((imul($3_1, 840) + $0_1 | 0) + imul($24_1, 420) | 0) + 4498 | 0;
+    $14_1 = 4 << $3_1;
+    $33_1 = $27_1 + 65535 | 0;
+    $34_1 = imul($3_1, 25) + 294864 | 0;
+    $9_1 = $18_1;
     while (1) {
-     $23_1 = u16[($10_1 << 1) + $29_1 >> 1];
-     $15_1 = i32[($23_1 << 2) + $6_1 >> 2];
-     $3_1 = $15_1 >> 31;
-     $18_1 = ($3_1 ^ $15_1) - $3_1 | 0;
-     $3_1 = $23_1 & $33_1;
-     $11_1 = $23_1 >>> $21_1 | 0;
-     $14_1 = $10_1;
-     block47 : {
-      if (($10_1 | 0) == ($16_1 | 0)) {
-       $15_1 = ($18_1 >>> 0 >= 3 ? 3 : $18_1) - 1 | 0;
-       $36($1_1, $8_1, 3, $15_1);
+     $25_1 = u16[($9_1 << 1) + $31_1 >> 1];
+     $10_1 = i32[($25_1 << 2) + $6_1 >> 2];
+     $3_1 = $10_1 >> 31;
+     $20_1 = ($3_1 ^ $10_1) - $3_1 | 0;
+     $8_1 = $25_1 & $33_1;
+     $13_1 = $25_1 >>> $28_1 | 0;
+     $16_1 = $9_1;
+     block12 : {
+      if (($9_1 | 0) == ($18_1 | 0)) {
+       $19_1 = ($20_1 >>> 0 >= 3 ? 3 : $20_1) - 1 | 0;
+       $36($1_1, $11_1, 3, $19_1);
        if (i32[$1_1 + 28 >> 2]) {
-        break block47
+        break block12
        }
-       $13_1 = u16[$8_1 + 6 >> 1];
-       $10_1 = ($13_1 >>> 0 > 31 ? 2 : 1) + ($13_1 >>> 0 > 15 ? 4 : 3) | 0;
-       $17_1 = $15_1 ? 0 : 32768;
-       $12_1 = u16[$8_1 >> 1];
-       block48 : {
-        if ($17_1 >>> 0 < $12_1 >>> 0) {
-         $12_1 = $12_1 - ($12_1 - $17_1 >>> $10_1 | 0) | 0;
-         break block48;
+       $12_1 = u16[$11_1 + 6 >> 1];
+       $9_1 = ($12_1 >>> 0 > 31 ? 2 : 1) + ($12_1 >>> 0 > 15 ? 4 : 3) | 0;
+       $15_1 = $19_1 ? 0 : 32768;
+       $3_1 = $11_1;
+       $10_1 = u16[$3_1 >> 1];
+       block13 : {
+        if ($15_1 >>> 0 < $10_1 >>> 0) {
+         $10_1 = $10_1 - ($10_1 - $15_1 >>> $9_1 | 0) | 0;
+         break block13;
         }
-        $12_1 = $12_1 + ($17_1 - $12_1 >>> $10_1 | 0) | 0;
+        $10_1 = $10_1 + ($15_1 - $10_1 >>> $9_1 | 0) | 0;
        }
-       i16[$8_1 >> 1] = $12_1;
-       $17_1 = ($15_1 | 0) == 1 ? 32768 : $17_1;
-       $12_1 = u16[$8_1 + 2 >> 1];
-       block49 : {
-        if ($17_1 >>> 0 >= $12_1 >>> 0) {
-         $10_1 = $12_1 + ($17_1 - $12_1 >>> $10_1 | 0) | 0;
-         break block49;
+       i16[$3_1 >> 1] = $10_1;
+       $10_1 = ($19_1 | 0) == 1 ? 32768 : $15_1;
+       $3_1 = u16[$11_1 + 2 >> 1];
+       block14 : {
+        if ($10_1 >>> 0 >= $3_1 >>> 0) {
+         $3_1 = $3_1 + ($10_1 - $3_1 >>> $9_1 | 0) | 0;
+         break block14;
         }
-        $10_1 = $12_1 - ($12_1 - $17_1 >>> $10_1 | 0) | 0;
+        $3_1 = $3_1 - ($3_1 - $10_1 >>> $9_1 | 0) | 0;
        }
-       i16[$8_1 + 2 >> 1] = $10_1;
-       i16[$8_1 + 6 >> 1] = $13_1 + ($13_1 >>> 0 < 32);
-       break block47;
+       i16[$11_1 + 2 >> 1] = $3_1;
+       i16[$11_1 + 6 >> 1] = $12_1 + ($12_1 >>> 0 < 32);
+       break block12;
       }
-      if ($3_1 | $11_1) {
-       $10_1 = $3_1 + 1 | 0;
-       $13_1 = 0;
-       $17_1 = ($9_1 | 0) <= ($11_1 | 0);
-       block50 : {
-        if ($17_1) {
-         break block50
+      if ($8_1 | $13_1) {
+       $3_1 = $8_1 + 1 | 0;
+       $12_1 = 0;
+       $15_1 = ($14_1 | 0) <= ($13_1 | 0);
+       block15 : {
+        if ($15_1) {
+         break block15
         }
-        if (($10_1 | 0) >= ($9_1 | 0)) {
-         break block50
+        if (($3_1 | 0) >= ($14_1 | 0)) {
+         break block15
         }
-        $12_1 = u8[$10_1 + (imul($9_1, $11_1) + $19_1 | 0) | 0];
-        $13_1 = $12_1 >>> 0 >= 3 ? 3 : $12_1;
+        $9_1 = u8[$3_1 + (imul($14_1, $13_1) + $21_1 | 0) | 0];
+        $12_1 = $9_1 >>> 0 >= 3 ? 3 : $9_1;
        }
-       $12_1 = $11_1 + 1 | 0;
-       $25_1 = ($3_1 | 0) >= ($9_1 | 0);
-       block51 : {
-        if ($25_1) {
-         break block51
+       $9_1 = $13_1 + 1 | 0;
+       $19_1 = ($8_1 | 0) >= ($14_1 | 0);
+       block16 : {
+        if ($19_1) {
+         break block16
         }
-        if (($9_1 | 0) <= ($12_1 | 0)) {
-         break block51
+        if (($9_1 | 0) >= ($14_1 | 0)) {
+         break block16
         }
-        $30_1 = u8[$3_1 + (imul($9_1, $12_1) + $19_1 | 0) | 0];
-        $13_1 = $13_1 + ($30_1 >>> 0 >= 3 ? 3 : $30_1) | 0;
+        $22_1 = $12_1;
+        $12_1 = u8[$8_1 + (imul($9_1, $14_1) + $21_1 | 0) | 0];
+        $12_1 = $22_1 + ($12_1 >>> 0 >= 3 ? 3 : $12_1) | 0;
        }
-       block52 : {
-        if (($9_1 | 0) <= ($12_1 | 0)) {
-         break block52
+       block17 : {
+        if (($9_1 | 0) >= ($14_1 | 0)) {
+         break block17
         }
-        if (($10_1 | 0) >= ($9_1 | 0)) {
-         break block52
+        if (($3_1 | 0) >= ($14_1 | 0)) {
+         break block17
         }
-        $10_1 = u8[$10_1 + (imul($9_1, $12_1) + $19_1 | 0) | 0];
-        $13_1 = ($10_1 >>> 0 >= 3 ? 3 : $10_1) + $13_1 | 0;
+        $3_1 = u8[$3_1 + (imul($9_1, $14_1) + $21_1 | 0) | 0];
+        $12_1 = ($3_1 >>> 0 >= 3 ? 3 : $3_1) + $12_1 | 0;
        }
-       block53 : {
-        if ($17_1) {
-         break block53
+       block18 : {
+        if ($15_1) {
+         break block18
         }
-        $10_1 = $3_1 + 2 | 0;
-        if (($10_1 | 0) >= ($9_1 | 0)) {
-         break block53
+        $3_1 = $8_1 + 2 | 0;
+        if (($3_1 | 0) >= ($14_1 | 0)) {
+         break block18
         }
-        $10_1 = u8[$10_1 + (imul($9_1, $11_1) + $19_1 | 0) | 0];
-        $13_1 = ($10_1 >>> 0 >= 3 ? 3 : $10_1) + $13_1 | 0;
+        $3_1 = u8[$3_1 + (imul($14_1, $13_1) + $21_1 | 0) | 0];
+        $12_1 = ($3_1 >>> 0 >= 3 ? 3 : $3_1) + $12_1 | 0;
        }
-       block54 : {
-        if ($25_1) {
-         break block54
+       block19 : {
+        if ($19_1) {
+         break block19
         }
-        $10_1 = $11_1 + 2 | 0;
-        if (($10_1 | 0) >= ($9_1 | 0)) {
-         break block54
+        $3_1 = $13_1 + 2 | 0;
+        if (($3_1 | 0) >= ($14_1 | 0)) {
+         break block19
         }
-        $10_1 = u8[$3_1 + (imul($10_1, $9_1) + $19_1 | 0) | 0];
-        $13_1 = ($10_1 >>> 0 >= 3 ? 3 : $10_1) + $13_1 | 0;
+        $3_1 = u8[$8_1 + (imul($3_1, $14_1) + $21_1 | 0) | 0];
+        $12_1 = ($3_1 >>> 0 >= 3 ? 3 : $3_1) + $12_1 | 0;
        }
-       $10_1 = $13_1 + 1 >>> 1 | 0;
-       $10_1 = u8[(imul($11_1 >>> 0 >= 4 ? 4 : $11_1, 5) + $34_1 | 0) + ($3_1 >>> 0 >= 4 ? 4 : $3_1) | 0] + ($10_1 >>> 0 >= 4 ? 4 : $10_1) | 0;
+       $3_1 = $12_1 + 1 >>> 1 | 0;
+       $3_1 = u8[(imul($13_1 >>> 0 >= 4 ? 4 : $13_1, 5) + $34_1 | 0) + ($8_1 >>> 0 >= 4 ? 4 : $8_1) | 0] + ($3_1 >>> 0 >= 4 ? 4 : $3_1) | 0;
       } else {
-       $10_1 = 0
+       $3_1 = 0
       }
-      $10_1 = imul($10_1, 10) + $32_1 | 0;
-      $36($1_1, $10_1, 4, $18_1 >>> 0 >= 3 ? 3 : $18_1);
+      $3_1 = imul($3_1, 10) + $17_1 | 0;
+      $36($1_1, $3_1, 4, $20_1 >>> 0 >= 3 ? 3 : $20_1);
       if (i32[$1_1 + 28 >> 2]) {
-       break block47
+       break block12
       }
-      $17_1 = u16[$10_1 + 8 >> 1];
-      $12_1 = ($17_1 >>> 0 > 31 ? 3 : 2) + ($17_1 >>> 0 > 15 ? 4 : 3) | 0;
-      $15_1 = $15_1 ? 0 : 32768;
-      $13_1 = u16[$10_1 >> 1];
-      block55 : {
-       if ($15_1 >>> 0 < $13_1 >>> 0) {
-        $13_1 = $13_1 - ($13_1 - $15_1 >>> $12_1 | 0) | 0;
-        break block55;
+      $12_1 = u16[$3_1 + 8 >> 1];
+      $9_1 = ($12_1 >>> 0 > 31 ? 3 : 2) + ($12_1 >>> 0 > 15 ? 4 : 3) | 0;
+      $15_1 = $10_1 ? 0 : 32768;
+      $10_1 = u16[$3_1 >> 1];
+      block20 : {
+       if ($15_1 >>> 0 < $10_1 >>> 0) {
+        $10_1 = $10_1 - ($10_1 - $15_1 >>> $9_1 | 0) | 0;
+        break block20;
        }
-       $13_1 = $13_1 + ($15_1 - $13_1 >>> $12_1 | 0) | 0;
+       $10_1 = $10_1 + ($15_1 - $10_1 >>> $9_1 | 0) | 0;
       }
-      i16[$10_1 >> 1] = $13_1;
-      $15_1 = ($18_1 | 0) == 1 ? 32768 : $15_1;
-      $13_1 = u16[$10_1 + 2 >> 1];
-      block56 : {
-       if ($15_1 >>> 0 >= $13_1 >>> 0) {
-        $13_1 = $13_1 + ($15_1 - $13_1 >>> $12_1 | 0) | 0;
-        break block56;
+      i16[$3_1 >> 1] = $10_1;
+      $15_1 = ($20_1 | 0) == 1 ? 32768 : $15_1;
+      $10_1 = u16[$3_1 + 2 >> 1];
+      block21 : {
+       if ($15_1 >>> 0 >= $10_1 >>> 0) {
+        $10_1 = $10_1 + ($15_1 - $10_1 >>> $9_1 | 0) | 0;
+        break block21;
        }
-       $13_1 = $13_1 - ($13_1 - $15_1 >>> $12_1 | 0) | 0;
+       $10_1 = $10_1 - ($10_1 - $15_1 >>> $9_1 | 0) | 0;
       }
-      i16[$10_1 + 2 >> 1] = $13_1;
-      $15_1 = ($18_1 | 0) == 2 ? 32768 : $15_1;
-      $13_1 = u16[$10_1 + 4 >> 1];
-      block57 : {
-       if ($15_1 >>> 0 >= $13_1 >>> 0) {
-        $12_1 = $13_1 + ($15_1 - $13_1 >>> $12_1 | 0) | 0;
-        break block57;
+      i16[$3_1 + 2 >> 1] = $10_1;
+      $15_1 = ($20_1 | 0) == 2 ? 32768 : $15_1;
+      $10_1 = u16[$3_1 + 4 >> 1];
+      block22 : {
+       if ($15_1 >>> 0 >= $10_1 >>> 0) {
+        $9_1 = $10_1 + ($15_1 - $10_1 >>> $9_1 | 0) | 0;
+        break block22;
        }
-       $12_1 = $13_1 - ($13_1 - $15_1 >>> $12_1 | 0) | 0;
+       $9_1 = $10_1 - ($10_1 - $15_1 >>> $9_1 | 0) | 0;
       }
-      i16[$10_1 + 4 >> 1] = $12_1;
-      i16[$10_1 + 8 >> 1] = $17_1 + ($17_1 >>> 0 < 32);
+      i16[$3_1 + 4 >> 1] = $9_1;
+      i16[$3_1 + 8 >> 1] = $12_1 + ($12_1 >>> 0 < 32);
      }
-     block58 : {
-      if ($18_1 >>> 0 < 3) {
-       break block58
+     block23 : {
+      if ($20_1 >>> 0 < 3) {
+       break block23
       }
-      $10_1 = $3_1 + 1 | 0;
-      $12_1 = 0;
-      block59 : {
-       if (($9_1 | 0) <= ($11_1 | 0)) {
-        break block59
+      $3_1 = $8_1 + 1 | 0;
+      $10_1 = 0;
+      block24 : {
+       if (($14_1 | 0) <= ($13_1 | 0)) {
+        break block24
        }
-       if (($10_1 | 0) >= ($9_1 | 0)) {
-        break block59
+       if (($3_1 | 0) >= ($14_1 | 0)) {
+        break block24
        }
-       $12_1 = u8[$10_1 + (imul($9_1, $11_1) + $19_1 | 0) | 0];
+       $10_1 = u8[$3_1 + (imul($14_1, $13_1) + $21_1 | 0) | 0];
       }
-      $13_1 = $11_1 + 1 | 0;
-      block60 : {
-       if (($3_1 | 0) >= ($9_1 | 0)) {
-        break block60
+      $9_1 = $13_1 + 1 | 0;
+      block25 : {
+       if (($8_1 | 0) >= ($14_1 | 0)) {
+        break block25
        }
-       if (($9_1 | 0) <= ($13_1 | 0)) {
-        break block60
+       if (($9_1 | 0) >= ($14_1 | 0)) {
+        break block25
        }
-       $12_1 = u8[$3_1 + (imul($9_1, $13_1) + $19_1 | 0) | 0] + $12_1 | 0;
+       $10_1 = u8[$8_1 + (imul($9_1, $14_1) + $21_1 | 0) | 0] + $10_1 | 0;
       }
-      block61 : {
-       if (($9_1 | 0) <= ($13_1 | 0)) {
-        break block61
+      block26 : {
+       if (($9_1 | 0) >= ($14_1 | 0)) {
+        break block26
        }
-       if (($10_1 | 0) >= ($9_1 | 0)) {
-        break block61
+       if (($3_1 | 0) >= ($14_1 | 0)) {
+        break block26
        }
-       $12_1 = u8[$10_1 + (imul($9_1, $13_1) + $19_1 | 0) | 0] + $12_1 | 0;
+       $10_1 = u8[$3_1 + (imul($9_1, $14_1) + $21_1 | 0) | 0] + $10_1 | 0;
       }
-      $10_1 = $12_1 + 1 >>> 1 | 0;
-      $3_1 = $3_1 | $11_1;
-      $3_1 = (imul($10_1 >>> 0 >= 6 ? 6 : $10_1, 10) + $31_1 | 0) + imul($3_1 ? ($3_1 >>> 0 < 2 ? 7 : 14) : 0, 10) | 0;
-      $10_1 = ($18_1 >>> 0 >= 15 ? 15 : $18_1) - 3 | 0;
-      $12_1 = 4;
+      $3_1 = $10_1 + 1 >>> 1 | 0;
+      $9_1 = imul($3_1 >>> 0 >= 6 ? 6 : $3_1, 10) + $32_1 | 0;
+      $3_1 = $8_1 | $13_1;
+      $8_1 = $9_1 + imul($3_1 ? ($3_1 >>> 0 < 2 ? 7 : 14) : 0, 10) | 0;
+      $9_1 = ($20_1 >>> 0 >= 15 ? 15 : $20_1) - 3 | 0;
+      $10_1 = 4;
       while (1) {
-       $25_1 = $10_1 >>> 0 >= 3 ? 3 : $10_1;
-       $36($1_1, $3_1, 4, $25_1);
+       $22_1 = $9_1 >>> 0 >= 3 ? 3 : $9_1;
+       $36($1_1, $8_1, 4, $22_1);
        if (!i32[$1_1 + 28 >> 2]) {
-        $17_1 = u16[$3_1 + 8 >> 1];
-        $13_1 = ($17_1 >>> 0 > 31 ? 3 : 2) + ($17_1 >>> 0 > 15 ? 4 : 3) | 0;
-        $15_1 = $10_1 ? 0 : 32768;
-        $11_1 = u16[$3_1 >> 1];
-        block62 : {
-         if ($15_1 >>> 0 < $11_1 >>> 0) {
-          $11_1 = $11_1 - ($11_1 - $15_1 >>> $13_1 | 0) | 0;
-          break block62;
+        $15_1 = u16[$8_1 + 8 >> 1];
+        $12_1 = ($15_1 >>> 0 > 31 ? 3 : 2) + ($15_1 >>> 0 > 15 ? 4 : 3) | 0;
+        $19_1 = $9_1 ? 0 : 32768;
+        $3_1 = $8_1;
+        $13_1 = u16[$3_1 >> 1];
+        block27 : {
+         if ($19_1 >>> 0 < $13_1 >>> 0) {
+          $13_1 = $13_1 - ($13_1 - $19_1 >>> $12_1 | 0) | 0;
+          break block27;
          }
-         $11_1 = $11_1 + ($15_1 - $11_1 >>> $13_1 | 0) | 0;
+         $13_1 = $13_1 + ($19_1 - $13_1 >>> $12_1 | 0) | 0;
         }
-        i16[$3_1 >> 1] = $11_1;
-        $15_1 = ($10_1 | 0) == 1 ? 32768 : $15_1;
-        $11_1 = u16[$3_1 + 2 >> 1];
-        block63 : {
-         if ($15_1 >>> 0 >= $11_1 >>> 0) {
-          $11_1 = $11_1 + ($15_1 - $11_1 >>> $13_1 | 0) | 0;
-          break block63;
+        i16[$3_1 >> 1] = $13_1;
+        $19_1 = ($9_1 | 0) == 1 ? 32768 : $19_1;
+        $13_1 = u16[$3_1 + 2 >> 1];
+        block28 : {
+         if ($19_1 >>> 0 >= $13_1 >>> 0) {
+          $13_1 = $13_1 + ($19_1 - $13_1 >>> $12_1 | 0) | 0;
+          break block28;
          }
-         $11_1 = $11_1 - ($11_1 - $15_1 >>> $13_1 | 0) | 0;
+         $13_1 = $13_1 - ($13_1 - $19_1 >>> $12_1 | 0) | 0;
         }
-        i16[$3_1 + 2 >> 1] = $11_1;
-        $15_1 = ($10_1 | 0) == 2 ? 32768 : $15_1;
-        $11_1 = u16[$3_1 + 4 >> 1];
-        block64 : {
-         if ($15_1 >>> 0 >= $11_1 >>> 0) {
-          $11_1 = $11_1 + ($15_1 - $11_1 >>> $13_1 | 0) | 0;
-          break block64;
+        i16[$3_1 + 2 >> 1] = $13_1;
+        $13_1 = ($9_1 | 0) == 2 ? 32768 : $19_1;
+        $3_1 = u16[$8_1 + 4 >> 1];
+        block29 : {
+         if ($13_1 >>> 0 >= $3_1 >>> 0) {
+          $3_1 = $3_1 + ($13_1 - $3_1 >>> $12_1 | 0) | 0;
+          break block29;
          }
-         $11_1 = $11_1 - ($11_1 - $15_1 >>> $13_1 | 0) | 0;
+         $3_1 = $3_1 - ($3_1 - $13_1 >>> $12_1 | 0) | 0;
         }
-        i16[$3_1 + 4 >> 1] = $11_1;
-        i16[$3_1 + 8 >> 1] = $17_1 + ($17_1 >>> 0 < 32);
+        i16[$8_1 + 4 >> 1] = $3_1;
+        i16[$8_1 + 8 >> 1] = $15_1 + ($15_1 >>> 0 < 32);
        }
-       if (($10_1 | 0) < 3) {
-        break block58
+       if (($9_1 | 0) < 3) {
+        break block23
        }
-       $10_1 = $10_1 - $25_1 | 0;
-       $12_1 = $12_1 - 1 | 0;
-       if ($12_1) {
+       $9_1 = $9_1 - $22_1 | 0;
+       $10_1 = $10_1 - 1 | 0;
+       if ($10_1) {
         continue
        }
        break;
       };
      }
-     i8[$19_1 + $23_1 | 0] = ($18_1 | 0) >= 15 ? 15 : $18_1;
-     $10_1 = $14_1 - 1 | 0;
-     if (($14_1 | 0) > 0) {
+     i8[$21_1 + $25_1 | 0] = ($20_1 | 0) >= 15 ? 15 : $20_1;
+     $9_1 = $16_1 - 1 | 0;
+     if (($16_1 | 0) > 0) {
       continue
      }
      break;
     };
-    $23_1 = (imul($20_1, 18) + $0_1 | 0) + 4206 | 0;
-    $17_1 = (($2_1 << 2) + $0_1 | 0) + 128 | 0;
-    $16_1 = ((($2_1 << 4) + $0_1 | 0) + $24_1 | 0) + 188 | 0;
-    $18_1 = 0;
+    $18_1 = (imul($24_1, 18) + $0_1 | 0) + 4206 | 0;
+    $24_1 = (($2_1 << 2) + $0_1 | 0) + 128 | 0;
+    $16_1 = ((($2_1 << 4) + $0_1 | 0) + $26_1 | 0) + 188 | 0;
+    $13_1 = 0;
     $8_1 = 0;
-    $9_1 = 0;
+    $17_1 = 0;
     while (1) {
-     $15_1 = u16[($8_1 << 1) + $29_1 >> 1];
-     $11_1 = i32[($15_1 << 2) + $6_1 >> 2];
-     $3_1 = $11_1 >> 31;
-     $20_1 = ($3_1 ^ $11_1) - $3_1 | 0;
-     block65 : {
-      if (!$11_1) {
-       break block65
+     $25_1 = u16[($8_1 << 1) + $31_1 >> 1];
+     $14_1 = i32[($25_1 << 2) + $6_1 >> 2];
+     $3_1 = $14_1 >> 31;
+     $20_1 = ($3_1 ^ $14_1) - $3_1 | 0;
+     block30 : {
+      if (!$14_1) {
+       break block30
       }
-      block68 : {
-       block66 : {
-        block67 : {
+      block33 : {
+       block31 : {
+        block32 : {
          if (!$8_1) {
           $3_1 = 0;
-          if (($22_1 | 0) <= 0) {
-           break block66
+          if (($23_1 | 0) <= 0) {
+           break block31
           }
-          $13_1 = 0;
-          $12_1 = $16_1;
-          $10_1 = $4_1;
-          $14_1 = $5_1;
-          $3_1 = $22_1;
+          $12_1 = 0;
+          $10_1 = $16_1;
+          $9_1 = $4_1;
+          $11_1 = $5_1;
+          $3_1 = $23_1;
           while (1) {
-           if (($10_1 | 0) < ($28_1 | 0)) {
-            $21_1 = u8[i32[$17_1 >> 2] + $10_1 | 0];
-            $13_1 = $13_1 + (($21_1 | 0) == 1 ? -1 : ($21_1 | 0) == 2) | 0;
+           if (($9_1 | 0) < ($30_1 | 0)) {
+            $22_1 = $12_1;
+            $12_1 = u8[i32[$24_1 >> 2] + $9_1 | 0];
+            $12_1 = $22_1 + (($12_1 | 0) == 1 ? -1 : ($12_1 | 0) == 2) | 0;
            }
-           if (($14_1 | 0) < ($27_1 | 0)) {
-            $21_1 = u8[$12_1 | 0];
-            $13_1 = $13_1 + (($21_1 | 0) == 1 ? -1 : ($21_1 | 0) == 2) | 0;
+           if (($11_1 | 0) < ($29_1 | 0)) {
+            $22_1 = $12_1;
+            $12_1 = u8[$10_1 | 0];
+            $12_1 = $22_1 + (($12_1 | 0) == 1 ? -1 : ($12_1 | 0) == 2) | 0;
            }
-           $12_1 = $12_1 + 1 | 0;
            $10_1 = $10_1 + 1 | 0;
-           $14_1 = $14_1 + 1 | 0;
+           $9_1 = $9_1 + 1 | 0;
+           $11_1 = $11_1 + 1 | 0;
            $3_1 = $3_1 - 1 | 0;
            if ($3_1) {
             continue
            }
            break;
           };
-          break block67;
+          break block32;
          }
          if (!i32[$1_1 + 28 >> 2]) {
-          $36($1_1, 292126, 2, $11_1 >>> 31 | 0);
-          break block68;
+          $36($1_1, 294964, 2, $14_1 >>> 31 | 0);
+          break block33;
          }
          i32[$1_1 + 32 >> 2] = i32[$1_1 + 32 >> 2] + 256;
-         break block68;
+         break block33;
         }
-        $3_1 = ($13_1 | 0) < 0 ? 1 : $13_1 ? 2 : 0;
+        $3_1 = ($12_1 | 0) < 0 ? 1 : $12_1 ? 2 : 0;
        }
-       $3_1 = imul($3_1, 6) + $23_1 | 0;
-       $36($1_1, $3_1, 2, $11_1 >>> 31 | 0);
+       $3_1 = imul($3_1, 6) + $18_1 | 0;
+       $36($1_1, $3_1, 2, $14_1 >>> 31 | 0);
        if (i32[$1_1 + 28 >> 2]) {
-        break block68
+        break block33
        }
-       $12_1 = u16[$3_1 + 4 >> 1];
-       $14_1 = ($12_1 >>> 0 > 31 ? 2 : 1) + ($12_1 >>> 0 > 15 ? 4 : 3) | 0;
-       $13_1 = ($11_1 | 0) >= 0 ? 32768 : 0;
-       $10_1 = u16[$3_1 >> 1];
-       block69 : {
-        if ($13_1 >>> 0 < $10_1 >>> 0) {
-         $10_1 = $10_1 - ($10_1 - $13_1 >>> $14_1 | 0) | 0;
-         break block69;
+       $11_1 = u16[$3_1 + 4 >> 1];
+       $10_1 = ($11_1 >>> 0 > 31 ? 2 : 1) + ($11_1 >>> 0 > 15 ? 4 : 3) | 0;
+       $12_1 = ($14_1 | 0) >= 0 ? 32768 : 0;
+       $9_1 = u16[$3_1 >> 1];
+       block34 : {
+        if ($12_1 >>> 0 < $9_1 >>> 0) {
+         $9_1 = $9_1 - ($9_1 - $12_1 >>> $10_1 | 0) | 0;
+         break block34;
         }
-        $10_1 = $10_1 + ($13_1 - $10_1 >>> $14_1 | 0) | 0;
+        $9_1 = $9_1 + ($12_1 - $9_1 >>> $10_1 | 0) | 0;
        }
-       i16[$3_1 >> 1] = $10_1;
-       i16[$3_1 + 4 >> 1] = $12_1 + ($12_1 >>> 0 < 32);
+       i16[$3_1 >> 1] = $9_1;
+       i16[$3_1 + 4 >> 1] = $11_1 + ($11_1 >>> 0 < 32);
       }
       if ($20_1 >>> 0 < 15) {
-       break block65
+       break block30
       }
-      $12_1 = $20_1 - 14 | 0;
-      $3_1 = clz32($12_1);
-      $14_1 = 32 - $3_1 | 0;
-      block70 : {
+      $10_1 = $20_1 - 14 | 0;
+      $3_1 = clz32($10_1);
+      $11_1 = 32 - $3_1 | 0;
+      block35 : {
        if (!i32[$1_1 + 28 >> 2]) {
-        $10_1 = 33 - $3_1 | 0;
+        $9_1 = 33 - $3_1 | 0;
         while (1) {
-         $36($1_1, 292126, 2, ($10_1 | 0) == 2);
-         $10_1 = $10_1 - 1 | 0;
-         if ($10_1 >>> 0 > 1) {
+         $36($1_1, 294964, 2, ($9_1 | 0) == 2);
+         $9_1 = $9_1 - 1 | 0;
+         if ($9_1 >>> 0 > 1) {
           continue
          }
          break;
         };
         if (i32[$1_1 + 28 >> 2]) {
-         break block70
+         break block35
         }
         if (($3_1 | 0) == 31) {
-         break block65
+         break block30
         }
-        $3_1 = $12_1 & 2147483647 >>> $3_1;
+        $3_1 = $10_1 & 2147483647 >>> $3_1;
         while (1) {
-         $36($1_1, 292126, 2, $3_1 >>> $14_1 - 2 & 1);
-         $14_1 = $14_1 - 1 | 0;
-         if ($14_1 >>> 0 > 1) {
+         $36($1_1, 294964, 2, $3_1 >>> $11_1 - 2 & 1);
+         $11_1 = $11_1 - 1 | 0;
+         if ($11_1 >>> 0 > 1) {
           continue
          }
          break;
         };
-        break block65;
+        break block30;
        }
-       i32[$1_1 + 32 >> 2] = i32[$1_1 + 32 >> 2] + ($14_1 << 8);
+       i32[$1_1 + 32 >> 2] = i32[$1_1 + 32 >> 2] + ($11_1 << 8);
       }
       i32[$1_1 + 32 >> 2] = i32[$1_1 + 32 >> 2] + (($3_1 ^ 31) << 8);
      }
-     $9_1 = $15_1 ? $9_1 : $11_1 ? (($11_1 | 0) < 0 ? 1 : 2) : $9_1;
-     $18_1 = $18_1 + $20_1 | 0;
+     $17_1 = $25_1 ? $17_1 : $14_1 ? (($14_1 | 0) < 0 ? 1 : 2) : $17_1;
+     $13_1 = $13_1 + $20_1 | 0;
      $8_1 = $8_1 + 1 | 0;
      if (($8_1 | 0) != ($7_1 | 0)) {
       continue
      }
      break;
     };
-    $14_1 = ($18_1 | 0) >= 63 ? 63 : $18_1;
+    $11_1 = ($13_1 | 0) >= 63 ? 63 : $13_1;
    }
-   $10_1 = i32[$1_1 + 28 >> 2];
+   $9_1 = i32[$1_1 + 28 >> 2];
   }
-  block71 : {
-   if (($10_1 | 0) == 2) {
-    break block71
+  block36 : {
+   if (($9_1 | 0) == 2) {
+    break block36
    }
-   if (($22_1 | 0) <= 0) {
-    break block71
+   if (($23_1 | 0) <= 0) {
+    break block36
    }
    $5_1 = $2_1 << 4;
    $2_1 = ($2_1 << 2) + $0_1 | 0;
    $1_1 = $2_1 + 128 | 0;
    $2_1 = $2_1 + 116 | 0;
-   $10_1 = 0;
-   if (($22_1 | 0) != 1) {
-    $6_1 = $22_1 & 2147483646;
-    $7_1 = ($5_1 | $24_1) + $0_1 | 0;
+   $9_1 = 0;
+   if (($23_1 | 0) != 1) {
+    $6_1 = $23_1 & 2147483646;
+    $7_1 = ($5_1 | $26_1) + $0_1 | 0;
     while (1) {
-     i8[(i32[$2_1 >> 2] + $4_1 | 0) + $10_1 | 0] = $14_1;
-     i8[(i32[$1_1 >> 2] + $4_1 | 0) + $10_1 | 0] = $9_1;
-     $3_1 = $7_1 + $10_1 | 0;
-     i8[$3_1 + 188 | 0] = $9_1;
-     i8[$3_1 + 140 | 0] = $14_1;
-     i8[((i32[$2_1 >> 2] + $4_1 | 0) + $10_1 | 0) + 1 | 0] = $14_1;
-     i8[((i32[$1_1 >> 2] + $4_1 | 0) + $10_1 | 0) + 1 | 0] = $9_1;
-     i8[$3_1 + 189 | 0] = $9_1;
-     i8[$3_1 + 141 | 0] = $14_1;
-     $10_1 = $10_1 + 2 | 0;
-     if (($6_1 | 0) != ($10_1 | 0)) {
+     i8[(i32[$2_1 >> 2] + $4_1 | 0) + $9_1 | 0] = $11_1;
+     i8[(i32[$1_1 >> 2] + $4_1 | 0) + $9_1 | 0] = $17_1;
+     $3_1 = $7_1 + $9_1 | 0;
+     i8[$3_1 + 188 | 0] = $17_1;
+     i8[$3_1 + 140 | 0] = $11_1;
+     i8[((i32[$2_1 >> 2] + $4_1 | 0) + $9_1 | 0) + 1 | 0] = $11_1;
+     i8[((i32[$1_1 >> 2] + $4_1 | 0) + $9_1 | 0) + 1 | 0] = $17_1;
+     i8[$3_1 + 189 | 0] = $17_1;
+     i8[$3_1 + 141 | 0] = $11_1;
+     $9_1 = $9_1 + 2 | 0;
+     if (($6_1 | 0) != ($9_1 | 0)) {
       continue
      }
      break;
     };
-    if (!($26_1 & 4)) {
-     break block71
+    if (!($27_1 & 4)) {
+     break block36
     }
    }
-   $3_1 = $4_1 + $10_1 | 0;
-   i8[$3_1 + i32[$2_1 >> 2] | 0] = $14_1;
-   i8[$3_1 + i32[$1_1 >> 2] | 0] = $9_1;
-   $1_1 = $10_1 + $24_1 | 0;
+   $3_1 = i32[$2_1 >> 2];
+   $2_1 = $4_1 + $9_1 | 0;
+   i8[$3_1 + $2_1 | 0] = $11_1;
+   i8[$2_1 + i32[$1_1 >> 2] | 0] = $17_1;
+   $1_1 = $9_1 + $26_1 | 0;
    $0_1 = $0_1 + $5_1 | 0;
-   i8[$1_1 + ($0_1 + 188 | 0) | 0] = $9_1;
-   i8[$1_1 + ($0_1 + 140 | 0) | 0] = $14_1;
+   i8[$1_1 + ($0_1 + 188 | 0) | 0] = $17_1;
+   i8[$1_1 + ($0_1 + 140 | 0) | 0] = $11_1;
   }
-  global0 = $19_1 + 1024 | 0;
+  global0 = $21_1 + 1024 | 0;
  }
  
- function $58($0_1, $1_1, $2_1) {
+ function $59($0_1, $1_1, $2_1, $3_1, $4_1) {
+  var $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0;
+  $8_1 = ($4_1 | 0) < 3 ? $4_1 : 33 - clz32($4_1 - 1 | 0) | 0;
+  $7_1 = $0_1;
+  $7_1 = $0_1;
+  block4 : {
+   block3 : {
+    switch ($2_1 | 0) {
+    case 0:
+     $0_1 = (imul($3_1, 24) + $1_1 | 0) + 2542 | 0;
+     break block4;
+    case 1:
+     $0_1 = (($3_1 << 5) + $1_1 | 0) + 2590 | 0;
+     break block4;
+    case 2:
+     $0_1 = (imul($3_1, 40) + $1_1 | 0) + 2654 | 0;
+     break block4;
+    default:
+     break block3;
+    };
+   }
+   $0_1 = (imul($3_1, 24) + $1_1 | 0) + 2734 | 0;
+  }
+  $9_1 = $2_1 << 1;
+  $5_1 = $9_1 + 5 | 0;
+  $10_1 = $8_1 - 1 | 0;
+  $36($7_1, $0_1, $5_1, $10_1);
+  if (!i32[$7_1 + 28 >> 2]) {
+   $11_1 = ($5_1 << 1) + $0_1 | 0;
+   $6_1 = u16[$11_1 >> 1];
+   if (($2_1 | 0) >= -1) {
+    $5_1 = clz32($5_1) ^ 31;
+    $12_1 = (($6_1 >>> 0 > 31) + ($5_1 >>> 0 >= 2 ? 2 : $5_1) | 0) + ($6_1 >>> 0 > 15 ? 4 : 3) | 0;
+    $9_1 = $9_1 + 4 | 0;
+    $6_1 = 0;
+    while (1) {
+     $6_1 = $10_1 ? $6_1 : 32768;
+     $5_1 = u16[$0_1 >> 1];
+     block5 : {
+      if ($6_1 >>> 0 < $5_1 >>> 0) {
+       $5_1 = $5_1 - ($5_1 - $6_1 >>> $12_1 | 0) | 0;
+       break block5;
+      }
+      $5_1 = $5_1 + ($6_1 - $5_1 >>> $12_1 | 0) | 0;
+     }
+     i16[$0_1 >> 1] = $5_1;
+     $10_1 = $10_1 - 1 | 0;
+     $0_1 = $0_1 + 2 | 0;
+     $9_1 = $9_1 - 1 | 0;
+     if ($9_1) {
+      continue
+     }
+     break;
+    };
+    $6_1 = u16[$11_1 >> 1];
+   }
+   i16[$11_1 >> 1] = (($6_1 & 65535) >>> 0 < 32) + $6_1;
+  }
+  block6 : {
+   if (($8_1 | 0) < 3) {
+    break block6
+   }
+   $0_1 = (((imul($2_1, 108) + $1_1 | 0) + imul($3_1, 54) | 0) + imul($8_1, 6) | 0) + 2764 | 0;
+   $1_1 = $8_1 - 2 | 0;
+   $2_1 = $1_1 & 31;
+   $1_1 = 0 - $1_1 & 31;
+   $5_1 = $4_1 + ((-1 >>> $2_1 & -2) << $2_1 | (-1 << $1_1 & -2) >>> $1_1) | 0;
+   $1_1 = $8_1 - 3 | 0;
+   $2_1 = $5_1 >>> $1_1 & 1;
+   $36($7_1, $0_1, 2, $2_1);
+   if (!i32[$7_1 + 28 >> 2]) {
+    $3_1 = u16[$0_1 + 4 >> 1];
+    $4_1 = ($3_1 >>> 0 > 31 ? 2 : 1) + ($3_1 >>> 0 > 15 ? 4 : 3) | 0;
+    $6_1 = $2_1 << 15 ^ 32768;
+    $2_1 = u16[$0_1 >> 1];
+    block7 : {
+     if ($6_1 >>> 0 < $2_1 >>> 0) {
+      $2_1 = $2_1 - ($2_1 - $6_1 >>> $4_1 | 0) | 0;
+      break block7;
+     }
+     $2_1 = $2_1 + ($6_1 - $2_1 >>> $4_1 | 0) | 0;
+    }
+    i16[$0_1 >> 1] = $2_1;
+    i16[$0_1 + 4 >> 1] = $3_1 + ($3_1 >>> 0 < 32);
+    if (!$1_1) {
+     break block6
+    }
+    $0_1 = $8_1 - 2 | 0;
+    $1_1 = $5_1 & (-1 << $1_1 ^ -1);
+    while (1) {
+     $36($7_1, 294964, 2, $1_1 >>> $0_1 - 2 & 1);
+     $0_1 = $0_1 - 1 | 0;
+     if ($0_1 >>> 0 > 1) {
+      continue
+     }
+     break;
+    };
+    break block6;
+   }
+   if (!$1_1) {
+    break block6
+   }
+   i32[$7_1 + 32 >> 2] = i32[$7_1 + 32 >> 2] + ($1_1 << 8);
+  }
+ }
+ 
+ function $60($0_1, $1_1, $2_1) {
   if (!i32[$0_1 + 28 >> 2]) {
    if (($2_1 | 0) > 0) {
     $2_1 = $2_1 + 1 | 0;
     while (1) {
-     $36($0_1, 292126, 2, $1_1 >>> $2_1 - 2 & 1);
+     $36($0_1, 294964, 2, $1_1 >>> $2_1 - 2 & 1);
      $2_1 = $2_1 - 1 | 0;
      if ($2_1 >>> 0 > 1) {
       continue
@@ -8807,7 +8681,7 @@ export function create() {
   i32[$0_1 + 32 >> 2] = i32[$0_1 + 32 >> 2] + ($2_1 << 8);
  }
  
- function $59($0_1, $1_1) {
+ function $61($0_1, $1_1) {
   var $2_1 = 0, $3_1 = 0, $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0;
   $5_1 = global0 - 128 | 0;
   $6_1 = 1;
@@ -9507,16 +9381,16 @@ export function create() {
   }
  }
  
- function $60($0_1, $1_1, $2_1, $3_1) {
+ function $62($0_1, $1_1, $2_1, $3_1) {
   var $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0;
   $4_1 = global0 - 80 | 0;
   global0 = $4_1;
   $5_1 = $4_1 + 12 | 0;
   $0($5_1, 68);
   $6_1 = 1 << $3_1;
-  $62($0_1, $5_1, $1_1, $2_1, $6_1, -1, 1);
-  $62($0_1, $5_1, $1_1, $2_1, $6_1, -1, 0);
-  $63($0_1, $5_1, $1_1, $2_1, $6_1);
+  $64($0_1, $5_1, $1_1, $2_1, $6_1, -1, 1);
+  $64($0_1, $5_1, $1_1, $2_1, $6_1, -1, 0);
+  $65($0_1, $5_1, $1_1, $2_1, $6_1);
   $5_1 = i32[$4_1 + 12 >> 2];
   $7_1 = ($5_1 | 0) > 0 ? $5_1 : 0;
   $3_1 = $4_1 + 16 | 0;
@@ -9528,13 +9402,13 @@ export function create() {
     continue;
    } else {
     $3_1 = $4_1 + 12 | 0;
-    $63($0_1, $3_1, $1_1, $2_1, -1);
-    $62($0_1, $3_1, $1_1, $2_1, $6_1, -3, 1);
-    $62($0_1, $3_1, $1_1, $2_1, $6_1, -3, 0);
-    $62($0_1, $3_1, $1_1, $2_1, $6_1, -5, 1);
-    $62($0_1, $3_1, $1_1, $2_1, $6_1, -5, 0);
-    $64($3_1, 0, $5_1);
-    $64($3_1, $5_1, i32[$4_1 + 12 >> 2]);
+    $65($0_1, $3_1, $1_1, $2_1, -1);
+    $64($0_1, $3_1, $1_1, $2_1, $6_1, -3, 1);
+    $64($0_1, $3_1, $1_1, $2_1, $6_1, -3, 0);
+    $64($0_1, $3_1, $1_1, $2_1, $6_1, -5, 1);
+    $64($0_1, $3_1, $1_1, $2_1, $6_1, -5, 0);
+    $66($3_1, 0, $5_1);
+    $66($3_1, $5_1, i32[$4_1 + 12 >> 2]);
     global0 = $4_1 + 80 | 0;
     $3_1 = i32[$4_1 + 12 >> 2];
     $2_1 = $3_1 ? i32[$4_1 + 48 >> 2] : 0;
@@ -9548,7 +9422,7 @@ export function create() {
   return $3_1;
  }
  
- function $61($0_1, $1_1, $2_1, $3_1) {
+ function $63($0_1, $1_1, $2_1, $3_1) {
   var $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0;
   $6_1 = (imul($2_1, 6) + $0_1 | 0) + 10434 | 0;
   $36($1_1, $6_1, 2, $3_1 >>> 31 | 0);
@@ -9732,7 +9606,7 @@ export function create() {
   }
  }
  
- function $62($0_1, $1_1, $2_1, $3_1, $4_1, $5_1, $6_1) {
+ function $64($0_1, $1_1, $2_1, $3_1, $4_1, $5_1, $6_1) {
   var $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0, $11_1 = 0, $12_1 = 0, $13_1 = 0, $14_1 = 0, $15_1 = 0, $16_1 = 0, $17_1 = 0, $18_1 = 0;
   block : {
    $7_1 = i32[($6_1 ? 8 : 12) + $0_1 >> 2] - ($6_1 ? $3_1 : $2_1) | 0;
@@ -9810,7 +9684,7 @@ export function create() {
   }
  }
  
- function $63($0_1, $1_1, $2_1, $3_1, $4_1) {
+ function $65($0_1, $1_1, $2_1, $3_1, $4_1) {
   var $5_1 = 0;
   block1 : {
    $4_1 = $3_1 + $4_1 | 0;
@@ -9875,7 +9749,7 @@ export function create() {
   i32[$0_1 >> 2] = i32[$0_1 >> 2] + 4;
  }
  
- function $64($0_1, $1_1, $2_1) {
+ function $66($0_1, $1_1, $2_1) {
   var $3_1 = 0, $4_1 = 0, $5_1 = 0, $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0;
   $3_1 = $1_1 + 1 | 0;
   if (($3_1 | 0) < ($2_1 | 0)) {
@@ -9921,7 +9795,7 @@ export function create() {
   }
  }
  
- function $65($0_1, $1_1, $2_1, $3_1, $4_1, $5_1) {
+ function $67($0_1, $1_1, $2_1, $3_1, $4_1, $5_1) {
   var $6_1 = 0, $7_1 = 0, $8_1 = 0, $9_1 = 0, $10_1 = 0;
   block : {
    if ($4_1 - 2048 >>> 0 < 4294963201) {
