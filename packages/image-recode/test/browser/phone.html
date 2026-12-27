@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>image-recode: phone check</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 720px; padding: 16px; color: #1a1d21; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 24px 0 6px; }
+  p { margin: 0 0 10px; }
+  button, input[type=file] { font: inherit; }
+  button { padding: 10px 16px; margin: 0 8px 8px 0; border: 1px solid #c8cdd3; border-radius: 10px; background: #fff; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; }
+  td { border: 1px solid #e3e6ea; padding: 6px 8px; vertical-align: top; font-size: 0.9rem; }
+  .pass { color: #0a7a3d; font-weight: 700; }
+  .fail { color: #c0392b; font-weight: 700; }
+  .muted { color: #5b6470; font-size: 0.92rem; }
+  img { max-width: 48%; height: auto; border: 1px solid #e3e6ea; margin: 0 1% 8px 0; }
+  textarea { width: 100%; height: 180px; font: 12px/1.4 ui-monospace, Menlo, monospace; box-sizing: border-box; }
+  #verdict { font-size: 1.2rem; }
+</style>
+</head>
+<body>
+<h1>image-recode: phone check</h1>
+<p class="muted">Animated GIF and HEIC from this phone. Everything runs on the phone: no picture is sent anywhere, and the summary to copy holds only names of checks, sizes and times. Keep the page in front while it works.</p>
+<p id="ua" class="muted"></p>
+<p id="verdict" class="muted">Nothing run yet.</p>
+
+<h2>1. GIF: a built-in animation</h2>
+<p class="muted">A small screen recording made on this page: to GIF without loss and with losses, to animated WebP.</p>
+<p><button id="sampleRun">Run</button></p>
+<table id="sampleTable"></table>
+
+<h2>2. GIF: your own animation</h2>
+<p class="muted">Compressed as GIF at quality 80 and turned into animated WebP at quality 75. Passes if both open, play as long as the original and the GIF is not larger.</p>
+<p><input type="file" id="gifFile" accept="image/gif,.gif"></p>
+<table id="gifTable"></table>
+<p><img id="gifBefore" alt=""> <img id="gifAfter" alt=""></p>
+
+<h2>3. HEIC: a photo from this phone</h2>
+<p class="muted">Pick a photo from the library. If the photo arrives as JPEG, iOS turned it into JPEG before the page got it (the check then says so); choosing "Most Compatible" in the camera settings also stores JPEG.</p>
+<p><input type="file" id="heicFile" accept="image/heic,.heic,image/heif,.heif"></p>
+<table id="heicTable"></table>
+<p><img id="heicAfter" alt=""></p>
+
+<h2>Summary</h2>
+<p><button id="copy">Copy summary</button> <span id="copied" class="muted"></span></p>
+<textarea id="summary" readonly></textarea>
+
+<script type="module">
+import { convertGif } from '/dist/gif/index.js';
+import { convertImage } from '/dist/index.js';
+import { parseGif, Player } from '/dist/gif/decode.js';
+import { parseHeif } from '/dist/heif/boxes.js';
+import { colours } from '/dist/heif/decode.js';
+
+const $ = (id) => document.getElementById(id);
+$('ua').textContent = navigator.userAgent;
+/** Results by section, for the summary. */
+const results = { sample: [], gif: [], heic: [] };
+
+function show(section, table) {
+  $(table).innerHTML = '';
+  for (const r of results[section]) {
+    const row = $(table).insertRow();
+    const verdict = row.insertCell();
+    verdict.textContent = r.ok ? 'PASS' : 'FAIL';
+    verdict.className = r.ok ? 'pass' : 'fail';
+    row.insertCell().textContent = r.name;
+    row.insertCell().textContent = r.detail;
+  }
+  const all = [...results.sample, ...results.gif, ...results.heic];
+  const failed = all.filter((r) => !r.ok).length;
+  $('verdict').textContent = all.length ? (failed ? `${failed} of ${all.length} checks FAILED` : `All ${all.length} checks PASSED`) : 'Nothing run yet.';
+  $('verdict').className = all.length ? (failed ? 'fail' : 'pass') : 'muted';
+  $('summary').value = [
+    navigator.userAgent,
+    `${new Date().toISOString()} ${$('verdict').textContent}`,
+    ...['sample', 'gif', 'heic'].flatMap((s) => results[s].map((r) => `${s}: ${r.ok ? 'PASS' : 'FAIL'} ${r.name}: ${r.detail}`)),
+  ].join('\n');
+}
+
+const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+const change = (from, to) => `${kb(from)} → ${kb(to)} (${to > from ? '+' : ''}${((to / from - 1) * 100).toFixed(1)}%)`;
+/** Whether the browser can show a file, and its size. */
+const opens = (blob) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(`${img.naturalWidth}x${img.naturalHeight}`);
+    img.onerror = () => resolve(null);
+    img.src = URL.createObjectURL(blob);
+  });
+
+/** Pictures as a browser shows them, with their time in hundredths (0 and 1 play as 10); equal neighbours joined. */
+function timeline(bytes) {
+  const file = parseGif(bytes);
+  const player = new Player(file);
+  const pictures = [];
+  const times = [];
+  for (const frame of file.frames) {
+    player.draw(frame);
+    const time = frame.delay <= 1 ? 10 : frame.delay;
+    const last = pictures[pictures.length - 1];
+    if (last && last.every((v, i) => v === player.canvas[i])) times[times.length - 1] += time;
+    else {
+      pictures.push(new Uint32Array(player.canvas));
+      times.push(time);
+    }
+  }
+  return { pictures, times, total: times.reduce((a, b) => a + b, 0), width: file.width, height: file.height };
+}
+
+/** Frames and total time (ms) of an animated WebP, from its ANMF chunks. */
+function webpFrames(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let frames = 0;
+  let total = 0;
+  for (let at = 12; at + 8 <= bytes.length; ) {
+    const size = view.getUint32(at + 4, true);
+    if (String.fromCharCode(...bytes.subarray(at, at + 4)) === 'ANMF') {
+      frames++;
+      total += bytes[at + 20] | (bytes[at + 21] << 8) | (bytes[at + 22] << 16);
+    }
+    at += 8 + size + (size & 1);
+  }
+  return { frames, total };
+}
+
+/** A GIF of literal codes, for the built-in sample: frames of indices into one table. */
+function writeGif(width, height, palette, frames) {
+  const out = [...'GIF89a'].map((c) => c.charCodeAt(0));
+  const u16 = (n) => out.push(n & 255, n >> 8);
+  u16(width);
+  u16(height);
+  out.push(0xf2, 0, 0, ...palette, ...new Array(24 - palette.length).fill(0));
+  out.push(0x21, 0xff, 11, ...[...'NETSCAPE2.0'].map((c) => c.charCodeAt(0)), 3, 1, 0, 0, 0);
+  for (const { delay, indices } of frames) {
+    out.push(0x21, 0xf9, 4, 4, delay & 255, delay >> 8, 0, 0, 0x2c, 0, 0, 0, 0);
+    u16(width);
+    u16(height);
+    out.push(0, 3);
+    const codes = [];
+    let acc = 0;
+    let bits = 0;
+    const put = (code) => {
+      acc |= code << bits;
+      for (bits += 4; bits >= 8; bits -= 8, acc >>= 8) codes.push(acc & 255);
+    };
+    // Code size 4 for 8 colours: clear before the dictionary would grow.
+    let since = 0;
+    put(8);
+    for (const index of indices) {
+      if (since >= 16 - 8 - 2) {
+        put(8);
+        since = 0;
+      }
+      put(index);
+      since++;
+    }
+    put(9);
+    if (bits) codes.push(acc & 255);
+    for (let i = 0; i < codes.length; i += 255) out.push(Math.min(255, codes.length - i), ...codes.slice(i, i + 255));
+    out.push(0);
+  }
+  out.push(0x3b);
+  return new Uint8Array(out);
+}
+
+function sampleGif() {
+  const W = 160;
+  const H = 96;
+  const palette = [16, 18, 24, 220, 220, 220, 80, 200, 120, 240, 180, 60, 90, 140, 240, 200, 80, 80];
+  const glyph = (row, x, y) => {
+    const c = (x >> 3) + row * 7;
+    return ((Math.imul(c, 2654435761) >>> 24) % 5 > 0 && (x & 7) < 6 && (y + x * (c & 3)) % 7 < 5 ? 1 + (row % 4 === 0 ? 1 : 0) : 0);
+  };
+  const frames = Array.from({ length: 12 }, (_, f) => ({
+    delay: f === 0 ? 0 : 8 + (f % 3),
+    indices: Array.from({ length: W * H }, (_, i) => {
+      const x = i % W;
+      const y = (i / W) | 0;
+      if (y >= 88) return x < ((f + 1) * W) / 12 ? 4 : 0;
+      if (x > 150 && y > 76 && f % 2) return 3;
+      return y % 11 < 9 && x < 140 ? glyph(((y / 11) | 0) + f, x, y % 11) : 0;
+    }),
+  }));
+  return writeGif(W, H, palette, frames);
+}
+
+async function timed(work) {
+  const started = performance.now();
+  const value = await work();
+  return [value, Math.round(performance.now() - started)];
+}
+
+$('sampleRun').addEventListener('click', async () => {
+  results.sample = [];
+  const source = sampleGif();
+  const shown = timeline(source);
+  const file = new File([source], 'sample.gif', { type: 'image/gif' });
+  for (const [to, quality] of [['gif', 100], ['gif', 80], ['webp', 100], ['webp', 75]]) {
+    const name = `${to} at quality ${quality}`;
+    try {
+      const [{ file: out }, ms] = await timed(() => convertGif(file, { to, quality }));
+      const bytes = new Uint8Array(await out.arrayBuffer());
+      const size = await opens(out);
+      let ok = size === `${shown.width}x${shown.height}`;
+      let note = `${change(source.length, bytes.length)}, ${ms} ms, opens ${size ?? 'NO'}`;
+      if (to === 'gif') {
+        const got = timeline(bytes);
+        ok &&= got.total === shown.total && bytes.length <= source.length;
+        if (quality === 100) {
+          const same = got.pictures.length === shown.pictures.length && got.pictures.every((p, i) => p.every((v, k) => v === shown.pictures[i][k]));
+          ok &&= same;
+          note += same ? ', same pixels' : ', PIXELS DIFFER';
+        }
+        note += `, ${got.total * 10} ms of ${shown.total * 10}`;
+      } else {
+        const { frames, total } = webpFrames(bytes);
+        ok &&= total === shown.total * 10 && frames > 1;
+        note += `, ${frames} frames, ${total} ms of ${shown.total * 10}`;
+      }
+      results.sample.push({ ok, name, detail: note });
+    } catch (error) {
+      results.sample.push({ ok: false, name, detail: `${error.code ?? ''} ${error.message}` });
+    }
+    show('sample', 'sampleTable');
+  }
+});
+
+$('gifFile').addEventListener('change', async () => {
+  const source = $('gifFile').files[0];
+  if (!source) return;
+  results.gif = [];
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  $('gifBefore').src = URL.createObjectURL(source);
+  let shown;
+  try {
+    shown = timeline(bytes);
+    results.gif.push({ ok: true, name: 'read', detail: `${source.type || 'no type'}, ${kb(bytes.length)}, ${shown.width}x${shown.height}, ${shown.pictures.length} pictures, ${shown.total * 10} ms` });
+  } catch (error) {
+    results.gif.push({ ok: false, name: 'read', detail: `not a GIF this page can read: ${error.code ?? ''} ${error.message}` });
+    show('gif', 'gifTable');
+    return;
+  }
+  show('gif', 'gifTable');
+  for (const [to, quality] of [['gif', 80], ['webp', 75]]) {
+    const name = `${to} at quality ${quality}`;
+    try {
+      const [{ file: out, warnings }, ms] = await timed(() => convertGif(source, { to, quality }));
+      const result = new Uint8Array(await out.arrayBuffer());
+      const size = await opens(out);
+      const total = to === 'gif' ? timeline(result).total * 10 : webpFrames(result).total;
+      const ok = size === `${shown.width}x${shown.height}` && total === shown.total * 10 && (to === 'webp' || result.length <= bytes.length);
+      results.gif.push({ ok, name, detail: `${change(bytes.length, result.length)}, ${ms} ms, opens ${size ?? 'NO'}, ${total} ms of ${shown.total * 10}${warnings.length ? ', ' + warnings.join(' ') : ''}` });
+      if (to === 'webp') $('gifAfter').src = URL.createObjectURL(out);
+    } catch (error) {
+      results.gif.push({ ok: false, name, detail: `${error.code ?? ''} ${error.message}` });
+    }
+    show('gif', 'gifTable');
+  }
+});
+
+/** What the first bytes say the file is. */
+function formatOf(head) {
+  if (head[0] === 0xff && head[1] === 0xd8) return 'JPEG';
+  if (head[0] === 0x89 && head[1] === 0x50) return 'PNG';
+  if (String.fromCharCode(...head.subarray(4, 8)) === 'ftyp') return `ISO media, brand '${String.fromCharCode(...head.subarray(8, 12))}'`;
+  return 'unknown';
+}
+
+$('heicFile').addEventListener('change', async () => {
+  const source = $('heicFile').files[0];
+  if (!source) return;
+  results.heic = [];
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  const format = formatOf(bytes.subarray(0, 16));
+  const heic = /brand '(heic|heix|heim|heis|mif1|msf1)'/.test(format);
+  results.heic.push({
+    ok: heic,
+    name: 'arrived as HEIC',
+    detail: `${source.type || 'no type'}, ${format}, ${kb(bytes.length)}${heic ? '' : ': iOS handed over another format, so HEIC was not tested'}`,
+  });
+  show('heic', 'heicTable');
+  if (!heic) return;
+  try {
+    const heif = parseHeif(bytes);
+    const kind = heif.items.get(heif.primary)?.type;
+    const colour = heif.properties(heif.primary).find((p) => p.type === 'colr');
+    const said = colour ? String.fromCharCode(...colour.data.subarray(0, 4)) : 'none';
+    const tile = kind === 'grid' ? heif.references(heif.primary, 'dimg')[0] : heif.primary;
+    const space = colours([...heif.properties(tile), ...heif.properties(heif.primary)]);
+    results.heic.push({ ok: true, name: 'container', detail: `main picture '${kind}', colour box '${said}', read as ${space.primaries}` });
+  } catch (error) {
+    results.heic.push({ ok: false, name: 'container', detail: `${error.code ?? ''} ${error.message}` });
+  }
+  show('heic', 'heicTable');
+  let expected = null;
+  try {
+    const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
+    expected = `${bitmap.width}x${bitmap.height}`;
+    bitmap.close();
+  } catch {
+    // The library decodes it itself.
+  }
+  for (const to of ['jpeg', 'webp']) {
+    const name = `to ${to}`;
+    try {
+      const [{ file: out, encoder, warnings }, ms] = await timed(() => convertImage(source, { to, quality: 80 }));
+      const size = await opens(out);
+      const ok = size !== null && (expected === null || size === expected);
+      results.heic.push({
+        ok,
+        name,
+        detail: `${change(bytes.length, out.size)}, ${ms} ms, ${size ?? 'does NOT open'}, decoded by ${expected ? 'the browser' : 'the library'}, encoder ${encoder}${warnings.length ? ', ' + warnings.join(' ') : ''}`,
+      });
+      if (to === 'jpeg') $('heicAfter').src = URL.createObjectURL(out);
+    } catch (error) {
+      results.heic.push({ ok: false, name, detail: `${error.code ?? ''} ${error.message}` });
+    }
+    show('heic', 'heicTable');
+  }
+});
+
+$('copy').addEventListener('click', async () => {
+  const text = $('summary').value;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Plain http on a local network has no clipboard API: copy the selected text instead.
+    $('summary').focus();
+    $('summary').setSelectionRange(0, text.length);
+    document.execCommand('copy');
+  }
+  $('copied').textContent = 'Copied.';
+});
+show('sample', 'sampleTable');
+</script>
+</body>
+</html>
