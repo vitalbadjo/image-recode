@@ -35,10 +35,14 @@
 <h2>2. Your own file</h2>
 <p><input id="file" type="file"></p>
 <pre id="seen" hidden></pre>
+<table id="list" hidden>
+  <thead><tr><th>Source</th><th>Name</th><th>Value</th><th>Size</th></tr></thead>
+  <tbody id="entries"></tbody>
+</table>
 <p><button id="strip" hidden>Remove all metadata</button> <a id="download" hidden>Download the result</a></p>
 
 <script type="module">
-import { inspectMetadata, stripMetadata } from '/dist/image/index.js';
+import { inspectMetadata, listMetadata, stripMetadata } from '/dist/image/index.js';
 import { runChecks } from '/test/browser/checks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -99,6 +103,20 @@ $('file').addEventListener('change', async () => {
   const seen = await inspectMetadata(input);
   $('seen').textContent = `${input.name}, ${input.size} bytes\n${JSON.stringify(seen, null, 2)}`;
   $('strip').hidden = seen.format === null;
+  $('entries').textContent = '';
+  $('list').hidden = seen.format === null;
+  if (seen.format === null) return;
+  const entries = await listMetadata(input);
+  for (const { source, name, value, size } of entries) {
+    const row = $('entries').insertRow();
+    row.insertCell().textContent = source;
+    row.insertCell().textContent = name;
+    const cell = row.insertCell();
+    cell.textContent = value === undefined ? 'not readable as text' : value.length > 300 ? `${value.slice(0, 300)}…` : value;
+    if (value === undefined) cell.className = 'muted';
+    row.insertCell().textContent = `${size} B`;
+  }
+  if (!entries.length) $('entries').insertRow().insertCell().textContent = 'No metadata.';
 });
 
 $('strip').addEventListener('click', async () => {

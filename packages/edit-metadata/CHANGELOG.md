@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (not released yet)
+
+- `listMetadata(file)`: every piece of metadata in a JPEG, PNG or WebP file, one entry `{ source, name, value?, size }` each, in file order. EXIF tags (camera, lens, serial numbers, owner, author, dates, exposure, place, `UserComment` in UTF-16 too, the thumbnail, `MakerNote`), XMP properties, IPTC data sets, PNG texts (`tEXt`, `zTXt`, `iTXt`, compressed ones unpacked up to 8 MB each and 32 MB per file, so the prompts of image generators show), comments, Content Credentials, unknown blocks and data after the end of the image. Damaged metadata is listed without a value, not thrown.
+- What `stripMetadata` removes is all in the list, and after `stripMetadata` only the orientation is: checked on every sample and on 3000 files damaged at random.
+- `editMetadata`: an edit that changes nothing returns the file with the same bytes, also in WebP, which was rebuilt before, and warns `content-credentials-broken` only when the bytes changed.
+
 ## 0.1.1 (2026-12-26)
 
 The same code as 0.1.0. The first version released from GitHub: the workflow stages it on npm and the maintainer approves it.

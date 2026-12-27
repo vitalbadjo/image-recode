@@ -6,11 +6,13 @@ import { hasContentCredentials } from './c2pa.ts';
 import { readBlocks } from './container.ts';
 import { editFields, readFields } from './edit.ts';
 import { MetadataError, type MetadataErrorCode } from './errors.ts';
+import { listEntries, type MetadataEntry } from './list.ts';
 import { EXTENSION, MIME, detectFormat, type ImageFormat } from './signature.ts';
 import { stripAll } from './strip.ts';
 import type { MetadataEdit, MetadataValues } from './types.ts';
 
 export { MetadataError, type MetadataErrorCode } from './errors.ts';
+export type { MetadataEntry, MetadataSource } from './list.ts';
 export type { ImageFormat } from './signature.ts';
 export type { GeoLocation, MetadataEdit, MetadataValues, Orientation } from './types.ts';
 
@@ -96,6 +98,18 @@ export async function editMetadata(source: Blob, edit: MetadataEdit): Promise<{ 
  */
 export async function stripMetadata(source: Blob): Promise<{ file: File }> {
   return { file: rewrap(source, stripAll(await bytesOf(source))) };
+}
+
+/**
+ * List every piece of metadata in the file, one entry each, in the order it
+ * is stored: EXIF tags, XMP properties, IPTC data sets, PNG texts (with what
+ * image generators write there), comments, Content Credentials and blocks
+ * this library does not know. What `stripMetadata` removes is all listed;
+ * after `stripMetadata` only the orientation is left. Damaged metadata is
+ * listed without a value instead of throwing. Works on JPEG, PNG and WebP.
+ */
+export async function listMetadata(source: Blob): Promise<MetadataEntry[]> {
+  return listEntries(await bytesOf(source));
 }
 
 /**

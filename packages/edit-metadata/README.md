@@ -3,10 +3,13 @@
 Read, change and remove the metadata of a file without re-encoding it. The first entry is for images: JPEG, PNG and WebP.
 
 ```js
-import { inspectMetadata, editMetadata, stripMetadata } from 'edit-metadata/image';
+import { inspectMetadata, listMetadata, editMetadata, stripMetadata } from 'edit-metadata/image';
 
 const seen = await inspectMetadata(file);
 // { format: 'jpeg', editable: true, fields: { author: 'Ada', location: { … } }, contentCredentials: false }
+
+const entries = await listMetadata(file);
+// [{ source: 'exif', name: 'Make', value: 'Canon', size: 6 }, { source: 'png-text', name: 'parameters', value: 'a lighthouse…', size: 412 }, …]
 
 const { file: edited } = await editMetadata(file, { author: 'Ada Lovelace', location: null });
 const { file: clean } = await stripMetadata(file);
@@ -15,7 +18,7 @@ const { file: clean } = await stripMetadata(file);
 - **The picture is not touched.** The compressed image is copied byte for byte; only the metadata blocks change.
 - **Old values do not stay behind.** A changed field is updated in EXIF and XMP and removed from IPTC, and the bytes it used inside the EXIF block are overwritten with zeros.
 - **No dependencies**, TypeScript types included, MIT.
-- **Browser, worker and Node.** It needs `Blob`, `File`, `TextEncoder` and `TextDecoder`, nothing from the DOM.
+- **Browser, worker and Node.** It needs `Blob`, `File`, `TextEncoder` and `TextDecoder`, nothing from the DOM; `listMetadata` also uses `DecompressionStream` for compressed PNG texts, and lists them without a value where it is missing.
 
 ```sh
 npm install edit-metadata
@@ -33,6 +36,7 @@ Each kind of file has its own entry, so that an application ships only the code 
 | `editMetadata(file, edit)` | `{ file, warnings }` | The same format, name and compressed image. A value sets a field, `null` removes it, a key you leave out is not touched |
 | `stripMetadata(file)` | `{ file }` | The same format, name and compressed image, no metadata |
 | `inspectMetadata(file)` | `{ format, editable, reason?, fields, contentCredentials }` | Does not reject for a file of another format or a damaged one |
+| `listMetadata(file)` | `[{ source, name, value?, size }]` | Everything that is there, one entry each. Rejects for a file of another format; damaged metadata is listed without a value |
 
 `file` is a `File` or a `Blob`. The format is told from the first bytes of the file, not from its name or type.
 
@@ -56,6 +60,22 @@ Each kind of file has its own entry, so that an application ships only the code 
 - **`orientation` is refused for WebP** (`unsupported-field`): Safari turns a WebP by its EXIF tag and Chrome does not, so the same file would look different depending on who opens it.
 
 The rules in full, with what is and is not handled, are in the [README of image-recode](https://github.com/vitalbadjo/image-recode#editing-metadata): the code is the same.
+
+### listMetadata
+
+For a "what does this file give away" screen: all the metadata, not only the fields `editMetadata` can change.
+
+| Property | |
+| --- | --- |
+| `source` | `'exif'`, `'xmp'`, `'iptc'`, `'png-text'`, `'comment'`, `'content-credentials'` or `'other'` (unknown blocks, the PNG `tIME` chunk, Photoshop resources, data after the end of the image) |
+| `name` | The name the format gives it: the EXIF tag (`Make`, `BodySerialNumber`, `GPSLatitude`; `Tag 0xa500` for one without a name here), the XMP property (`dc:creator`), the IPTC data set (`By-line`), the PNG keyword (`parameters`, `prompt`, `workflow`), the chunk type |
+| `value` | Text. Numbers as text, rationals as `1/250` or `2.8`, `GPSLatitude` and `GPSLongitude` in degrees (negative to the south and west), `UserComment` decoded from ASCII or UTF-16. Missing for binary data (`MakerNote`, the thumbnail, Content Credentials) and for what cannot be read |
+| `size` | Bytes the value takes in the file |
+
+- **The promise:** what `stripMetadata` removes is all in the list, and in the list of the file `stripMetadata` returns there is nothing but `Orientation`, when the picture is stored turned. What `stripMetadata` keeps (the colour profile, the JFIF header, the multi-picture index) is not listed.
+- **Damaged metadata is not an error:** an EXIF block that cannot be read is one entry `{ source: 'exif', name: 'EXIF', size }`, a tag whose value lies outside the block has no value.
+- **Compressed PNG texts** are unpacked up to 8 MB each and 32 MB per file; a larger one (a zlib bomb) is listed without a value. XMP stored in a PNG text and the "Raw profile type" texts of ImageMagick are listed as XMP, EXIF and IPTC.
+- **Not looked into:** the colour profile, the JFIF thumbnail inside the JFIF header, the contents of `MakerNote` and of Content Credentials, a thumbnail's own metadata, and EXIF tags inside the TIFF thumbnail directory other than its size.
 
 ### inspectMetadata
 
@@ -83,7 +103,7 @@ Something that is not a `File` or a `Blob` is a mistake in the calling code, not
 Some cameras and editors sign a picture: the file carries a record of where it comes from, and the signature covers the bytes of the file. Any edit of the metadata makes that signature invalid, and a viewer that checks it will say the file was altered.
 
 - `inspectMetadata` reports `contentCredentials: true`, so you can warn before the edit.
-- `editMetadata` returns `warnings: ['content-credentials-broken']` when it changed such a file. The record itself is left in the file.
+- `editMetadata` returns `warnings: ['content-credentials-broken']` when it changed the bytes of such a file. An edit that changes nothing returns the file with the same bytes and no warning. The record itself is left in the file.
 - `stripMetadata` removes the record with the rest of the metadata.
 
 The record is only found, not read or verified: a JUMBF box labelled `c2pa` in a JPEG, a `caBX` chunk in a PNG, a `C2PA` chunk in a WebP. This has been tested on files built by hand to the layout in the C2PA specification, not yet on files signed by a camera or an editor.
@@ -120,11 +140,12 @@ Minified and gzipped (`npm run size`). A bundler leaves out what you do not impo
 
 | You import | Size |
 | --- | --- |
-| Everything | 10.32 KB |
+| Everything | 15.48 KB |
 | `readMetadata` alone | 4.45 KB |
-| `editMetadata` alone | 9.13 KB |
+| `editMetadata` alone | 9.21 KB |
 | `stripMetadata` alone | 4.56 KB |
 | `inspectMetadata` alone | 9.11 KB |
+| `listMetadata` alone | 8.04 KB |
 
 ## Where it runs
 
@@ -138,7 +159,7 @@ Not handled: HEIC and AVIF, video, PDF. IPTC is read and written in no format; i
 npm test
 ```
 
-The tests here cover what this package adds: the public functions on `File` and `Blob`, the five error codes, `inspectMetadata` on 3000 files damaged at random, Content Credentials. How fields are read, edited and removed byte by byte is covered by the tests of `image-recode`, which runs the same files through Pillow and `webpmux`.
+The tests here cover what this package adds: the public functions on `File` and `Blob`, the five error codes, `inspectMetadata` on 3000 files damaged at random, Content Credentials, and `listMetadata`: what it shows in each format, a zlib bomb, and its promise to `stripMetadata` on every sample, on pictures encoded by Pillow and libwebp, and on 3000 files damaged at random. How fields are read, edited and removed byte by byte is covered by the tests of `image-recode`, which runs the same files through Pillow and `webpmux`.
 
 ## Licence
 

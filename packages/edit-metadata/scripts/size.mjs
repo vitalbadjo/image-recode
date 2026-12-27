@@ -21,6 +21,6 @@ async function weigh(names) {
 }
 
 const kb = (n) => (n / 1024).toFixed(2) + ' KB';
-const all = ['readMetadata', 'editMetadata', 'stripMetadata', 'inspectMetadata', 'MetadataError'];
+const all = ['readMetadata', 'editMetadata', 'stripMetadata', 'inspectMetadata', 'listMetadata', 'MetadataError'];
 console.log(`image    ${kb(await weigh(all))} for everything`);
-for (const name of all.slice(0, 4)) console.log(`         ${kb(await weigh([name]))} for ${name} alone`);
+for (const name of all.slice(0, 5)) console.log(`         ${kb(await weigh([name]))} for ${name} alone`);

@@ -1,6 +1,6 @@
 // The checks of the manual page. They run twice: on the page and in a worker.
 
-import { MetadataError, editMetadata, inspectMetadata, readMetadata, stripMetadata } from '/dist/image/index.js';
+import { MetadataError, editMetadata, inspectMetadata, listMetadata, readMetadata, stripMetadata } from '/dist/image/index.js';
 
 const ascii = (text) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const le32 = (n) => Uint8Array.of(n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24);
@@ -18,6 +18,28 @@ const riffChunk = (tag, data) => concat(ascii(tag), le32(data.length), data, new
 const stubWebp = (...chunks) => {
   const body = concat(ascii('WEBP'), riffChunk('VP8 ', Uint8Array.of(0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 16, 0, 16, 0, 9, 8, 7, 6, 5, 4)), ...chunks);
   return concat(ascii('RIFF'), le32(body.length), body);
+};
+
+const be32 = (n) => Uint8Array.of(n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n >>> 0;
+});
+const crc32 = (bytes) => {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+};
+const pngChunk = (type, data) => {
+  const body = concat(ascii(type), data);
+  return concat(be32(data.length), body, be32(crc32(body)));
+};
+/** zlib data made by this browser's own compressor. */
+const deflate = async (bytes) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+/** A PNG of this browser with chunks put after its header chunk. */
+const withChunks = async (picture, ...chunks) => {
+  const bytes = new Uint8Array(await picture.arrayBuffer());
+  return new Blob([bytes.subarray(0, 33), ...chunks, bytes.subarray(33)]);
 };
 
 /** A picture encoded by this browser, or null when it cannot write the type. */
@@ -132,6 +154,52 @@ export async function runChecks() {
     const wanted = ['unsupported-format', 'unsupported-field', 'unsupported-field', 'invalid-value', 'damaged', 'too-large'];
     expect(same(codes, wanted), codes.join(', '));
     return codes.join(', ');
+  });
+
+  for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
+    await check(`${type}: listMetadata shows what was written; after stripMetadata nothing is left`, async () => {
+      const picture = (await encoded(type)) ?? new Blob([stubWebp()]);
+      const { file: edited } = await editMetadata(picture, VALUES);
+      const entries = await listMetadata(edited);
+      const value = (name) => entries.find((e) => e.name === name)?.value;
+      expect(value('Artist') === 'Ada Lovelace' && value('Copyright') === '(c) 1843 Ada', JSON.stringify(entries));
+      expect(value('GPSLatitude') === '51.5007' && value('GPSLongitude') === '-0.1246', JSON.stringify(entries));
+      const { file: stripped } = await stripMetadata(edited);
+      const left = await listMetadata(stripped);
+      expect(left.every((e) => e.name === 'Orientation'), `after strip: ${JSON.stringify(left)}`);
+      return `${entries.length} entries, ${left.length} after strip`;
+    });
+  }
+
+  await check('listMetadata unpacks compressed PNG texts and refuses a zlib bomb', async () => {
+    const picture = await encoded('image/png');
+    const prompt = '{"3":{"class_type":"KSampler","inputs":{"seed":42}}}';
+    const bomb = await deflate(new Uint8Array(64 << 20));
+    const file = await withChunks(
+      picture,
+      pngChunk('tEXt', ascii('parameters\0a lighthouse, Steps: 30')),
+      pngChunk('zTXt', concat(ascii('prompt\0\0'), await deflate(new TextEncoder().encode(prompt)))),
+      pngChunk('iTXt', concat(ascii('workflow\0\x01\0\0\0'), await deflate(new TextEncoder().encode('{"nodes":[]} ünï')))),
+      pngChunk('zTXt', concat(ascii('bomb\0\0'), bomb)),
+    );
+    const started = performance.now();
+    const entries = await listMetadata(file);
+    const took = performance.now() - started;
+    const value = (name) => entries.find((e) => e.name === name)?.value;
+    expect(value('parameters') === 'a lighthouse, Steps: 30' && value('prompt') === prompt && value('workflow') === '{"nodes":[]} ünï', JSON.stringify(entries));
+    const refused = entries.find((e) => e.name === 'bomb');
+    expect(refused && refused.value === undefined && refused.size === bomb.length + 6, JSON.stringify(refused));
+    expect(took < 5000, `took ${Math.round(took)} ms`);
+    return `bomb of ${bomb.length} B refused in ${Math.round(took)} ms`;
+  });
+
+  await check('editMetadata: an edit that changes nothing gives the same bytes and no warning', async () => {
+    const signed = new Blob([stubWebp(riffChunk('C2PA', ascii('jumb....c2pa')))]);
+    const { file: edited } = await editMetadata(signed, { author: 'Ada', location: { latitude: 1, longitude: 2 } });
+    const again = await editMetadata(edited, await readMetadata(edited));
+    expect(again.warnings.length === 0, `warnings: ${again.warnings}`);
+    expect((await text(again.file)) === (await text(edited)), 'the bytes changed');
+    return `${edited.size} B, unchanged`;
   });
 
   await check('Content Credentials: found, and an edit warns', async () => {
