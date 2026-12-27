@@ -1,6 +1,6 @@
 # edit-metadata
 
-Read, change and remove the metadata of a file without re-encoding it. The first entry is for images: JPEG, PNG, WebP, HEIC and AVIF.
+Read, change and remove the metadata of a file without re-encoding it. Two entries: `edit-metadata/image` for JPEG, PNG, WebP, HEIC and AVIF, and `edit-metadata/pdf` for PDF.
 
 ```js
 import { inspectMetadata, listMetadata, editMetadata, stripMetadata } from 'edit-metadata/image';
@@ -126,6 +126,37 @@ The record is only found, not read or verified: a JUMBF box labelled `c2pa` in a
 
 Removes EXIF, XMP, IPTC, comments, text chunks and unknown blocks. What the picture needs to look the same stays: the colour profile and, if the file is stored turned, a 26-byte EXIF block with the orientation alone. The table of what goes and what stays in each format is in the [README of image-recode](https://github.com/vitalbadjo/image-recode#removing-all-metadata).
 
+## PDF
+
+```js
+import { readMetadata, editMetadata, stripMetadata, listMetadata, inspectMetadata, MetadataError } from 'edit-metadata/pdf';
+
+await editMetadata(file, { title: 'Report', author: null, modifiedAt: '2024-05-06T07:08:09+02:00' });
+const { file: clean } = await stripMetadata(file); // or stripMetadata(file, { commentNames: true })
+```
+
+The same five functions, with their own fields and their own `MetadataError`.
+
+- **Fields:** `title`, `author`, `subject`, `keywords`, `creator` (the program that made the document), `producer` (the program that wrote the PDF), `createdAt`, `modifiedAt`. `editMetadata` writes them both to the Info dictionary and to the document's XMP, and `readMetadata` gives Info first, then XMP.
+- **The file is written again** from the objects the catalog reaches, under their own numbers. What earlier versions of the document held (a PDF changed in place keeps them) is left out, and `editMetadata` warns `earlier-versions-removed`. The table lists the numbers in runs, so rare numbers do not make the file grow. A file that packed its objects into object streams gets them packed again. What pages draw, fonts and pictures are copied byte for byte. An edit that changes nothing gives the same bytes back.
+- **`stripMetadata` removes** the Info dictionary, the XMP of every object, what editing programs keep for themselves (`PieceInfo`, `LastModified`), page thumbnails, EXIF, XMP and comments inside JPEG pictures, who made the layers (`CreatorInfo`), what pages taken from other PDFs say about them (their file name and Info), and earlier versions. The file gets a new `/ID`. **It keeps** comments, attachments and the PDF/A and PDF/UA conformance a file claims. The names of comment authors go only with `{ commentNames: true }`.
+- **`listMetadata`** shows all of that, one entry `{ source, name, value?, size }` each: `info`, `xmp`, `application-data`, `thumbnail`, `picture`, `layer`, `imported-page`, `earlier-versions`, `comment-author`, `attachment`, `conformance`. After `stripMetadata` only `attachment`, `conformance` and, without `commentNames`, `comment-author` are left.
+- **Read back before it is given out.** The new file is opened again: the pages are all there, as many as before, drawing the same bytes, the fields are what was asked, and after `stripMetadata` nothing but what it keeps is listed. If not, `damaged` is thrown, not a file.
+- **Refused:** an encrypted file (`encrypted`, also for reading), a signed one (`signed`: a signature field with a value, or DocMDP and usage-rights signatures; an empty signature field does not count), one with an XFA form (`xfa-form`), a damaged one or one without pages (`damaged`). A table that points at the wrong places is read the way viewers read it, by finding the objects in the file.
+- **Limits:** files up to 128 MB, 32 MB unpacked per stream and 128 MB in all, nesting 100 deep, 2 million objects, 1000 versions, 100 000 pages. Past them: `too-large`.
+- **Needs** `DecompressionStream` and `CompressionStream` (every current browser, Node 18 and later) and `crypto.getRandomValues` for the new ID.
+
+| PDF code | When |
+| --- | --- |
+| `unsupported-format` | Not a PDF |
+| `unsupported-field` | A field the library does not know |
+| `invalid-value` | A value that is not a string or null, a date in another form, or a source that is not a Blob |
+| `damaged` | The file cannot be read, has no pages, or its new copy did not read back as the same document |
+| `too-large` | Past a limit above |
+| `encrypted` | The file is encrypted |
+| `signed` | The file is signed |
+| `xfa-form` | The file holds an XFA form |
+
 ## Errors
 
 The functions reject with a `MetadataError` whose `code` is one of:
@@ -160,12 +191,16 @@ Minified and gzipped (`npm run size`). A bundler leaves out what you do not impo
 | `stripMetadata` alone | 9.11 KB |
 | `inspectMetadata` alone | 13.99 KB |
 | `listMetadata` alone | 11.13 KB |
+| `edit-metadata/pdf`, everything | 12.14 KB |
+| `edit-metadata/pdf`, `readMetadata` alone | 6.43 KB |
+| `edit-metadata/pdf`, `editMetadata` alone | 10.15 KB |
+| `edit-metadata/pdf`, `stripMetadata` alone | 10.16 KB |
 
 ## Where it runs
 
 ES modules with type declarations. The type check of this package runs without the DOM library, and its tests run in Node. `npm run manual` (in this folder, or `npm run manual:metadata` in the root of the repository) serves a page that runs the same functions in the browser in front of you, on the page and in a worker.
 
-Not handled: video, PDF. IPTC is read and written in no format; in JPEG its old values are removed.
+Not handled: video. IPTC is read and written in no format; in JPEG its old values are removed.
 
 ## Tests
 

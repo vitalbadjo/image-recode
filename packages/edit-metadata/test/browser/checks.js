@@ -1,6 +1,7 @@
 // The checks of the manual page. They run twice: on the page and in a worker.
 
 import { MetadataError, editMetadata, inspectMetadata, listMetadata, readMetadata, stripMetadata } from '/dist/image/index.js';
+import * as pdf from '/dist/pdf/index.js';
 
 const ascii = (text) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const le32 = (n) => Uint8Array.of(n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24);
@@ -81,6 +82,37 @@ const canonical = (value) =>
     : value;
 const same = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 const text = async (blob) => String.fromCharCode(...new Uint8Array(await blob.arrayBuffer()));
+
+/** A PDF whose page draws `picture` (a JPEG) and some text; `objects` adds or replaces objects. */
+const makePdf = (picture, objects = {}, trailer = '') => {
+  const all = {
+    1: '<</Type/Catalog/Pages 2 0 R/Metadata 6 0 R>>',
+    2: '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    3: '<</Type/Page/Parent 2 0 R/MediaBox[0 0 64 48]/Contents 4 0 R/Resources<</XObject<</Im1 7 0 R>>>>/PieceInfo<</App<</Private(Secret piece)>>>>>>',
+    4: { dict: '', data: ascii('q 64 0 0 48 0 0 cm /Im1 Do Q') },
+    5: '<</Title(Secret title)/Author(Secret author)/Producer(Secret producer)>>',
+    6: { dict: '/Type/Metadata/Subtype/XML', data: ascii('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B"><dc:creator><rdf:Seq><rdf:li>Secret author</rdf:li></rdf:Seq></dc:creator></rdf:Description></rdf:RDF></x:xmpmeta>') },
+    7: { dict: '/Type/XObject/Subtype/Image/Width 64/Height 48/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode', data: picture },
+    ...objects,
+  };
+  const parts = [ascii('%PDF-1.7\n')];
+  let at = parts[0].length;
+  let table = 'xref\n0 1\n0000000000 65535 f \n';
+  for (const [key, body] of Object.entries(all)) {
+    const bytes = typeof body === 'string' ? ascii(`${key} 0 obj\n${body}\nendobj\n`) : concat(ascii(`${key} 0 obj\n<<${body.dict}/Length ${body.data.length}>>\nstream\n`), body.data, ascii('\nendstream\nendobj\n'));
+    table += `${key} 1\n${String(at).padStart(10, '0')} 00000 n \n`;
+    parts.push(bytes);
+    at += bytes.length;
+  }
+  parts.push(ascii(`${table}trailer\n<</Size ${Object.keys(all).length + 1}/Root 1 0 R/Info 5 0 R${trailer}>>\nstartxref\n${at}\n%%EOF\n`));
+  return new File([concat(...parts)], 'doc.pdf', { type: 'application/pdf' });
+};
+/** The JPEG stored in a PDF this library wrote: the stream of the image object. */
+const jpegIn = (bytes) => {
+  const all = String.fromCharCode(...bytes);
+  const start = all.indexOf('stream\n', all.indexOf('/Subtype /Image')) + 7;
+  return bytes.subarray(start, all.indexOf('\nendstream', start));
+};
 
 /** @returns {Promise<{ name: string, pass: boolean, details: string }[]>} */
 export async function runChecks() {
@@ -281,6 +313,54 @@ export async function runChecks() {
       bitmap.close();
     }
     return `${source.size} B, stripped ${stripped.size} B; both pictures open`;
+  });
+
+  await check('PDF: edit, read back, strip; the page and its picture stay', async () => {
+    const photo = await encoded('image/jpeg');
+    if (!photo) return 'this browser cannot write JPEG';
+    const app = (marker, data) => concat(Uint8Array.of(0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 255), data);
+    const plain = new Uint8Array(await photo.arrayBuffer());
+    const picture = concat(plain.subarray(0, 2), app(0xe1, ascii('Exif\0\0Secret camera')), app(0xfe, ascii('Secret comment')), plain.subarray(2));
+    const source = makePdf(picture);
+    expect((await pdf.readMetadata(source)).title === 'Secret title', 'read');
+    const { file: edited } = await pdf.editMetadata(source, { title: 'Заголовок', author: null, createdAt: '2024-05-06T07:08:09+02:00' });
+    const back = await pdf.readMetadata(edited);
+    expect(back.title === 'Заголовок' && back.author === undefined && back.createdAt === '2024-05-06T07:08:09+02:00' && back.producer === 'Secret producer', JSON.stringify(back));
+    const { file: stripped } = await pdf.stripMetadata(edited);
+    const all = await text(stripped);
+    expect(!all.includes('Secret') && !all.includes('Exif'), 'something secret is left');
+    expect(all.includes('q 64 0 0 48 0 0 cm /Im1 Do Q'), 'the page content changed');
+    const left = (await pdf.listMetadata(stripped)).map((entry) => `${entry.source}:${entry.name}`).sort();
+    expect(same(left, ['conformance:pdfaid:conformance', 'conformance:pdfaid:part']), `left: ${left}`);
+    const inner = new Blob([jpegIn(new Uint8Array(await stripped.arrayBuffer()))], { type: 'image/jpeg' });
+    const bitmap = await createImageBitmap(inner);
+    expect(bitmap.width === 64 && bitmap.height === 48, `picture decoded as ${bitmap.width}x${bitmap.height}`);
+    bitmap.close();
+    expect((await pdf.inspectMetadata(stripped)).pages === 1, 'pages');
+    return `${source.size} B, edited ${edited.size} B, stripped ${stripped.size} B; the picture opens`;
+  });
+
+  await check('PDF: refusals each have their code', async () => {
+    const photo = (await encoded('image/jpeg')) ?? new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xd9)]);
+    const picture = new Uint8Array(await photo.arrayBuffer());
+    const codes = [];
+    for (const run of [
+      () => pdf.stripMetadata(makePdf(picture, {}, '/Encrypt<</Filter/Standard>>')),
+      () => pdf.stripMetadata(makePdf(picture, { 1: '<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[8 0 R]>>>>', 8: '<</FT/Sig/T(s)/V<</Contents<00>>>>>' })),
+      () => pdf.stripMetadata(makePdf(picture, { 1: '<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[]/XFA 8 0 R>>>>', 8: '[]' })),
+      () => pdf.readMetadata(new Blob(['%PDF-1.4 nothing'])),
+      () => pdf.readMetadata(new Blob(['GIF89a'])),
+      () => pdf.editMetadata(makePdf(picture), { color: 'red' }),
+    ]) {
+      try {
+        await run();
+        codes.push('no error');
+      } catch (error) {
+        codes.push(error instanceof pdf.MetadataError ? error.code : `not MetadataError: ${error}`);
+      }
+    }
+    expect(same(codes, ['encrypted', 'signed', 'xfa-form', 'damaged', 'unsupported-format', 'unsupported-field']), codes.join(', '));
+    return codes.join(', ');
   });
 
   return results;

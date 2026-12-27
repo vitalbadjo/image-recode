@@ -179,9 +179,9 @@ test('Content Credentials: an edit warns that the signature is broken', async ()
   assert.deepEqual((await editMetadata(file(jpeg(), 'a.jpg'), { author: 'Ada' })).warnings, []);
 });
 
-test('the package has one entry and no dependencies', () => {
+test('the package has its two entries and no dependencies', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(pkg.exports), ['./image']);
+  assert.deepEqual(Object.keys(pkg.exports), ['./image', './pdf']);
   assert.equal(pkg.dependencies, undefined);
   assert.equal(pkg.peerDependencies, undefined);
   assert.equal(pkg.license, 'MIT');

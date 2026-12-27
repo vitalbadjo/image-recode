@@ -42,7 +42,8 @@
 <p><button id="strip" hidden>Remove all metadata</button> <a id="download" hidden>Download the result</a></p>
 
 <script type="module">
-import { inspectMetadata, listMetadata, stripMetadata } from '/dist/image/index.js';
+import * as image from '/dist/image/index.js';
+import * as pdf from '/dist/pdf/index.js';
 import { runChecks } from '/test/browser/checks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -95,18 +96,22 @@ $('run').addEventListener('click', async () => {
   $('run').disabled = false;
 });
 
+/** The entry for the chosen file: edit-metadata/pdf for a PDF, edit-metadata/image otherwise. */
+let api = image;
+
 $('file').addEventListener('change', async () => {
   const input = $('file').files[0];
   if (!input) return;
   $('seen').hidden = false;
   $('download').hidden = true;
-  const seen = await inspectMetadata(input);
+  api = (await input.slice(0, 1024).text()).includes('%PDF-') ? pdf : image;
+  const seen = await api.inspectMetadata(input);
   $('seen').textContent = `${input.name}, ${input.size} bytes\n${JSON.stringify(seen, null, 2)}`;
   $('strip').hidden = seen.format === null;
   $('entries').textContent = '';
   $('list').hidden = seen.format === null;
   if (seen.format === null) return;
-  const entries = await listMetadata(input);
+  const entries = await api.listMetadata(input);
   for (const { source, name, value, size } of entries) {
     const row = $('entries').insertRow();
     row.insertCell().textContent = source;
@@ -122,7 +127,7 @@ $('file').addEventListener('change', async () => {
 $('strip').addEventListener('click', async () => {
   const input = $('file').files[0];
   try {
-    const { file } = await stripMetadata(input);
+    const { file } = await api.stripMetadata(input);
     $('download').href = URL.createObjectURL(file);
     $('download').download = file.name;
     $('download').textContent = `Download the result (${file.size} bytes, was ${input.size})`;
