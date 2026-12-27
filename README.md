@@ -117,7 +117,7 @@ await convertImage(screenshot, { to: 'jpeg', chroma: '4:4:4' });
 
 `to: 'jpeg'` downloads the library's JPEG encoder (3.76 KB) and runs it in a worker; `encoder` in the result is `'own'`.
 
-- **`quality` means what it means in Chrome.** The scale is fitted to Chrome's canvas: on photos, the same number gives the same SSIM between 50 and 90. The file is smaller; by how much is under [Measurements](#measurements). Safari's canvas gives a better and much larger file for the same number, so in Safari the results now look like Chrome's, not like Safari's own.
+- **`quality` means what it means in Chrome.** The scale is fitted to Chrome's canvas: on photos, the same number gives the same SSIM between 50 and 90. The file is smaller; by how much is under [Measurements](#measurements). Safari's canvas gives a better and much larger file for the same number, so in Safari the results now look like Chrome's, not like Safari's own. AVIF uses the same scale: at the same number its SSIM is close to this library's WebP. libaom, as jSquash runs it, counts differently: its 60 is about this library's 82; see [the quality scale of AVIF](#the-quality-scale-of-avif).
 - **The same pixels give the same bytes** in Chrome, Safari and Node. The pixels themselves still come from the browser's decoder and its resizing, which differ between browsers.
 - **`chroma`** is how colour is stored. `'4:2:0'` keeps it at half the resolution, as cameras and most encoders do. `'4:4:4'` keeps it at full resolution: for screenshots, drawings and text in colour, where thin coloured lines would otherwise smear. The file is larger: on the 11 photos of the measurement by 8% to 45%, about 30% on average. With `to: 'webp'` or `'png'` the option is refused as unknown. A wrong value is refused with `invalid-options` when the conversion starts, not when the options are first checked: this check lives with the encoder.
 - **Transparent areas** take the `background` colour, white by default, as before.
@@ -135,7 +135,7 @@ const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 
 
 > **On a phone AVIF is almost three times slower than on a Mac.** A 12-megapixel photo at quality 80 took 4.3 s with four workers on an iPhone (Safari 27.2, 4 cores) against 1.5 s on an Apple M4. For full-size camera photos, shrink them first with `resize`, or take WebP. On the iPhone all checks of the manual page passed in Safari; memory with large photos and real HEIC photos from a camera were not checked there.
 
-**Size.** At equal quality a detailed photo's file is about 3% larger than libaom's at speed 6 (through jSquash), and up to 37% smaller than libaom's at speed 8 (on one of the seven, p05, the same size); smooth photos are 8% larger by brightness and 9% smaller by colour. Screenshots, by brightness, are 24% to 64% smaller on four of six and 10% to 17% larger on two. Details and the method are under [Measurements](#avif-against-libaom).
+**Size.** Against libaom through jSquash at speed 6, at equal brightness quality (SSIM of luma), on 14 open camera photos of 9.7 to 16 megapixels this library's file is a median 2.9% larger, from 0.7% smaller to 22% larger; by colour (PSNR of R, G, B) a median 2.5% larger, from 0.4% smaller to 6% larger. Furthest behind are smooth pictures: snow with one leaf (+22%), white flowers (+11%), and the flat skies of the older test set (up to +32%); photos already saved as JPEG are a median 8% larger by brightness and 12% by colour. A dark night shot is 1% larger. Against libaom at speed 8 the files are up to 37% smaller (on one detailed photo, p05, the same size). Screenshots, by brightness, are 24% to 64% smaller on four of six and 10% to 17% larger on two. The method: at every jSquash quality from 45 to 80, this library's file of the same SSIM is found between its neighbouring qualities, not rounded up to a whole quality, which near 85 changes the size by 5% a step (3% to 16%); rounding up would have shown the camera photos 11% larger at jSquash's quality 60. Details under [Measurements](#avif-on-open-photos).
 
 - **Workers.** A picture is cut into horizontal bands of about 1.5 megapixels, which AV1 codes as independent tiles; up to four workers code them at once, never more than the device reports cores. A picture of one band uses one worker. The bands depend only on the size of the picture, so the bytes are the same with one worker or four. 12 megapixels at quality 80 on an Apple M4: 5.0 s with one worker, 2.7 s with two, 1.55 s with four in Safari 27.2; 5.1, 2.6 and 1.5 s in Chrome 158. On an iPhone (Safari 27.2): 9.4, 5.9 and 4.3 s; see [Measurements](#avif-on-an-iphone). The tiles make the file 0.2% to 0.3% larger than one tile would.
 - **Photos.** Each block's lambda follows the variance of its brightness, so flat areas, where errors show, get more bits than busy ones; the header asks the decoder to smooth block edges (deblocking) and to clean up around edges in brightness (CDEF); the transform of the best mode, the colour mode and where each block's coefficients end are chosen by what they really cost.
@@ -497,6 +497,8 @@ The same 11 photos (1280 px on the long side, 7 detailed and 4 smooth: sky, wate
 | p11 | detailed | +1.6% | +2.0% | −23.1% | −18.6% | +16.1% | +7.9% |
 | **Median of 7 detailed** | | **+3.1%** | **+3.0%** | −4.1% | −11.9% | +13.5% | +8.7% |
 | **Median of 4 smooth** | | **+8.4%** | **−9.3%** | −56.5% | −46.6% | +57.5% | +5.5% |
+| Range of 7 detailed | | +1.6% … +6.3% | −1.0% … +6.3% | −37.3% … ±0.0% | −41.5% … −1.6% | +9.5% … +16.1% | +3.2% … +13.8% |
+| Range of 4 smooth | | −4.4% … +32.3% | −17.7% … −4.3% | −64.4% … −47.9% | −53.4% … −14.0% | +20.1% … +113.4% | −3.8% … +14.0% |
 
 ```
 Brightness (SSIM)                 Colour (PSNR of R, G, B)
@@ -540,8 +542,81 @@ The 11 photos and 6 screenshots above, changed the way pictures are changed befo
 
 - The 26 photos that 0.3.0 coded as drawings: at equal SSIM against speed 6 +38.5% on average and up to +180% (p09 as JPEG 75); now +4.7% on average and up to +71% (p09 as JPEG 50, a flat sky, where SSIM barely moves). The drawing mode made them 4% to 95% larger at equal SSIM; by colour it was between 22% smaller and 13% larger, so a photo coded as a photo now loses some colour quality per byte when it is saved as JPEG 50.
 - On screenshots the drawing mode stays: coded as photos they would be up to 5.2 times larger at equal SSIM.
-- Two screenshots enlarged twice (2560×1600) came out of 0.3.0 as files that no decoder opened: two neighbouring blocks copied from places more than 2048 pixels apart, a difference AV1 cannot write. 0.3.1 does not choose such a copy.
+- Two screenshots enlarged twice (2560×1600) came out of 0.3.0 as broken files: two neighbouring blocks copied from places more than 2048 pixels apart, a difference AV1 cannot write. dav1d refuses them; Chrome 158 and Safari 27.2 on a Mac show three of the four files (two qualities each) as an empty area of the right size and one as the table with a band of smeared pixels across it. 0.3.1 does not choose such a copy: all 48 files of the six screenshots enlarged 1.5, 2 and 3 times (up to 3840×2400) and enlarged and saved as JPEG, at qualities 50 and 80, open in dav1d, Chrome and Safari, with no pixel off by more than 32 levels in more than 0.03% of the picture.
 - The photos made dark or soft and then saved as JPEG 75 were only sorted, not measured against libaom: all 22 are photos now; 0.3.0 took 18 of them for drawings.
+
+### AVIF: pages with photos in them
+
+Six generated web pages with open photos in them (an article with one large photo, a shop of eight products, a gallery of nine photos, a blog with a large photo and four small ones, a report with a photo and a table, a feed of four posts), captured by headless Chrome at 1280×800 and at device scales 1.5 and 2, and each saved as JPEG 50, 75 and 90: 72 pictures. Each was coded in both modes at qualities 50 to 90; the drawing mode against the photo mode at equal SSIM / equal PSNR of R, G, B:
+
+| Page | 0.3.1 codes it as | Drawing mode against photo mode |
+| --- | --- | --- |
+| Report and feed (24), article but the two below (10) | drawing | −0.6% … −71% / −7% … −73% |
+| Article at scale 1, JPEG 50 and 75 | photo | −22% and −30% / −31% and −38% |
+| Blog as captured | drawing | −29% … −38% / −42% … −53% |
+| Blog as JPEG 50, 75, 90 | photo | +1.5% … −22% / −11% … −36% |
+| Shop, all 12 | photo | +0.3% … +7.3% / −9% … −28% |
+| Gallery, all 12 | photo | +6.6% … +13.8% / −4% … −14% |
+
+- 0.3.0 coded all 72 as drawings. On galleries and shops, where photos fill most of the page, the photo mode is as good: smaller at equal brightness quality, larger at equal colour quality.
+- Where text dominates but the page has passed through a JPEG, the encoder can now take it for a photo and lose up to 30% by brightness and 38% by colour (the blog and the article above). That is the known weak side of the sign; it never cost a factor of several, as taking a real screenshot for a photo does.
+
+### AVIF on open photos
+
+14 camera photos from the [metadata-extractor-images](https://github.com/drewnoakes/metadata-extractor-images) set, 9.7 to 16 megapixels, coded at full size as the camera stored them, and 9 smaller open pictures from scikit-image and the Kodak set, four of them also saved as JPEG 75 by Pillow. This library coded each at 18 qualities from 40 to 95 (every whole number from 82 to 88), libaom through jSquash 2.1.1 at speed 6 at qualities 30 to 95 in steps of 5. Every file was decoded by dav1d with its filters. For every jSquash file from quality 45 to 80, this library's file of the same SSIM of luma, and separately of the same PSNR of R, G, B, is found by interpolation between its two nearest qualities (on the logarithm of the size). A row gives the geometric mean over those eight jSquash qualities, and the value at jSquash's 60 alone. + means this library's file is larger.
+
+| Camera | Megapixels | Picture | Brightness (SSIM), jSquash 45–80 | Colour (PSNR of R, G, B), 45–80 | Brightness at jSquash 60 | Colour at 60 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Canon EOS 450D | 12.2 | red car, brick wall | +6.9% | +0.9% | +7.6% | +1.9% |
+| Canon PowerShot S95 | 10.0 | lake and autumn trees | +0.4% | +2.0% | −0.5% | +0.9% |
+| DJI Phantom 4 | 12.0 | forest from above | +3.0% | +4.0% | +1.6% | +3.0% |
+| Fujifilm X100 | 12.2 | red post box, dark background | +3.3% | +2.6% | +4.3% | +3.4% |
+| Google Pixel 2 | 12.2 | building, blue sky, snow | −0.7% | +2.1% | +0.3% | +2.1% |
+| Leica X Vario | 12.2 | moss on wood | +3.0% | +2.3% | −0.7% | −1.4% |
+| LG G3 | 9.7 | dry leaves | −0.4% | +4.0% | −0.3% | +4.3% |
+| Nikon D3100 | 14.2 | **smooth**: snow with one leaf | +21.6% | +6.1% | +25.6% | +15.6% |
+| Nikon D7000 | 16.1 | sculpture against a clear sky | +2.8% | −0.1% | +4.1% | +1.9% |
+| Nikon D90 | 12.2 | book on a woven rug | +9.1% | +5.1% | +10.0% | +6.1% |
+| Olympus E-M5 | 15.9 | white flowers | +11.0% | +2.8% | +10.7% | +4.0% |
+| Panasonic LX7 | 10.0 | a photo of a screen with text | +2.9% | +5.6% | +3.0% | +3.9% |
+| Samsung Galaxy S7 edge | 12.2 | **dark**: a building at night | +1.4% | −0.4% | +6.6% | +1.0% |
+| Sony NEX-5N | 16.0 | cobblestones | +1.7% | −0.1% | −0.6% | −0.1% |
+| **Median of 14** | | | **+2.9%** | **+2.5%** | **+3.6%** | **+2.6%** |
+| Range | | | −0.7% … +21.6% | −0.4% … +6.1% | −0.7% … +25.6% | −1.4% … +15.6% |
+
+| Picture | Brightness, 45–80 | Colour, 45–80 | Brightness at 60 | Colour at 60 |
+| --- | --- | --- | --- | --- |
+| astronaut (scikit-image) | −1.7% | +5.3% | −0.4% | +5.8% |
+| cat (scikit-image) | +2.6% | +1.3% | +1.6% | +1.0% |
+| coffee (scikit-image) | +1.9% | +2.5% | +2.0% | +3.2% |
+| **dark**: Hubble deep field (scikit-image) | +1.9% | +2.2% | +1.8% | −0.6% |
+| microscope stain (scikit-image) | +1.0% | +0.6% | +0.7% | +0.7% |
+| motorcycle (scikit-image) | +1.7% | +5.3% | +1.7% | +5.8% |
+| **dark**: retina (scikit-image) | −2.2% | −2.2% | −0.8% | −2.4% |
+| **dark**: rocket at night (scikit-image) | +6.1% | +6.1% | +6.1% | +6.2% |
+| kodim20 (Kodak set) | +6.2% | +5.5% | +5.6% | +5.7% |
+| astronaut, JPEG 75 | +6.3% | +12.1% | +1.2% | +8.7% |
+| kodim20, JPEG 75 | +10.4% | +11.9% | +7.5% | +9.8% |
+| retina, JPEG 75 | −1.1% | +1.6% | −1.8% | +3.9% |
+| rocket, JPEG 75 | +10.1% | +15.5% | +6.2% | +13.7% |
+| **Median of the 9 as they are** | **+1.9%** | **+2.5%** | **+1.7%** | **+3.2%** |
+| **Median of the 4 saved as JPEG 75** | **+8.2%** | **+12.0%** | **+3.7%** | **+9.3%** |
+
+- The size of the photo barely matters: the 14 camera photos and the 9 small pictures have about the same median.
+- Smooth pictures are where this encoder is furthest behind: snow with one leaf by 22%, white flowers by 11%. Dark ones are not: the night building is 1% larger, the retina 2% smaller, the night rocket 6% larger.
+- Photos already saved as JPEG lose more, by colour above all: the blocks and ringing of the JPEG cost this encoder more than libaom.
+- How not to measure it: taking this library's smallest whole quality whose SSIM reaches jSquash's makes every comparison look worse, because near 85 one step of quality changes the file by 5% (3% to 16%) on the camera photos. Done that way, the same photos came out a median 10.8% larger at jSquash's 60 (up to 29%) instead of 3.6%.
+- 0.3.0 took five of these pictures for drawings: the night rocket, three of the JPEG 75 copies and the Canon photo. Coded that way they were 7% to 49% larger at equal SSIM than coded as photos (rocket +49%, retina as JPEG 75 +42%, Canon +36%, rocket as JPEG 75 +14%, kodim20 as JPEG 75 +7%). 0.3.1 takes all 27 for photos, and the scikit-image logo for a drawing.
+
+### The quality scale of AVIF
+
+`quality` of AVIF follows the same scale as WebP and JPEG here (see [Options](#options)): on the 27 open pictures above, this library's WebP and AVIF at the same number have SSIMs a median 0.001 to 0.003 apart (quality 50 to 90). jSquash and libaom use a scale of their own, so the same number does not mean the same thing. At jSquash's 60 its file was 1.7 times the size of this library's at 60, with SSIM 0.970 against 0.944; at 70 to 90 about twice the size, with higher SSIM too. The qualities that give the same SSIM, median of the 27 pictures and the range:
+
+| jSquash (libaom) | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| This library | 44 (42–46) | 48 (47–50) | 57 (54–61) | 69 (67–72) | 79 (77–80) | 82 (82–83) | 85 (84–87) | 88 (87–90) | 90 (89–92) | 92 (91–94) | 95 (94–95) |
+
+To compare files with libaom, compare them at equal SSIM or PSNR, not at equal numbers.
 
 ### AVIF on an iPhone
 
