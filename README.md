@@ -131,7 +131,7 @@ const { file: clean } = await stripMetadata(photo); // keeps the colour profile 
 
 Where each field is written, what is refused and why: [docs/metadata.md](https://github.com/vitalbadjo/image-recode/blob/main/docs/metadata.md#editing-metadata).
 
-Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode/tree/main/packages/edit-metadata), the second package of this repository, has these functions without the converter and also works in Node.
+Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode/tree/main/packages/edit-metadata), the second package of this repository, has these functions without the converter, also edits and cleans HEIC and AVIF, and works in Node.
 
 ## Measurements
 
@@ -143,8 +143,8 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 | WebP encoder | Only when the browser cannot write WebP | 13.12 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |
 | AVIF encoder | Only for `to: 'avif'` | 53.35 KB |
-| Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.26 KB |
-| Metadata | Only for the `'keep'` modes | 4.59 KB |
+| Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.27 KB |
+| Metadata | Only for the `'keep'` modes | 4.54 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |
 
 **File size at equal quality** (SSIM of brightness; a number, not an eye):

@@ -13,15 +13,15 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | JPEG encoder and worker | Only for `to: 'jpeg'` | 3.76 KB |
 | AVIF encoder, its WebAssembly module and worker | Only for `to: 'avif'` | 53.35 KB |
 | AVIF encoder as JavaScript | Only for `to: 'avif'` where WebAssembly with SIMD cannot run | 54.93 KB |
-| Reading HEIC and the metadata of AVIF and HEIC | Only for a file the browser cannot open (0.59 KB), the rest only for HEIC and for metadata from AVIF and HEIC | 4.26 KB |
+| Reading HEIC and the metadata of AVIF and HEIC | Only for a file the browser cannot open (0.59 KB), the rest only for HEIC and for metadata from AVIF and HEIC | 4.27 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |
-| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'`; reading it from AVIF and HEIC is part of the row above | 4.59 KB |
-| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 10.43 KB |
-| Removing metadata | Only for `stripMetadata` | 5.43 KB |
+| Metadata | Only for `metadata: 'keep'` and `'keep-with-gps'`; reading it from AVIF and HEIC is part of the row above | 4.54 KB |
+| Metadata editing | Only for `readMetadata`, `editMetadata` and the `editMetadata` option | 12.04 KB |
+| Removing metadata | Only for `stripMetadata` | 7.44 KB |
 
-The three metadata rows share code: a page that uses all of them downloads 14.34 KB.
+The three metadata rows share code: a page that uses all of them downloads 16.04 KB.
 
 **File size against libwebp 1.6.0** (`npm run bench`). For each image the script finds the `cwebp` quality that gives the same accuracy and compares file sizes. Accuracy is measured twice, so that a gain in one measure is not bought with a loss in the other: PSNR over R, G and B, and SSIM of the luma. The set is 14 opaque photos and textures, 1600 px on the long side, and 5 images with transparency made from them (soft and hard masks, a fade, a flat graphic); none are part of this repository.
 

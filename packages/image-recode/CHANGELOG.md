@@ -3,6 +3,7 @@
 ## Not released yet
 
 - `stripMetadata` on a multi-picture JPEG (an HDR photo with its gain map, a second view) now also cleans the pictures after the first: their EXIF, XMP, comments and other application segments become empty comments of the same length, so the index stays right. Before, GPS of a second picture stayed. XMP that describes an HDR gain map keeps only those properties, so an HDR photo stays HDR; before, the first picture lost them. A damaged index is an error (`metadata-invalid`). Changing or removing the place also removes it from the other pictures.
+- Download sizes: removing metadata 7.44 KB (was 5.43), metadata editing 12.04 KB (was 10.43), all metadata code together 16.04 KB (was 14.34); the box reader of HEIC and AVIF is now shared with `edit-metadata`, 4.27 KB (was 4.26).
 
 ## 0.3.2 (2026-12-27)
 
