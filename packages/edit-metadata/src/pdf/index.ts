@@ -13,6 +13,7 @@ import {
   dateOf,
   editXmpFields,
   isDate,
+  pdfaPart,
   pdfDate,
   readXmpFields,
   textOf,
@@ -62,7 +63,7 @@ export type PdfMetadataSource =
   | 'comment-author'
   /** A file attached to the document. Kept by `stripMetadata`. */
   | 'attachment'
-  /** The PDF/A or PDF/UA conformance a file claims. Kept by `stripMetadata`. */
+  /** The PDF/A or PDF/UA mark a file carries. Kept by `stripMetadata`; a PDF/UA file needs its title set again after it. */
   | 'conformance';
 
 export interface PdfMetadataEntry {
@@ -187,7 +188,8 @@ export async function readMetadata(source: Blob): Promise<PdfMetadataValues> {
 }
 
 /**
- * Change document fields, in the Info dictionary and in the XMP packet. A
+ * Change document fields, in the Info dictionary and in the XMP packet (in a
+ * PDF/A-4 file, which allows no Info, only in XMP, and Info is removed). A
  * value sets a field, null removes it, a missing key leaves it alone. What the
  * pages draw is copied byte for byte. Earlier versions of the document kept in
  * the file are left out of the new one.
@@ -206,29 +208,37 @@ export async function editMetadata(source: Blob, edit: PdfMetadataEdit): Promise
 
   const number = nextNumber(pdf);
   const replace = new Map<number, Value>();
-  // Info.
-  const infoRef = pdf.trailer.get('Info');
-  const info: Dict = new Map(infoOf(pdf) ?? []);
-  for (const [field, value] of Object.entries(checked) as [Field, string | null][]) {
-    if (value === null) info.delete(INFO[field]);
-    else info.set(INFO[field], textString(field === 'createdAt' || field === 'modifiedAt' ? pdfDate(value) : value));
-  }
-  const infoNum = infoRef instanceof Ref && isDict(pdf.object(infoRef.num)) ? infoRef.num : number();
-  replace.set(infoNum, info);
-  // XMP.
   const catalog = catalogOf(pdf);
   const xml = await catalogXmp(pdf);
   if (xml === null) throw damaged('has an XMP packet in a form this library cannot read');
+  // PDF/A-4 allows no Info dictionary (ISO 19005-4, 6.1.3): there every field goes to XMP, and Info goes.
+  const xmpOnly = xml !== undefined && pdfaPart(xml) === '4';
+  // Info.
+  let infoRef: Ref | undefined;
+  if (!xmpOnly) {
+    const was = pdf.trailer.get('Info');
+    const info: Dict = new Map(infoOf(pdf) ?? []);
+    for (const [field, value] of Object.entries(checked) as [Field, string | null][]) {
+      if (value === null) info.delete(INFO[field]);
+      else info.set(INFO[field], textString(field === 'createdAt' || field === 'modifiedAt' ? pdfDate(value) : value));
+    }
+    const infoNum = was instanceof Ref && isDict(pdf.object(was.num)) ? was.num : number();
+    replace.set(infoNum, info);
+    infoRef = new Ref(infoNum, pdf.gen(infoNum));
+  }
+  // XMP: with Info gone, it gets every field, also those only Info had.
+  const xmpEdit: PdfMetadataEdit = xmpOnly ? Object.fromEntries(FIELDS.map((f) => [f, wanted[f] ?? null])) : checked;
   const metadata = catalog.get('Metadata');
   const xmpNum = metadata instanceof Ref && pdf.object(metadata.num) instanceof Stream ? metadata.num : number();
   const old = pdf.object(xmpNum);
-  const stream = xmpStream(editXmpFields(xml, checked));
+  const stream = xmpStream(editXmpFields(xml, xmpEdit));
   if (old instanceof Stream) for (const [key, value] of old.dict) if (!['Filter', 'DecodeParms', 'Length', 'DL'].includes(key)) stream.dict.set(key, value);
   replace.set(xmpNum, stream);
   catalog.set('Metadata', new Ref(xmpNum, pdf.gen(xmpNum)));
 
-  const bytes = await writePdf(pdf, { info: new Ref(infoNum, pdf.gen(infoNum)), replace, newId: false });
+  const bytes = await writePdf(pdf, { info: infoRef, replace, newId: false });
   await readBack(pdf, bytes, async (after) => {
+    if (xmpOnly && after.trailer.has('Info')) return false;
     const now = await fieldsOf(after);
     // A date is written in the form PDF has, which keeps no fractions of a second.
     const plain = (f: Field, v: string | undefined): string | undefined => (v && f.endsWith('At') && isDate(v) ? dateOf(pdfDate(v)) : v);
@@ -245,7 +255,7 @@ const KEPT = new Set<PdfMetadataSource>(['attachment', 'conformance']);
  * keep for themselves, page thumbnails, metadata inside JPEG pictures, who made
  * the layers, what pages taken from other PDFs say about them, and earlier
  * versions. The file gets a new ID. Comments, attachments and the PDF/A and
- * PDF/UA conformance stay; the names of comment authors go only with
+ * PDF/UA marks stay (PDF/UA also needs a title, which goes: set it again); the names of comment authors go only with
  * `{ commentNames: true }`.
  */
 export async function stripMetadata(source: Blob, options: PdfStripOptions = {}): Promise<{ file: File }> {

@@ -137,9 +137,9 @@ const { file: clean } = await stripMetadata(file); // or stripMetadata(file, { c
 
 The same five functions, with their own fields and their own `MetadataError`.
 
-- **Fields:** `title`, `author`, `subject`, `keywords`, `creator` (the program that made the document), `producer` (the program that wrote the PDF), `createdAt`, `modifiedAt`. `editMetadata` writes them both to the Info dictionary and to the document's XMP, and `readMetadata` gives Info first, then XMP.
+- **Fields:** `title`, `author`, `subject`, `keywords`, `creator` (the program that made the document), `producer` (the program that wrote the PDF), `createdAt`, `modifiedAt`. `editMetadata` writes them both to the Info dictionary and to the document's XMP, and `readMetadata` gives Info first, then XMP. PDF/A-4 allows no Info dictionary: in such a file every field goes to XMP and Info is removed.
 - **The file is written again** from the objects the catalog reaches, under their own numbers. What earlier versions of the document held (a PDF changed in place keeps them) is left out, and `editMetadata` warns `earlier-versions-removed`. The table lists the numbers in runs, so rare numbers do not make the file grow. A file that packed its objects into object streams gets them packed again. What pages draw, fonts and pictures are copied byte for byte. An edit that changes nothing gives the same bytes back.
-- **`stripMetadata` removes** the Info dictionary, the XMP of every object, what editing programs keep for themselves (`PieceInfo`, `LastModified`), page thumbnails, EXIF, XMP and comments inside JPEG pictures, who made the layers (`CreatorInfo`), what pages taken from other PDFs say about them (their file name and Info), and earlier versions. The file gets a new `/ID`. **It keeps** comments, attachments and the PDF/A and PDF/UA conformance a file claims. The names of comment authors go only with `{ commentNames: true }`.
+- **`stripMetadata` removes** the Info dictionary, the XMP of every object, what editing programs keep for themselves (`PieceInfo`, `LastModified`), page thumbnails, EXIF, XMP and comments inside JPEG pictures, who made the layers (`CreatorInfo`), what pages taken from other PDFs say about them (their file name and Info), and earlier versions. The file gets a new `/ID`. **It keeps** comments, attachments and the PDF/A and PDF/UA marks a file carries. After `stripMetadata` PDF/A files stayed valid: checked with veraPDF 1.28 on 13 openly available files. A PDF/UA file needs a document title, which `stripMetadata` removes: set `title` again with `editMetadata` afterwards, or the file no longer meets PDF/UA although its mark stays. The names of comment authors go only with `{ commentNames: true }`.
 - **`listMetadata`** shows all of that, one entry `{ source, name, value?, size }` each: `info`, `xmp`, `application-data`, `thumbnail`, `picture`, `layer`, `imported-page`, `earlier-versions`, `comment-author`, `attachment`, `conformance`. After `stripMetadata` only `attachment`, `conformance` and, without `commentNames`, `comment-author` are left.
 - **Read back before it is given out.** The new file is opened again: the pages are all there, as many as before, drawing the same bytes, the fields are what was asked, and after `stripMetadata` nothing but what it keeps is listed. If not, `damaged` is thrown, not a file.
 - **Refused:** an encrypted file (`encrypted`, also for reading), a signed one (`signed`: a signature field with a value, or DocMDP and usage-rights signatures; an empty signature field does not count), one with an XFA form (`xfa-form`), a damaged one or one without pages (`damaged`). A table that points at the wrong places is read the way viewers read it, by finding the objects in the file.
@@ -191,9 +191,9 @@ Minified and gzipped (`npm run size`). A bundler leaves out what you do not impo
 | `stripMetadata` alone | 9.11 KB |
 | `inspectMetadata` alone | 13.99 KB |
 | `listMetadata` alone | 11.13 KB |
-| `edit-metadata/pdf`, everything | 12.14 KB |
+| `edit-metadata/pdf`, everything | 12.26 KB |
 | `edit-metadata/pdf`, `readMetadata` alone | 6.43 KB |
-| `edit-metadata/pdf`, `editMetadata` alone | 10.15 KB |
+| `edit-metadata/pdf`, `editMetadata` alone | 10.27 KB |
 | `edit-metadata/pdf`, `stripMetadata` alone | 10.16 KB |
 
 ## Where it runs

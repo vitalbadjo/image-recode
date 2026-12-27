@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.4.0 (not released yet)
+## 0.4.0 (2026-12-27)
 
-- New entry `edit-metadata/pdf`: `readMetadata`, `editMetadata`, `stripMetadata`, `listMetadata` and `inspectMetadata` for PDF, with its own `MetadataError` and the codes `encrypted`, `signed` and `xfa-form`. Fields: title, author, subject, keywords, creator, producer, createdAt, modifiedAt, in Info and XMP together.
+- New entry `edit-metadata/pdf`: `readMetadata`, `editMetadata`, `stripMetadata`, `listMetadata` and `inspectMetadata` for PDF, with its own `MetadataError` and the codes `encrypted`, `signed` and `xfa-form`. Fields: title, author, subject, keywords, creator, producer, createdAt, modifiedAt, in Info and XMP together. A PDF/A-4 file gets them in XMP only, and loses its Info dictionary, which PDF/A-4 forbids.
 - A changed PDF is written again from the objects its catalog reaches, under their own numbers: earlier versions are left out, the table is written in runs, object streams are packed again. Page content is copied byte for byte, and the new file is read back before it is given out.
-- `stripMetadata` removes Info, XMP everywhere, PieceInfo, LastModified, thumbnails, metadata inside JPEG pictures, layer CreatorInfo and what imported pages say about their source, and gives the file a new ID; comments, attachments and PDF/A and PDF/UA conformance stay, comment authors go with `{ commentNames: true }`.
+- `stripMetadata` removes Info, XMP everywhere, PieceInfo, LastModified, thumbnails, metadata inside JPEG pictures, layer CreatorInfo and what imported pages say about their source, and gives the file a new ID; comments, attachments and the PDF/A and PDF/UA marks stay, comment authors go with `{ commentNames: true }`. PDF/A files stayed valid after it (veraPDF 1.28, 13 openly available files); a PDF/UA file needs its `title` set again afterwards, as PDF/UA requires one.
 
 ## 0.3.0 (2026-12-27)
 

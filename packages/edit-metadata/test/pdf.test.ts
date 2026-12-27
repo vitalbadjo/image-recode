@@ -147,6 +147,32 @@ test('edit adds Info and XMP to a file that has neither', async () => {
   assert.ok(list.some((e) => e.source === 'xmp' && e.name === 'dc:title'));
 });
 
+test('PDF/A-4 gets the fields only in XMP, and its Info goes', async () => {
+  const packet = (part: string): Uint8Array =>
+    xmp(`<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>${part}</pdfaid:part><pdfaid:rev>2020</pdfaid:rev></rdf:Description>`);
+  const make = (part: string): Uint8Array =>
+    pdf(
+      {
+        1: '<</Type/Catalog/Pages 2 0 R/Metadata 4 0 R>>',
+        2: '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+        3: '<</Type/Page/Parent 2 0 R/MediaBox[0 0 1 1]>>',
+        4: { dict: '/Type/Metadata/Subtype/XML', data: packet(part) },
+        5: '<</Producer(Only In Info)/Title(Old)>>',
+      },
+      '/Root 1 0 R/Info 5 0 R',
+    );
+  const { file } = await editMetadata(blob(make('4')), { title: 'New', author: 'Ada' });
+  const after = new TextDecoder().decode(await bytesOf(file));
+  assert.doesNotMatch(after, /\/Info\b/);
+  assert.doesNotMatch(after, /\(Old\)/);
+  assert.match(after, /<pdf:Producer>Only In Info<\/pdf:Producer>/);
+  assert.match(after, /<pdfaid:part>4<\/pdfaid:part>/);
+  assert.deepEqual(await readMetadata(file), { title: 'New', author: 'Ada', producer: 'Only In Info' });
+  // Other parts keep Info.
+  const { file: two } = await editMetadata(blob(make('2')), { title: 'New' });
+  assert.match(new TextDecoder().decode(await bytesOf(two)), /\/Info \d+ 0 R/);
+});
+
 test('an edit that changes nothing gives the bytes back', async () => {
   const before = full();
   const { file } = await editMetadata(blob(before), { title: 'Old Title' });

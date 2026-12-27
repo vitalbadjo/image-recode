@@ -203,6 +203,13 @@ export function editXmpFields(xml: string | undefined, edit: PdfMetadataEdit): s
   return packet.slice(0, open.index + open[0].length) + description + packet.slice(open.index + open[0].length);
 }
 
+/** The PDF/A part a packet claims ('4' for PDF/A-4), or undefined. */
+export function pdfaPart(xml: string): string | undefined {
+  const prefix = prefixes(xml, 'pdfaid', NS.pdfaid);
+  const m = new RegExp(`${prefix}:part\\s*=\\s*["']\\s*(\\d+)|<${prefix}:part(?:\\s[^>]*)?>\\s*(\\d+)`).exec(xml);
+  return m ? (m[1] ?? m[2]) : undefined;
+}
+
 /**
  * A packet with nothing but the PDF/A and PDF/UA identification, which a
  * conforming file must keep; null when the packet has none.
