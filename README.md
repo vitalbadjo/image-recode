@@ -156,7 +156,7 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 | --- | --- | --- |
 | Core | Always | 3.12 KB |
 | WebP encoder | Only when the browser cannot write WebP | 13.35 KB |
-| GIF | Only if you import `image-recode/gif`; WebP output adds 3.02 KB and the WebP encoder | 10.74 KB |
+| GIF | Only if you import `image-recode/gif`; WebP output adds 3.35 KB and the WebP encoder | 10.74 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |
 | AVIF encoder | Only for `to: 'avif'` | 53.35 KB |
 | Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.27 KB |
@@ -178,11 +178,11 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 
 | GIF | GIF at quality 80 | WebP at quality 75 |
 | --- | --- | --- |
-| Video of a person, 540×304, 2.0 MB | −1.8%, 2.2 s | −61.8%, 1.1 s |
-| Video of a dancer, 4.4 MB | 0% (kept), 9 s in Node | −25.3%, 3.2 s in Node |
-| Animated faces, 768×256, 5.6 MB | −74.7%, 1.9 s | −91.5%, 1.2 s |
-| Terminal recording, 1776×764, 1.0 MB | −54.8%, 3.3 s | −65.6%, 3.6 s |
-| Terminal recording, 1200×600, 0.4 MB | −45.9%, 1.2 s | −39.2%, 0.8 s |
+| Video of a person, 540×304, 2.0 MB | −1.8%, 2.2 s | −61.8%, 1.0 s |
+| Video of a dancer, 4.4 MB | 0% (kept), 9 s in Node | −25.3%, 3.7 s in Node |
+| Animated faces, 768×256, 5.6 MB | −74.7%, 1.9 s | −91.5%, 1.1 s |
+| Terminal recording, 1776×764, 1.0 MB | −54.8%, 3.3 s | −67.1%, 3.2 s |
+| Terminal recording, 1200×600, 0.4 MB | −45.9%, 1.2 s | −62.2%, 0.8 s |
 
 **Time for 12 megapixels** at quality 80, with the library's encoders:
 
