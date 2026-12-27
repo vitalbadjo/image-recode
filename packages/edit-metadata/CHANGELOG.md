@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.2.0 (2026-12-27)
 
 - `listMetadata(file)`: every piece of metadata in a JPEG, PNG or WebP file, one entry `{ source, name, value?, size }` each, in file order. EXIF tags (camera, lens, serial numbers, owner, author, dates, exposure, place, `UserComment` in UTF-16 too, the thumbnail, `MakerNote`), XMP properties, IPTC data sets, PNG texts (`tEXt`, `zTXt`, `iTXt`, compressed ones unpacked up to 8 MB each and 32 MB per file, so the prompts of image generators show), comments, Content Credentials, unknown blocks and data after the end of the image. Damaged metadata is listed without a value, not thrown.
 - What `stripMetadata` removes is all in the list, and after `stripMetadata` only the orientation is: checked on every sample and on 3000 files damaged at random.
