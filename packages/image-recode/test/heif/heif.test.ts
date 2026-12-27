@@ -12,7 +12,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { ImageRecodeError } from '../../src/errors.ts';
 import { parseHeif } from '../../src/heif/boxes.ts';
 import { brandsOf } from '../../src/heif/brands.ts';
-import { decodeHeic, hevcCodec } from '../../src/heif/decode.ts';
+import { colours, decodeHeic, hevcCodec } from '../../src/heif/decode.ts';
 import { readHeifBlocks } from '../../src/heif/metadata.ts';
 import { openOtherwise } from '../../src/heif/open.ts';
 import { carryMetadata } from '../../src/metadata/index.ts';
@@ -148,6 +148,43 @@ test('damaged and cut files end in decode-failed, never in another error', () =>
   // An offset beyond the end, a size of 1 with a 64-bit size beyond the end, a missing primary item.
   assert.ok(fails(buildHeif({ ...sample, primary: 99 })));
   assert.ok(fails(Uint8Array.from([...file.subarray(0, 8), 0, 0, 0, 1, ...ascii('free'), 0, 0, 0, 1, 0, 0, 0, 0])));
+});
+
+/** A 'colr' box body of type 'prof': an ICC profile with only its three colourant tags, no name. */
+function profile(xyz: number[]): Uint8Array {
+  const icc = new Uint8Array(132 + 3 * 12 + 3 * 20);
+  const view = new DataView(icc.buffer);
+  view.setUint32(0, icc.length);
+  icc.set(ascii('acsp'), 36);
+  view.setUint32(128, 3);
+  ['rXYZ', 'gXYZ', 'bXYZ'].forEach((tag, c) => {
+    const at = 132 + 36 + c * 20;
+    icc.set(ascii(tag), 132 + c * 12);
+    view.setUint32(136 + c * 12, at);
+    view.setUint32(140 + c * 12, 20);
+    icc.set(ascii('XYZ '), at);
+    for (let k = 0; k < 3; k++) view.setInt32(at + 8 + k * 4, Math.round(xyz[c * 3 + k] * 65536));
+  });
+  return Uint8Array.from([...ascii('prof'), ...icc]);
+}
+const nclx = (primaries: number, transfer: number, matrix: number, full: boolean): Uint8Array =>
+  Uint8Array.from([...ascii('nclx'), 0, primaries, 0, transfer, 0, matrix, full ? 128 : 0]);
+
+test('colours: Display P3 is known by its primaries in an ICC profile; nclx, sRGB and no profile stay as they were', () => {
+  const p3 = profile([0.515106, 0.241196, -0.001053, 0.291946, 0.692245, 0.041885, 0.157150, 0.066574, 0.784073]);
+  const srgb = profile([0.436066, 0.222488, 0.013916, 0.385147, 0.716873, 0.097076, 0.143066, 0.060608, 0.714096]);
+  const colr = (data: Uint8Array) => ({ type: 'colr', data });
+  const plain = { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'smpte170m', fullRange: true };
+  assert.deepEqual(colours([]), plain);
+  assert.deepEqual(colours([colr(srgb)]), plain);
+  assert.deepEqual(colours([colr(p3)]), { ...plain, primaries: 'smpte432' });
+  // The tile's box goes first; the picture's is used when the tile has none.
+  assert.deepEqual(colours([{ type: 'ispe', data: new Uint8Array(8) }, colr(p3)]), { ...plain, primaries: 'smpte432' });
+  // nclx says it all, whatever profile is there too.
+  assert.deepEqual(colours([colr(p3), colr(nclx(1, 13, 6, true))]), plain);
+  assert.deepEqual(colours([colr(nclx(9, 16, 9, false))]), { primaries: 'bt2020', transfer: 'pq', matrix: 'bt2020-ncl', fullRange: false });
+  // A profile cut short is no profile.
+  for (let n = 4; n < p3.length; n += 7) assert.equal(colours([colr(p3.subarray(0, n))]).primaries, 'bt709', `cut at ${n}`);
 });
 
 test('the codec name of an HEVC stream is written as WebCodecs expects', () => {

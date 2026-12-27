@@ -49,16 +49,42 @@ const TRANSFER: Record<number, string> = { 1: 'bt709', 6: 'smpte170m', 8: 'linea
 const MATRIX: Record<number, string> = { 0: 'rgb', 1: 'bt709', 5: 'bt470bg', 6: 'smpte170m', 9: 'bt2020-ncl' };
 
 /**
+ * The red, green and blue of Display P3 as an ICC profile states them: XYZ
+ * adapted to D50, the same numbers in Apple's profile and in others.
+ */
+const P3 = [0.5151, 0.2412, -0.0011, 0.2919, 0.6922, 0.0419, 0.1571, 0.0666, 0.7841];
+
+/** Whether an ICC profile (ICC.1, 7.3 and 10.31) has the primaries of Display P3, whatever its name. */
+function isP3(icc: Uint8Array): boolean {
+  const tags = new Map<string, number>();
+  if (icc.length < 132) return false;
+  for (let i = 0, count = u32(icc, 128); i < count && 144 + i * 12 <= icc.length; i++) {
+    tags.set(String.fromCharCode(...icc.subarray(132 + i * 12, 136 + i * 12)), u32(icc, 136 + i * 12));
+  }
+  return ['rXYZ', 'gXYZ', 'bXYZ'].every((tag, c) => {
+    const at = tags.get(tag);
+    if (at === undefined || at + 20 > icc.length) return false;
+    for (let k = 0; k < 3; k++) if (Math.abs((u32(icc, at + 8 + k * 4) | 0) / 65536 - P3[c * 3 + k]) > 0.005) return false;
+    return true;
+  });
+}
+
+/**
  * How the samples turn into colours, from the 'nclx' colour box (ISO/IEC
  * 23008-12, 6.5.5; the numbers are those of ITU-T H.273). The container's
- * word goes before the video stream's own. What is not said is taken as
- * sRGB, with the matrix and the full range that still pictures use.
+ * word goes before the video stream's own. A picture described only by an
+ * ICC profile with the primaries of Display P3, as iPhones write it, is P3
+ * with the sRGB curve. What is not said is taken as sRGB, with the matrix and
+ * the full range that still pictures use.
  */
-function colours(properties: HeifProperty[]): VideoColorSpaceInit {
-  const said = properties.find((one) => one.type === 'colr' && one.data.length > 10 && String.fromCharCode(...one.data.subarray(0, 4)) === 'nclx')?.data;
+export function colours(properties: HeifProperty[]): VideoColorSpaceInit {
+  const boxes = properties.filter((one) => one.type === 'colr' && one.data.length > 4);
+  const kind = (data: Uint8Array): string => String.fromCharCode(...data.subarray(0, 4));
+  const said = boxes.find((one) => kind(one.data) === 'nclx' && one.data.length > 10)?.data;
+  const profile = boxes.find((one) => kind(one.data) === 'prof')?.data;
   const code = (at: number): number => (said ? (said[at] << 8) | said[at + 1] : 2);
   return {
-    primaries: PRIMARIES[code(4)] ?? 'bt709',
+    primaries: PRIMARIES[code(4)] ?? (!said && profile && isP3(profile.subarray(4)) ? 'smpte432' : 'bt709'),
     transfer: TRANSFER[code(6)] ?? 'iec61966-2-1',
     matrix: MATRIX[code(8)] ?? 'smpte170m',
     fullRange: said ? said[10] > 127 : true,
@@ -130,7 +156,8 @@ async function decodeItem(heif: Heif, id: number): Promise<[Canvas, Context]> {
           description: record,
           codedWidth: tileWidth,
           codedHeight: tileHeight,
-          colorSpace: colours(heif.properties(tiles[tile])),
+          // The tile's own colour box, or the picture's.
+          colorSpace: colours([...heif.properties(tiles[tile]), ...heif.properties(id)]),
         };
         const { supported } = await VideoDecoder.isConfigSupported(config);
         if (!supported) throw unreadable('it has no HEVC decoder');
