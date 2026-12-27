@@ -100,6 +100,25 @@ static void align(Bits *b) {
 
 static uint16_t price_table[256]; // 256 * log2 of (256 + i + 0.5) / 256
 
+/**
+ * log2 of x >= 1 in steps of 1/4096, in integers only: the line between
+ * powers of two with a parabola added, within 0.01. cellLogs( ) in
+ * layout.ts counts the same way.
+ */
+static int log2_q12(int x) {
+  int e = 31 - __builtin_clz((unsigned)x), f = ((x - (1 << e)) << 12) >> e;
+  return (e << 12) + f + ((((f * (4096 - f)) >> 12) * 355) >> 10);
+}
+
+/** 2 to the power y, |y| < 30: a polynomial for the fraction, within 2e-5. */
+static float exp2_of(float y) {
+  float whole = __builtin_floorf(y), x = y - whole;
+  float p = 1.0f + x * (0.6931472f + x * (0.2402265f + x * (0.0555041f + x * 0.0096181f)));
+  for (int i = (int)whole; i > 0; i--) p *= 2.0f;
+  for (int i = (int)whole; i < 0; i++) p *= 0.5f;
+  return p;
+}
+
 /** log2 of a positive number, by squaring: no C library here. */
 static float log2_of(float x) {
   float whole = 0;
@@ -647,8 +666,11 @@ typedef struct {
   unsigned char *source[3]; // what is coded
   unsigned char *recon[3];  // what the decoder will show
   int qindex, dc_q, ac_q;
-  float lambda;     // against squared errors
+  float lambda;     // against squared errors, for the block being searched: base_lambda / its weight
   float lambda_sad; // against sums of absolute differences, in the quick comparison of modes
+  float base_lambda;
+  int mean_log;     // the mean of cell_log over the whole picture, from the page; -1: no weights
+  int *cell_log;    // per 16x16 cell of the band: log2 of the variance of its 8x8 blocks, see weigh( )
   // Contexts, in 4-sample units of each plane, for the whole width; above
   // ones are cleared per tile, left ones per superblock row.
   unsigned char *above_level[3], *above_dc[3];
@@ -2064,16 +2086,55 @@ static SMALL NOINLINE float try_copy(Frame *f, int r, int c, int bsl, float best
   return best;
 }
 
+/**
+ * The weight of each 16x16 cell of the band, kept as the mean over its four
+ * 8x8 blocks of log2(variance of luma + 20); blocks past the picture repeat
+ * its last row and column, as the planes do.
+ */
+static void weigh(Frame *f) {
+  int across = (f->mi_cols + 3) >> 2, stride = f->stride[0];
+  for (int y16 = f->y0 >> 4; y16 < (f->y1 + 15) >> 4; y16++)
+    for (int x16 = 0; x16 < across; x16++) {
+      int sum = 0;
+      for (int k = 0; k < 4; k++) {
+        int s1 = 0, s2 = 0;
+        for (int i = 0; i < 8; i++) {
+          int y = imin(y16 * 16 + (k >> 1) * 8 + i, f->height - 1);
+          for (int j = 0; j < 8; j++) {
+            int v = f->source[0][y * stride + imin(x16 * 16 + (k & 1) * 8 + j, f->width - 1)];
+            s1 += v, s2 += v * v;
+          }
+        }
+        sum += log2_q12(((64 * s2 - s1 * s1) >> 12) + 20);
+      }
+      f->cell_log[(y16 - (f->y0 >> 4)) * across + x16] = sum >> 2;
+    }
+}
+
+/** w = (variance + 20)^-0.3, normalized over the whole picture: of the 16x16 cell, or the mean of the logs of a 32x32 block's four; 1 without weights. */
+static float weight_of(const Frame *f, int r, int c, int bsl) {
+  if (f->mean_log < 0) return 1.0f;
+  int across = (f->mi_cols + 3) >> 2, y = (r >> 2) - (f->y0 >> 4), x = c >> 2, sum = 0, n = 0;
+  int size = bsl == 3 ? 2 : 1;
+  for (int i = 0; i < size; i++)
+    for (int j = 0; j < size && x + j < across; j++) sum += f->cell_log[(y + i) * across + x + j], n++;
+  return exp2_of(-0.3f * (float)(sum / n - f->mean_log) / 4096.0f);
+}
+
 #define SETTLED 80 // bits: a block whose error + lambda * bits is under lambda times this is not split
 
 /**
  * Find how to code the block at (r, c): whole, or as four smaller ones,
  * each searched the same way. Leaves the reconstruction in the picture, the
  * levels, modes and sizes in f->area, and the contexts as they are after the block.
- * @returns error + lambda * bits of what was chosen
+ * @returns weight * error + lambda * bits of what was chosen
  */
 static SMALL NOINLINE float search(Frame *f, int r, int c, int bsl) {
   int half = 1 << (bsl - 1);
+  // The weight of the block: lambda divided by it, the error multiplied by it when blocks of different weights are compared.
+  float w = weight_of(f, r, c, bsl);
+  f->lambda = f->base_lambda / w;
+  f->lambda_sad = __builtin_sqrtf(f->lambda);
   int whole = r + half < f->mi_rows && c + half < f->mi_cols;
   int cell = cell_of(r, c);
   Coder dry;
@@ -2101,8 +2162,9 @@ static SMALL NOINLINE float search(Frame *f, int r, int c, int bsl) {
     // cheap already: trying it cost a twentieth of the time and gained a five hundredth of the size.
     if (bsl == 1 || (!eob[0] && !eob[1] && !eob[2]) || best < f->lambda * SETTLED) {
       keep(&f->area, cell, bsl, quant, eob, &mode, map);
-      return best;
+      return best * w;
     }
+    best *= w;
     pixels(f, r, c, bsl, kept, 0);
     contexts(f, r, c, bsl, &after, 0);
     contexts(f, r, c, bsl, &before, 1);
@@ -2110,7 +2172,7 @@ static SMALL NOINLINE float search(Frame *f, int r, int c, int bsl) {
   }
   dry.bits = 0;
   write_split(f, &dry, r, c, bsl, 1);
-  float split = f->lambda * (float)dry.bits / 256.0f;
+  float split = f->base_lambda * (float)dry.bits / 256.0f;
   for (int i = 0; i < 4 && (best < 0 || split < best); i++) {
     int rr = r + (i >> 1) * half, cc = c + (i & 1) * half;
     if (rr < f->mi_rows && cc < f->mi_cols) split += search(f, rr, cc, bsl - 1);
@@ -2233,6 +2295,9 @@ static void leb128(Bits *b, unsigned value) {
   } while (value);
 }
 
+/** Whether the decoder filters the picture: not the alpha, and not with intra block copy, which turns the filters off. */
+static int filtered(const Frame *f) { return f->planes > 1 && !(f->tools & INTRABC); }
+
 /** sequence_header_obu( ) of section 5.5, reduced for a still picture. */
 static SMALL int write_sequence_header(const Frame *f, unsigned char *out) {
   unsigned char body[32];
@@ -2251,7 +2316,7 @@ static SMALL int write_sequence_header(const Frame *f, unsigned char *out) {
   put(&b, 0, 1); // enable_filter_intra
   put(&b, 0, 1); // enable_intra_edge_filter
   put(&b, 0, 1); // enable_superres
-  put(&b, 0, 1); // enable_cdef
+  put(&b, filtered(f), 1); // enable_cdef
   put(&b, 0, 1); // enable_restoration
   // color_config( ): 8 bits, colour described as sRGB with the BT.601 matrix, full range.
   put(&b, 0, 1); // high_bitdepth
@@ -2299,10 +2364,26 @@ static SMALL void write_frame_header(const Frame *f, Bits *b) {
   put(b, 0, 1);                   // delta_q_present (base_q_idx is never 0 here)
   if (!(f->tools & INTRABC)) {
     // loop_filter_params( ), which a frame with intra block copy leaves out: its filters are off.
-    put(b, 0, 6); // loop_filter_level[ 0 ]
-    put(b, 0, 6); // loop_filter_level[ 1 ]
+    // The decoder smooths the edges between blocks; the level grows with the step, and is 0 for the alpha.
+    int level = filtered(f) ? clip3(0, 63, (int)(0.055f * (float)f->ac_q - 1.2f + 0.5f)) : 0;
+    put(b, (unsigned)level, 6); // loop_filter_level[ 0 ]
+    put(b, (unsigned)level, 6); // loop_filter_level[ 1 ]
+    if (f->planes > 1 && level) {
+      put(b, (unsigned)level, 6); // loop_filter_level[ 2 ]
+      put(b, (unsigned)level, 6); // loop_filter_level[ 3 ]
+    }
     put(b, 0, 3); // loop_filter_sharpness
     put(b, 0, 1); // loop_filter_delta_enabled
+    if (filtered(f)) {
+      // cdef_params( ): one set of strengths for the whole picture (cdef_bits 0), so no block says which.
+      // Damping 4; on the colour planes CDEF gained nothing on 7 detailed photos, so it is off there.
+      put(b, 1, 2); // cdef_damping_minus_3
+      put(b, 0, 2); // cdef_bits
+      put(b, (unsigned)clip3(0, 15, (int)((float)f->ac_q / 60.0f + 0.5f)), 4); // cdef_y_pri_strength
+      put(b, 1, 2); // cdef_y_sec_strength
+      put(b, 0, 4); // cdef_uv_pri_strength
+      put(b, 0, 2); // cdef_uv_sec_strength
+    }
   }
   put(b, 0, 1);                   // tx_mode_select: TX_MODE_LARGEST
   put(b, 1, 1);                   // reduced_tx_set
@@ -2332,9 +2413,11 @@ static unsigned char *rows_from(size_t stride, int first, int rows) {
  * @param band the row of tiles, from 0 (see bands( )), or -1 for the whole picture
  * @param grey 1 for a picture of grey levels: the alpha of an image, taken from the fourth byte of each pixel
  * @param tools SCREEN and INTRABC, or 0, and FULL_CHROMA: the same for every band of a picture
+ * @param mean_log the mean log2 of the variance over the 16x16 cells of the whole picture (meanLog( ) in layout.ts), which
+ *   the weights of the blocks are relative to; -1 for no weights. Counted on the page, so that every band has the same.
  * @returns where to put RGBA rows, at most STRIP of them at a time, for feed( ); 0 on failure
  */
-__attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int height, int qindex, int lambda1000, int band, int grey, int tools) {
+__attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int height, int qindex, int lambda1000, int band, int grey, int tools, int mean_log) {
   if (width < 1 || height < 1 || width > 65536 || height > 65536 || qindex < 1 || qindex > 255) return 0;
   basis_start();
   prices_start();
@@ -2388,8 +2471,13 @@ __attribute__((export_name("begin"))) SMALL unsigned char *begin(int width, int 
   f->dc_q = Dc_Qlookup[0][qindex];
   f->ac_q = Ac_Qlookup[0][qindex];
   float step = (float)f->ac_q / 8.0f;
-  f->lambda = (float)lambda1000 / 1000.0f * step * step;
+  f->lambda = f->base_lambda = (float)lambda1000 / 1000.0f * step * step;
   f->lambda_sad = __builtin_sqrtf(f->lambda);
+  f->mean_log = grey ? -1 : mean_log;
+  if (f->mean_log >= 0) {
+    f->cell_log = grab(sizeof(int) * (size_t)((f->mi_cols + 3) >> 2) * (size_t)(((f->y1 - f->y0) >> 4) + 1));
+    if (!f->cell_log) return 0;
+  }
   for (int i = 1; i < 16; i++) RATE[i] = 3.0f + 2.0f * log2_of((float)i);
   return f->strip;
 }
@@ -2502,6 +2590,7 @@ __attribute__((export_name("finish"))) SMALL int finish(void) {
     const unsigned char *from = f->source[p] + (size_t)(have - 1) * (size_t)f->stride[p];
     for (int y = have; y < end; y++) memcpy(f->source[p] + (size_t)y * (size_t)f->stride[p], from, (size_t)f->stride[p]);
   }
+  if (f->mean_log >= 0) weigh(f);
   f->out_size = GROW;
   f->out = grab(GROW);
   if (!f->out) return 0;

@@ -5,7 +5,7 @@
 import { ImageRecodeError } from '../errors.ts';
 import type { Surface } from '../native.ts';
 import { packAvif, type AvifParts } from './container.ts';
-import { assemble, bandsOf, opaque, settings, toolsFor, type AvifOptions, type BandJob } from './layout.ts';
+import { assemble, bandsOf, opaque, pictureFor, settings, type AvifOptions, type BandJob } from './layout.ts';
 import type { EncodeRequest, WorkerMessage } from './protocol.ts';
 
 /** Workers at most: more gave little on 12 million pixels, and each holds its own module. */
@@ -64,9 +64,9 @@ export function encodeOffThread(
   const starts = bandsOf(width, height);
   const jobs: BandJob[] = [];
   const pictures = opaque(pixels) ? [false] : [false, true];
-  // Chosen once from the whole picture: every band codes with the same tools.
-  const tools = toolsFor(pixels, width, height, { quality, chroma });
-  for (const grey of pictures) for (let band = 0; band < starts.length - 1; band++) jobs.push({ width, height, ...settings({ quality }, grey), band, grey, tools });
+  // Chosen once from the whole picture: every band codes with the same tools and weights.
+  const { tools, mean } = pictureFor(pixels, width, height, { quality, chroma });
+  for (const grey of pictures) for (let band = 0; band < starts.length - 1; band++) jobs.push({ width, height, ...settings({ quality }, grey), band, grey, tools, mean });
   const cores = (typeof navigator === 'object' && navigator.hardwareConcurrency) || 1;
   const count = Math.max(1, Math.min(most, cores, jobs.length));
 

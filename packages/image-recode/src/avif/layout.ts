@@ -37,6 +37,48 @@ export interface AvifOptions {
    * both ways. Left out: 4:4:4 for what looks like a screenshot, else 4:2:0.
    */
   chroma?: '4:2:0' | '4:4:4';
+  /** false: every block weighs the same, for measurements; by default a block's lambda depends on its variance. */
+  weights?: boolean;
+}
+
+/** log2 of x >= 1 in steps of 1/4096, in integers: the same as log2_q12( ) in encoder.c. */
+function log2q12(x: number): number {
+  const e = 31 - Math.clz32(x);
+  const f = ((x - (1 << e)) << 12) >> e;
+  return (e << 12) + f + ((((f * (4096 - f)) >> 12) * 355) >> 10);
+}
+
+/**
+ * The mean over the 16x16 cells of the picture of log2(variance of luma + 20)
+ * of their 8x8 blocks, as weigh( ) in encoder.c counts it for each cell: the
+ * weights of the blocks are relative to it. In integers, so that every browser
+ * gets the same number; past the picture its last row and column repeat.
+ */
+export function meanLog(data: Uint8Array | Uint8ClampedArray, width: number, height: number): number {
+  const across = (2 * Math.ceil(width / 8) + 3) >> 2;
+  const down = (2 * Math.ceil(height / 8) + 3) >> 2;
+  const luma = (x: number, y: number): number => {
+    const i = (Math.min(y, height - 1) * width + Math.min(x, width - 1)) * 4;
+    return (19595 * data[i]! + 38470 * data[i + 1]! + 7471 * data[i + 2]! + 32768) >> 16;
+  };
+  let total = 0;
+  for (let y16 = 0; y16 < down; y16++)
+    for (let x16 = 0; x16 < across; x16++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        let s1 = 0;
+        let s2 = 0;
+        for (let i = 0; i < 8; i++)
+          for (let j = 0; j < 8; j++) {
+            const v = luma(x16 * 16 + (k & 1) * 8 + j, y16 * 16 + (k >> 1) * 8 + i);
+            s1 += v;
+            s2 += v * v;
+          }
+        sum += log2q12(((64 * s2 - s1 * s1) >> 12) + 20);
+      }
+      total += sum >> 2;
+    }
+  return Math.round(total / (across * down));
 }
 
 /** The flags of begin( ) in encoder.c. */
@@ -87,6 +129,20 @@ export interface BandJob {
   grey: boolean;
   /** Tools for screen content: 0, or SCREEN (1) and INTRABC (2) of encoder.c, and FULL_CHROMA; the same for every band. */
   tools: number;
+  /** meanLog( ) of the whole picture, or -1 for no weights; the same for every band. */
+  mean: number;
+}
+
+/** What is chosen once from the whole picture, before it is cut into bands. */
+export interface Picture {
+  tools: number;
+  mean: number;
+}
+
+/** Weights only for photos: on the screenshots they made the colours 0.4% to 3.9% worse at equal quality. */
+export function pictureFor(data: Uint8Array | Uint8ClampedArray, width: number, height: number, options: AvifOptions): Picture {
+  const tools = toolsFor(data, width, height, options);
+  return { tools, mean: options.weights === false || tools & SCREEN ? -1 : meanLog(data, width, height) };
 }
 
 /**

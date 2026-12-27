@@ -12,7 +12,7 @@ import { writeBlocks } from '../../../edit-metadata/src/image/container.ts';
 import { readExif } from '../../../edit-metadata/src/image/fields.ts';
 import { encodeOffThread, MOST_WORKERS, supported } from '../../src/avif/client.ts';
 import { levelOf } from '../../src/avif/container.ts';
-import { type Av1Module, assemble, bandsOf, encodeAvif, encodeBand, encodePicture, instantiate, settings, toolsFor } from '../../src/avif/encode.ts';
+import { type Av1Module, assemble, bandsOf, encodeAvif, encodeBand, encodePicture, instantiate, settings, pictureFor } from '../../src/avif/encode.ts';
 import { editAvif } from '../../src/avif/metadata.ts';
 import type { EncodeRequest, WorkerMessage } from '../../src/avif/protocol.ts';
 import { ImageRecodeError } from '../../src/errors.ts';
@@ -60,10 +60,10 @@ function byBands(image: TestImage, quality: number, grey: boolean, modules: Av1M
   const starts = bandsOf(width, height);
   const tiles: Uint8Array[] = [];
   let head: Uint8Array | undefined;
-  const tools = toolsFor(image.data, width, height, { quality });
+  const { tools, mean } = pictureFor(image.data, width, height, { quality });
   for (let band = 0; band < starts.length - 1; band++) {
     const rows = image.data.subarray(starts[band]! * width * 4, starts[band + 1]! * width * 4);
-    const out = encodeBand(modules[band % modules.length]!, { width, height, ...settings({ quality }, grey), band, grey, tools }, rows);
+    const out = encodeBand(modules[band % modules.length]!, { width, height, ...settings({ quality }, grey), band, grey, tools, mean }, rows);
     head ??= out.head;
     tiles.push(out.tiles);
   }
@@ -82,7 +82,7 @@ test('the bands put together are the bytes of the whole picture, and the layout 
     for (const kind of ['scene', 'screen'] as const) {
       const image = translucent(width, height, kind);
       for (const grey of [false, true]) {
-        const whole = encodePicture(modules[0]!, image, { quality: 60 }, grey, toolsFor(image.data, width, height, { quality: 60 }));
+        const whole = encodePicture(modules[0]!, image, { quality: 60 }, grey, pictureFor(image.data, width, height, { quality: 60 }));
         assert.deepEqual(byBands(image, 60, grey, modules), whole, `${kind} ${width}x${height}${grey ? ', alpha' : ''}`);
       }
     }
@@ -90,7 +90,7 @@ test('the bands put together are the bytes of the whole picture, and the layout 
   const av1 = modules[0]!;
   for (const [width, height] of [[1, 1], [64, 64], [2000, 1200], [4000, 3000], [4032, 3024], [6000, 4000], [8000, 6000], [16384, 16384], [300, 65536]]) {
     av1.reset();
-    assert.ok(av1.begin(width!, height!, 100, 70, 0, 0, 0), `${width}x${height}`);
+    assert.ok(av1.begin(width!, height!, 100, 70, 0, 0, 0, -1), `${width}x${height}`);
     const starts = Array.from({ length: av1.bands() }, (_, i) => av1.bandStart(i));
     assert.deepEqual([...starts, height], bandsOf(width!, height!), `${width}x${height}`);
   }
@@ -103,7 +103,7 @@ test('the alpha is a picture of grey levels that a decoder shows exactly as code
   for (const [width, height, quality, kind] of [[1, 1, 80, 'scene'], [37, 23, 50, 'scene'], [640, 427, 80, 'scene'], [5000, 70, 100, 'scene'], [640, 427, 60, 'screen'], [4160, 200, 90, 'screen']] as const) {
     const image = translucent(width, height, kind);
     // With the tools of the colours: for a screenshot palettes and copies.
-    const obus = encodePicture(av1, image, { quality }, true, toolsFor(image.data, width, height, { quality }));
+    const obus = encodePicture(av1, image, { quality }, true, pictureFor(image.data, width, height, { quality }));
     const shown = lumaWithDav1d(obus, width, height);
     const stride = av1.planeStride(0);
     const recon = new Uint8Array(av1.memory.buffer, av1.plane(0), stride * height);
@@ -142,7 +142,7 @@ test('large pictures: no baseline profile brand above 8.9 million pixels, level 
   const av1 = await instantiate();
   const levelFor = (width: number, height: number): number => {
     av1.reset();
-    av1.begin(width, height, 100, 70, 0, 0, 0);
+    av1.begin(width, height, 100, 70, 0, 0, 0, -1);
     av1.head();
     return levelOf(new Uint8Array(av1.memory.buffer, av1.output(), 8));
   };

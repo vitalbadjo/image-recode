@@ -6,10 +6,10 @@
 // share them; their bytes do not depend on who coded them.
 
 import { packAvif, type AvifParts } from './container.ts';
-import { type AvifOptions, type BandJob, bandsOf, opaque, settings, toolsFor } from './layout.ts';
+import { type AvifOptions, type BandJob, type Picture, bandsOf, opaque, pictureFor, settings } from './layout.ts';
 import { WASM } from './wasm.ts';
 
-export { assemble, bandsOf, drawn, opaque, qindexFor, settings, toolsFor, type AvifOptions, type BandJob } from './layout.ts';
+export { assemble, bandsOf, drawn, meanLog, opaque, pictureFor, qindexFor, settings, toolsFor, type AvifOptions, type BandJob, type Picture } from './layout.ts';
 
 export interface RawImage {
   /** RGBA, 8 bits per channel, rows top to bottom; alpha is not kept. */
@@ -26,7 +26,7 @@ export interface Av1Module {
    * Start a picture, or one band of it (-1: the whole); grey 1 for its alpha.
    * Returns where to put its RGBA rows, STRIP at a time, or 0.
    */
-  begin(width: number, height: number, qindex: number, lambda1000: number, band: number, grey: number, tools: number): number;
+  begin(width: number, height: number, qindex: number, lambda1000: number, band: number, grey: number, tools: number, meanLog: number): number;
   feed(y0: number, count: number): void;
   /** Encode what was fed; returns the size of the OBUs, or for a band of its tiles; 0 on failure. */
   finish(): number;
@@ -110,7 +110,7 @@ const stripOf = new WeakMap<Av1Module, number>();
 
 function start(wasm: Av1Module, job: BandJob | (Omit<BandJob, 'band'> & { band: -1 })): void {
   wasm.reset();
-  const strip = wasm.begin(job.width, job.height, job.qindex, job.lambda1000, job.band, job.grey ? 1 : 0, job.tools);
+  const strip = wasm.begin(job.width, job.height, job.qindex, job.lambda1000, job.band, job.grey ? 1 : 0, job.tools, job.mean);
   if (!strip) throw new Error('not enough memory for the picture');
   stripOf.set(wasm, strip);
 }
@@ -129,10 +129,10 @@ export function encodeBand(wasm: Av1Module, job: BandJob, rows: Uint8Array | Uin
 }
 
 /** The whole picture, or its alpha, in one go on one module. */
-export function encodePicture(wasm: Av1Module, image: RawImage, options: AvifOptions, grey: boolean, tools?: number): Uint8Array {
+export function encodePicture(wasm: Av1Module, image: RawImage, options: AvifOptions, grey: boolean, picture?: Picture): Uint8Array {
   const { width, height } = image;
-  tools ??= toolsFor(image.data, width, height, options);
-  start(wasm, { width, height, ...settings(options, grey), band: -1, grey, tools });
+  const { tools, mean } = picture ?? pictureFor(image.data, width, height, options);
+  start(wasm, { width, height, ...settings(options, grey), band: -1, grey, tools, mean });
   return run(wasm, image.data, width, 0, height);
 }
 
@@ -143,9 +143,9 @@ export function encodePicture(wasm: Av1Module, image: RawImage, options: AvifOpt
 export async function encodeAvif(image: RawImage, options: AvifOptions, av1?: Av1Module): Promise<Uint8Array> {
   const wasm = av1 ?? (await instantiate());
   const parts: AvifParts = { width: image.width, height: image.height, color: { obus: new Uint8Array(0) } };
-  const tools = toolsFor(image.data, image.width, image.height, options);
-  if (!opaque(image.data)) parts.alpha = { obus: encodePicture(wasm, image, options, true, tools) };
+  const picture = pictureFor(image.data, image.width, image.height, options);
+  if (!opaque(image.data)) parts.alpha = { obus: encodePicture(wasm, image, options, true, picture) };
   // The colours last, so that the module keeps their reconstruction for tests.
-  parts.color.obus = encodePicture(wasm, image, options, false, tools);
+  parts.color.obus = encodePicture(wasm, image, options, false, picture);
   return packAvif(parts);
 }

@@ -1213,7 +1213,7 @@ async function runAll() {
         const layout = await frame.copyTo(buffer);
         const nv12 = frame.format === 'NV12' && layout.length === 2;
         const limited = frame.colorSpace.fullRange === false;
-        let bad = 0;
+        let bad = 0, sum = 0, samples = 0;
         const where = [];
         for (let p = 0; p < 3; p++) {
           const pw = p ? cw : w, ph = p ? ch : h;
@@ -1226,13 +1226,15 @@ async function runAll() {
           for (let y = 0; y < lastY; y++) for (let x = 0; x < lastX; x++) {
             const v = nv12 && p ? buffer[offset + y * s + 2 * x + p - 1] : buffer[offset + y * s + x];
             const r = recon[y * stride + x];
+            sum += Math.abs(v - (limited ? 16 + (r * (p ? 224 : 219)) / 255 : r));
+            samples++;
             // A decoder that gives limited range (the hardware one of macOS) turns the full-range samples itself.
             if (limited ? Math.abs(v - (16 + (r * (p ? 224 : 219)) / 255)) > 1 : v !== r) {
               if (bad++ < 4) where.push(`plane ${p} (${x}, ${y}): ${v} for ${r}`);
             }
           }
         }
-        return { bad, where, format: `${frame.format}${limited ? ', turned to limited range by the decoder, compared within 1' : ''}${nv12 && (w % 2 || h % 2) ? ', the last column and row of an odd size left out' : ''}` };
+        return { bad, where, mean: sum / samples, format: `${frame.format}${limited ? ', turned to limited range by the decoder, compared within 1' : ''}${nv12 && (w % 2 || h % 2) ? ', the last column and row of an odd size left out' : ''}` };
       } finally {
         frame.close();
       }
@@ -1268,8 +1270,9 @@ async function runAll() {
         } catch (error) {
           shown = failure(error);
         }
-        const exact = planes === undefined ? 'no AV1 video decoder to compare planes' : planes.refused ? `the video decoder refused this size (${planes.refused.trim()})` : planes.bad === 0 ? `video decoder: every sample equal (${planes.format})` : `video decoder: ${planes.bad} samples differ (${planes.format}), such as ${planes.where.join('; ')}`;
-        check(`AVIF encoder: ${w}x${h}${noise ? ' of noise' : ''} at quality ${quality}`, opens && (planes === undefined || planes.refused !== undefined || planes.bad === 0), `${bytes.length} bytes, ${ms} ms, blocks of 8/16/32: ${[1, 2, 3].map((size) => av1.blocks(size) >> (2 * size - 2)).join('/')}; luma DC/directional/smooth or Paeth: ${[0, 1, 2].map((kind) => av1.count(kind)).join('/')}, chroma from luma ${av1.count(3)} of ${av1.count(3) + av1.count(4)}, ADST ${av1.count(6)} of ${av1.count(6) + av1.count(7)}; ${shown}; ${exact}`);
+        // Photos are smoothed by the decoder (deblocking, CDEF), which the reconstruction is not: equal on average, within a level.
+        const exact = planes === undefined ? 'no AV1 video decoder to compare planes' : planes.refused ? `the video decoder refused this size (${planes.refused.trim()})` : `video decoder after its filters: ${planes.bad} samples differ, ${planes.mean.toFixed(2)} levels on average (${planes.format})`;
+        check(`AVIF encoder: ${w}x${h}${noise ? ' of noise' : ''} at quality ${quality}`, opens && (planes === undefined || planes.refused !== undefined || planes.mean <= 1), `${bytes.length} bytes, ${ms} ms, blocks of 8/16/32: ${[1, 2, 3].map((size) => av1.blocks(size) >> (2 * size - 2)).join('/')}; luma DC/directional/smooth or Paeth: ${[0, 1, 2].map((kind) => av1.count(kind)).join('/')}, chroma from luma ${av1.count(3)} of ${av1.count(3) + av1.count(4)}, ADST ${av1.count(6)} of ${av1.count(6) + av1.count(7)}; ${shown}; ${exact}`);
       } catch (error) {
         check(`AVIF encoder: ${w}x${h}`, false, failure(error));
       }

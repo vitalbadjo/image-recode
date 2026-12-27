@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { assemble, bandsOf, encodeAvif, encodeBand, instantiate, settings } from '../../src/avif/encode.ts';
+import { assemble, bandsOf, encodeAvif, encodeBand, instantiate, pictureFor, settings } from '../../src/avif/encode.ts';
 import { packAvif } from '../../src/avif/container.ts';
 import { makeImage, type TestImage } from '../fixtures/synthetic.ts';
 
@@ -39,13 +39,14 @@ test('bands coded by the JavaScript version fit those of WebAssembly, in any ord
   const whole = await encodeAvif(image, { quality: 60 }, await instantiate('wasm'));
   const starts = bandsOf(1600, 1800);
   const modules = [await instantiate('js'), await instantiate('wasm')];
+  const picture = pictureFor(image.data, 1600, 1800, { quality: 60 });
   const pictures = [false, true].map((grey) => {
     const tiles: Uint8Array[] = [];
     let head: Uint8Array | undefined;
     for (let band = starts.length - 2; band >= 0; band--) {
       const rows = image.data.subarray(starts[band]! * 1600 * 4, starts[band + 1]! * 1600 * 4);
       // Each band by the other kind of module than its neighbour.
-      const out = encodeBand(modules[band % 2]!, { width: 1600, height: 1800, ...settings({ quality: 60 }, grey), band, grey, tools: 0 }, rows);
+      const out = encodeBand(modules[band % 2]!, { width: 1600, height: 1800, ...settings({ quality: 60 }, grey), band, grey, ...picture }, rows);
       tiles[band] = out.tiles;
       head ??= out.head;
     }

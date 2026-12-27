@@ -23,15 +23,18 @@ const dav1d = ((): string | undefined => {
 const scratch = mkdtempSync(join(tmpdir(), 'avif-test-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** The planes dav1d decodes from the item data of the file. */
-function decodeWithDav1d(file: Uint8Array): Uint8Array {
+/**
+ * The planes dav1d decodes from the item data of the file; without its filters unless asked, since the
+ * encoder's reconstruction is the picture before the deblocking and CDEF that the header asks the decoder for.
+ */
+function decodeWithDav1d(file: Uint8Array, filters = false): Uint8Array {
   const heif = parseHeif(file);
   const obus = heif.data(heif.primary);
   const input = join(scratch, 'in.obu');
   const output = join(scratch, 'out.yuv');
   // The Section 5 reader of dav1d wants a temporal unit to start with a temporal delimiter.
   writeFileSync(input, Buffer.concat([Buffer.from([0x12, 0]), obus]));
-  execFileSync(dav1d!, ['-q', '-i', input, '--demuxer', 'section5', '--muxer', 'yuv', '-o', output]);
+  execFileSync(dav1d!, ['-q', '-i', input, '--demuxer', 'section5', '--inloopfilters', filters ? 'all' : 'none', '--muxer', 'yuv', '-o', output]);
   return readFileSync(output);
 }
 
@@ -175,6 +178,18 @@ test('screenshots: palettes, copies of earlier blocks, identity transforms, and 
     const named = `${width}x${height} at ${quality} ${chroma ?? '4:4:4'}: palette ${av1.count(8)}, copies ${av1.count(9)}, identity ${av1.count(10)}`;
     for (const kind of [8, 9]) assert.ok(av1.count(kind) > 0, named);
     assert.equal(differences(av1, decodeWithDav1d(file), width, height, chroma ? 1 : 0), 0, named);
+  }
+});
+
+test('photos are smoothed by the decoder, screenshots with copies are not', { skip: !dav1d && 'dav1d is not installed' }, async () => {
+  for (const [kind, filtered] of [['scene', true], ['screen', false]] as const) {
+    const av1 = await instantiate();
+    const file = await encodeAvif(makeImage(kind, 320, 200), { quality: 50 }, av1);
+    const shown = decodeWithDav1d(file, true);
+    const raw = decodeWithDav1d(file);
+    const changed = shown.reduce((n, v, i) => n + Number(v !== raw[i]), 0);
+    if (filtered) assert.ok(changed > 1000, `${kind}: deblocking and CDEF changed ${changed} samples`);
+    else assert.equal(changed, 0, `${kind}: no filter with intra block copy`);
   }
 });
 
