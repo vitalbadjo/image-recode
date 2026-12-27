@@ -17,9 +17,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      # cwebp, dwebp, webpmux and Pillow: without them the codec and metadata tests are skipped.
-      - name: Tools for the codec and metadata tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp python3-pil
+      # cwebp, dwebp, webpmux, Pillow and dav1d: without them the codec, metadata and AVIF decoder tests are skipped.
+      - name: Tools for the codec, metadata and AVIF tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp python3-pil dav1d
       - run: npm ci
       - name: No runtime dependencies
         run: |

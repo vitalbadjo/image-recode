@@ -39,7 +39,7 @@ Open an issue with:
 
 Codec tests need `cwebp` and `dwebp` on `PATH`, metadata tests need Python with Pillow and `webpmux`, the AVIF encoder tests need `dav1d`. Tests whose tools are missing are skipped, so install them when you touch that code.
 
-The AVIF encoder (work in progress, not in the API yet) is written in C in `packages/image-recode/src/avif/c` and kept built in `src/avif/wasm.ts`, so neither the tests nor users need a compiler. After a change to the C code, rebuild it with `npm run build:avif` in `packages/image-recode` and commit both. That needs LLVM with `wasm-ld` (on macOS: `brew install llvm lld`; `LLVM_BIN` and `LLD_BIN` point the script elsewhere); `wasm-opt` comes from the `binaryen` dev dependency. The same sources give the same bytes. Its tables are taken from the AV1 specification by `scripts/av1-tables.mjs`.
+The AVIF encoder (`to: 'avif'`) is written in C in `packages/image-recode/src/avif/c` and kept built in `src/avif/wasm.ts`, so neither the tests nor users need a compiler. After a change to the C code, rebuild it with `npm run build:avif` in `packages/image-recode` and commit both. That needs LLVM with `wasm-ld` (on macOS: `brew install llvm lld`; `LLVM_BIN` and `LLD_BIN` point the script elsewhere); `wasm-opt` comes from the `binaryen` dev dependency. The same sources give the same bytes. Its tables are taken from the AV1 specification by `scripts/av1-tables.mjs`.
 
 ## Rules for the code
 

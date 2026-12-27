@@ -134,11 +134,11 @@ test('an opaque image has one picture; a translucent one its alpha as an auxilia
 });
 
 test('large pictures: no baseline profile brand above 8.9 million pixels, level 6.0 up to 35.6 million, none above', async () => {
-  // Flat: a drawing, so chroma at half size is asked for to keep profile 0; at full size the brand is MA1A.
+  // Flat, one colour: chroma at half size keeps profile 0; at full size the brand is MA1A.
   const half = { quality: 50, chroma: '4:2:0' } as const;
   const brands = parseHeif(await encodeAvif(makeImage('flat', 3000, 2000), half)).brands;
   assert.ok(brands.includes('MA1B'), 'six million pixels: baseline profile');
-  assert.ok(parseHeif(await encodeAvif(makeImage('flat', 3000, 2000), { quality: 50 })).brands.includes('MA1A'), 'advanced profile up to level 6.0');
+  assert.ok(parseHeif(await encodeAvif(makeImage('flat', 3000, 2000), { quality: 50, chroma: '4:4:4' })).brands.includes('MA1A'), 'advanced profile up to level 6.0');
   const av1 = await instantiate();
   const levelFor = (width: number, height: number): number => {
     av1.reset();

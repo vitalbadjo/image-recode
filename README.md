@@ -87,7 +87,7 @@ JPEG is the exception: the library writes it with its own encoder in every brows
 - A baseline JPEG encoder written in TypeScript from [ITU-T T.81](https://www.itu.int/rec/T-REC-T.81), used in every browser. No WebAssembly either.
 - An AVIF encoder for photos and screenshots, written in C from the AV1 specification and built to WebAssembly, in up to four workers, with the same encoder as JavaScript where WebAssembly cannot run. See [AVIF output](#avif-output).
 - AVIF and HEIC on input. AVIF is opened by the browser. HEIC is opened by the browser where it can (Safari); elsewhere the library reads the HEIC container itself and hands the coded picture to the browser's video decoder (WebCodecs), as in Chrome on a Mac. See [AVIF and HEIC input](#avif-and-heic-input).
-- EXIF and XMP carried from JPEG, PNG, WebP, AVIF and HEIC inputs to any of the three outputs, with or without the place the photo was taken.
+- EXIF and XMP carried from JPEG, PNG, WebP, AVIF and HEIC inputs to any of the four outputs, with or without the place the photo was taken.
 - `readMetadata(file)` and `editMetadata(file, edit)` for author, description, copyright, date, place and orientation in JPEG, PNG and WebP. The compressed image is copied byte for byte.
 - `stripMetadata(file)` removes all metadata from JPEG, PNG and WebP without re-encoding.
 - The encoders and the metadata code are separate lazy chunks. A page that never needs them never downloads them.
@@ -135,11 +135,11 @@ const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 
 
 > **On a phone AVIF is almost three times slower than on a Mac.** A 12-megapixel photo at quality 80 took 4.3 s with four workers on an iPhone (Safari 27.2, 4 cores) against 1.5 s on an Apple M4. For full-size camera photos, shrink them first with `resize`, or take WebP. On the iPhone all checks of the manual page passed in Safari; memory with large photos and real HEIC photos from a camera were not checked there.
 
-**Size.** At equal quality a detailed photo's file is about 3% larger than libaom's at speed 6 (through jSquash), and 1% to 37% smaller than libaom's at speed 8; smooth photos are 8% larger by brightness and 9% smaller by colour. Screenshots, by brightness, are 24% to 64% smaller on four of six and 10% to 17% larger on two. Details and the method are under [Measurements](#avif-against-libaom).
+**Size.** At equal quality a detailed photo's file is about 3% larger than libaom's at speed 6 (through jSquash), and up to 37% smaller than libaom's at speed 8 (on one of the seven, p05, the same size); smooth photos are 8% larger by brightness and 9% smaller by colour. Screenshots, by brightness, are 24% to 64% smaller on four of six and 10% to 17% larger on two. Details and the method are under [Measurements](#avif-against-libaom).
 
 - **Workers.** A picture is cut into horizontal bands of about 1.5 megapixels, which AV1 codes as independent tiles; up to four workers code them at once, never more than the device reports cores. A picture of one band uses one worker. The bands depend only on the size of the picture, so the bytes are the same with one worker or four. 12 megapixels at quality 80 on an Apple M4: 5.0 s with one worker, 2.7 s with two, 1.55 s with four in Safari 27.2; 5.1, 2.6 and 1.5 s in Chrome 158. On an iPhone (Safari 27.2): 9.4, 5.9 and 4.3 s; see [Measurements](#avif-on-an-iphone). The tiles make the file 0.2% to 0.3% larger than one tile would.
 - **Photos.** Each block's lambda follows the variance of its brightness, so flat areas, where errors show, get more bits than busy ones; the header asks the decoder to smooth block edges (deblocking) and to clean up around edges in brightness (CDEF); the transform of the best mode, the colour mode and where each block's coefficients end are chosen by what they really cost.
-- **Screenshots and drawings** are told from photos by the encoder itself, from how many 8×8 blocks hold one colour or up to 8: at least 30% of them in a drawing, at most about 10% in the photos measured. A drawing is coded with palettes of 2 to 8 shades of brightness, copies of blocks already coded in the same picture (with them the format leaves out the smoothing filters of the whole picture), the identity transform for sharp edges, and its colours at full resolution (4:4:4). On generated screenshots, a logo, a diagram and a page with a photo, at equal quality that made the files 58% to 83% smaller than without these tools and 44% to 76% smaller than this library's WebP. A 1280×800 screenshot takes 0.4 to 1.4 s at qualities 50 to 90 in Node on an Apple M4.
+- **Screenshots and drawings** are told from photos by the encoder itself, from 8×8 blocks of the picture. A drawing has at least 30% of blocks with one colour or up to 8, and either drawn edges (of the blocks whose brightness spans 64 levels or more, at least 35% have one exact colour in 16 of their 64 pixels: the ink of text and lines) or no soft shading (at most 5% of blocks span 4 to 23 levels, and at least 2% span 64 or more). Dark, soft and JPEG-saved photos also have many blocks of few colours, but neither of the other two; version 0.3.0 looked at the first sign alone. Of 141 pictures (the photos and screenshots of [Measurements](#avif-photos-and-screenshots-after-editing) with their dark, noisy, soft, enlarged and re-saved variants) 0.3.0 took 44 of the 99 photos for drawings; now one picture is taken wrongly: a screenshot enlarged 1.5 times and saved as JPEG 75, coded as a photo, 3% larger at equal brightness quality and 13% at equal colour. A drawing is coded with palettes of 2 to 8 shades of brightness, copies of blocks already coded in the same picture (with them the format leaves out the smoothing filters of the whole picture), the identity transform for sharp edges, and its colours at full resolution (4:4:4). On generated screenshots, a logo, a diagram and a page with a photo, at equal quality that made the files 58% to 83% smaller than without these tools and 44% to 76% smaller than this library's WebP. A 1280×800 screenshot takes 0.4 to 1.4 s at qualities 50 to 90 in Node on an Apple M4.
 - **`chroma`** decides how colour is stored, as for JPEG: `'4:4:4'` at full resolution (AV1 profile 1, brand `MA1A`), `'4:2:0'` at half. Left out, drawings get `'4:4:4'` and photos `'4:2:0'`. On the screenshots, 4:4:4 made the files 1% to 7% larger at equal brightness quality and 4% to 24% smaller at equal quality of all three colours. Chrome 158 and Safari 27.2 open both.
 - **The file** is one 8-bit AV1 picture, 4:2:0 or 4:4:4, with the brands `avif`, `mif1` and `miaf`, and `MA1B` (the baseline profile) for 4:2:0 pictures of at most 8.9 megapixels, which that profile allows, or `MA1A` (the advanced profile) for 4:4:4 up to 35.6 megapixels. 24 and 48 megapixels were coded and opened in Chrome and Safari on a Mac. AV1 allows 65536 pixels per side; beyond that the call ends in `too-large`, as it does when the encoder runs out of memory.
 - **Transparency** is a second, grey picture in the same file, coded with finer steps than the colours. Opaque pictures do not get one.
@@ -480,9 +480,9 @@ On transparent images the colour part is as close to libwebp as on opaque ones. 
 
 ### AVIF against libaom
 
-The same 11 photos (1280 px on the long side, 7 detailed and 4 smooth: sky, water, soft gradients) were coded by this library at qualities 50 to 90 and by libaom through jSquash (`@jsquash/avif` 2.1.1) at speeds 6 and 8 and many qualities. Every file was decoded by dav1d with its filters, as a browser shows it. For each of this library's files the comparison takes the libaom file of the same quality, interpolated between its points, once by brightness (SSIM of luma) and once by all colours (PSNR of R, G, B), and reports how much larger (+) or smaller (−) this library's file is; a row is the geometric mean over the five qualities. The last two columns are version 0.2 of this encoder against speed 6.
+The same 11 photos (1280 px on the long side, 7 detailed and 4 smooth: sky, water, soft gradients) were coded by this library at qualities 50 to 90 and by libaom through jSquash (`@jsquash/avif` 2.1.1) at speeds 6 and 8 and many qualities. Every file was decoded by dav1d with its filters, as a browser shows it. For each of this library's files the comparison takes the libaom file of the same quality, interpolated between its points, once by brightness (SSIM of luma) and once by all colours (PSNR of R, G, B), and reports how much larger (+) or smaller (−) this library's file is; a row is the geometric mean over the five qualities. The last two columns are this encoder before the work on photos (a build during development, never released; version 0.2 had no AVIF output) against speed 6.
 
-| Photo | Kind | Against speed 6: brightness (SSIM) | colour (PSNR of R, G, B) | Against speed 8: brightness | colour | 0.2 against speed 6: brightness | colour |
+| Photo | Kind | Against speed 6: brightness (SSIM) | colour (PSNR of R, G, B) | Against speed 8: brightness | colour | Before the work on photos, against speed 6: brightness | colour |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | p01 | smooth | +6.5% | −17.7% | −64.4% | −53.4% | +47.8% | −3.8% |
 | p02 | detailed | +3.3% | −1.0% | −7.4% | −20.5% | +13.5% | +11.9% |
@@ -520,6 +520,29 @@ One block is 2%; › means the bar goes on.
 - Only file size is compared here, not time.
 - Screenshots (six generated ones, 1280×800, qualities 20 to 90), by brightness against speed 6: −59%, +10%, −64%, −24%, +17% and −38%; by colour: −58%, +2%, −62%, −45%, −6% and −45%.
 
+### AVIF: photos and screenshots after editing
+
+The 11 photos and 6 screenshots above, changed the way pictures are changed before they reach the library: for photos dark (levels down to about a fifth), noisy (σ = 8), soft (Gaussian blur of 3 px) and saved as JPEG 50, 75 and 90 by Pillow; for screenshots enlarged 1.5 times (smooth) and twice (by pixels), saved as JPEG 50, 75 and 90, and enlarged 1.5 times and then saved as JPEG 75. 119 pictures, each coded by this library at qualities 50 to 90 in the mode it chooses, and by libaom through jSquash at speed 6 at qualities 10 to 95, compared as above. 0.3.1 against 0.3.0, the geometric mean of each group, brightness (SSIM) / colour (PSNR of R, G, B), against speed 6:
+
+| Pictures | How many | 0.3.0 took for drawings | 0.3.0 | 0.3.1 |
+| --- | --- | --- | --- | --- |
+| Photos as they are | 11 | 0 | +5.8% / −2.3% | the same |
+| Dark | 11 | 7 | +3.2% / −13.3% | −10.2% / −12.1% |
+| Noisy | 11 | 0 | +4.9% / −8.2% | the same |
+| Soft | 11 | 2 | +16.4% / −4.1% | +6.3% / −6.5% |
+| JPEG 50 | 11 | 7 | +21.4% / +0.6% | +12.3% / +8.3% |
+| JPEG 75 | 11 | 5 | +26.7% / +1.1% | +6.9% / +1.6% |
+| JPEG 90 | 11 | 5 | +25.4% / +0.1% | +4.3% / −1.9% |
+| Screenshots, JPEG 50, 75 and 90 | 18 | 18 | −5.9% … −11.6% / −8.1% … −18.3% | the same |
+| Screenshots enlarged 1.5 times | 6 | 6 | −17.4% / −31.2% | the same |
+| Screenshots enlarged twice | 6 | 6 | two files of six did not open | −42.4% / −51.6% |
+| Screenshots enlarged 1.5 times, JPEG 75 | 6 | 6 | +6.1% / −5.7% | +6.9% / −3.3% |
+
+- The 26 photos that 0.3.0 coded as drawings: at equal SSIM against speed 6 +38.5% on average and up to +180% (p09 as JPEG 75); now +4.7% on average and up to +71% (p09 as JPEG 50, a flat sky, where SSIM barely moves). The drawing mode made them 4% to 95% larger at equal SSIM; by colour it was between 22% smaller and 13% larger, so a photo coded as a photo now loses some colour quality per byte when it is saved as JPEG 50.
+- On screenshots the drawing mode stays: coded as photos they would be up to 5.2 times larger at equal SSIM.
+- Two screenshots enlarged twice (2560×1600) came out of 0.3.0 as files that no decoder opened: two neighbouring blocks copied from places more than 2048 pixels apart, a difference AV1 cannot write. 0.3.1 does not choose such a copy.
+- The photos made dark or soft and then saved as JPEG 75 were only sorted, not measured against libaom: all 22 are photos now; 0.3.0 took 18 of them for drawings.
+
 ### AVIF on an iPhone
 
 Safari 27.2 on an iPhone that reports 4 cores, the manual page over plain http with "Enhanced Security Heuristics" turned off (see below), a 12-megapixel picture at quality 80, two runs each, every run starting new workers:
@@ -545,7 +568,7 @@ Safari 27.2 on an iPhone that reports 4 cores, the manual page over plain http w
 
 These numbers were taken with the Safari feature flag "Enhanced Security Heuristics" turned off, because the page came over plain http from a computer on the local network. With Safari as it ships, the same page ran dozens of times slower: 15.1 s for the 12-megapixel JPEG and 29.2 s for the WebP, in Safari and in Chrome for iOS alike. iOS 27 runs JavaScript without its compiler on pages that are not served securely, and this is intended: WebKit engineers say so in [WebKit bug 324968](https://bugs.webkit.org/show_bug.cgi?id=324968), as part of the protection that this flag controls. Over https, as a real site is served, the speed was not measured; it is expected to be the fast one. On a page served over plain http, expect the slow one. While encoding, the encoder holds the symbols of the picture until its Huffman tables are known: about three times the size of the finished file (16 MB for a 12-megapixel photo at quality 80), on top of the pixels.
 
-- Not measured: a current Firefox (only version 101 was at hand; it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Safari on iPhone, Chrome on Android, Safari without `OffscreenCanvas`. The manual page shows what the check finds and measures the quality in the browser in front of you.
+- Not measured: a current Firefox (only version 101 was at hand; it cannot run `convertImage` at all, because it does not know `imageOrientation: 'from-image'`), Chrome on Android, Safari without `OffscreenCanvas`. The manual page shows what the check finds and measures the quality in the browser in front of you.
 
 ## How the encoder works
 
@@ -628,8 +651,8 @@ What was run where, for this version:
 | Chrome 158, macOS | The manual page (all checks), the apps built with Vite, webpack, Next and no bundler, both React hooks, JPEG with the worker blocked; AVIF by the browser and HEIC through the video decoder: tiles, transparency, every turn and mirror, resizing, metadata, 12 megapixels; AVIF output: all checks of the manual page, the JavaScript version under a strict Content-Security-Policy, 1, 2 and 4 workers, speed | Speed of the AVIF encoder as JavaScript |
 | Safari 27.2, macOS | The manual page (all checks), JPEG with the worker blocked, the same JPEG bytes as Chrome on 11 photos; quality and speed of shrinking; AVIF and HEIC by the browser; AVIF output: all checks of the manual page, 1, 2 and 4 workers, speed | The apps built with bundlers, the React hooks, HEIC through the video decoder (Safari opens it itself) |
 | Firefox | | Everything, the JPEG encoder and AVIF and HEIC input included. Only version 101 was at hand, and it cannot run `convertImage`: it does not know `imageOrientation: 'from-image'` |
-| Chrome 159 and Safari 27.2, iPhone | The manual page (all checks, in Chrome and, for this release, in Safari), speed of both encoders up to 12 megapixels over plain http, with and without Safari's protection for such pages; speed of the AVIF encoder at 12 megapixels with 1, 2 and 4 workers (Safari) | A page served over https, memory with large photos, real HEIC photos from a camera |
-| Safari on iPhone and iPad, Chrome on Android | | Everything, speed and memory with large photos included |
+| Chrome 159 and Safari 27.2, iPhone | The manual page (all checks, in Chrome and in Safari), speed of both encoders up to 12 megapixels over plain http, with and without Safari's protection for such pages; speed of the AVIF encoder at 12 megapixels with 1, 2 and 4 workers (Safari) | A page served over https, memory with large photos, real HEIC photos from a camera |
+| Safari on iPad, Chrome on Android | | Everything, speed and memory with large photos included |
 
 `npm run manual` serves the page that runs these checks in the browser in front of you.
 

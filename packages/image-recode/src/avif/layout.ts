@@ -87,27 +87,66 @@ const SCREEN = 1,
 export const FULL_CHROMA = 4;
 
 /**
- * Whether the picture looks drawn rather than photographed: at least 30% of
- * its 8x8 blocks, every third one each way, have one colour or up to 8. On
- * photos even of a clear sky that is at most about 10%; on screenshots,
- * diagrams and pages with photos in them 49% and more.
+ * Whether the picture looks drawn rather than photographed. Looked at: its
+ * 8x8 blocks, every third one each way.
+ * - At least 30% of them have one colour or up to 8. On screenshots, diagrams
+ *   and pages with photos in them that is 49% and more; but also on smooth,
+ *   dark and JPEG-saved photos, which 0.3.0 took for drawings.
+ * - And either drawn edges: of the blocks whose brightness spans 64 levels or
+ *   more, at least 35% have one exact colour in 16 of their 64 pixels (the
+ *   ink of text and lines; a photo's edges have none), or no soft shading: at
+ *   most 5% of all blocks span 4 to 23 levels, while at least 2% span 64 or
+ *   more (an enlarged or re-saved screenshot keeps its flat areas and its
+ *   text; a photo, dark or not, shades softly or has no strong edges at all).
+ * Each block's colours are sorted, so that their count and the most common
+ * one come from one pass.
  */
 export function drawn(data: Uint8Array | Uint8ClampedArray, width: number, height: number): boolean {
-  const seen: number[] = [];
-  let few = 0,
-    all = 0;
+  const colours = new Int32Array(64);
+  let all = 0,
+    few = 0,
+    wide = 0,
+    inked = 0,
+    soft = 0;
   for (let by = 0; by + 8 <= height; by += 24)
     for (let bx = 0; bx + 8 <= width; bx += 24, all++) {
-      seen.length = 0;
-      for (let y = 0; y < 8 && seen.length <= 8; y++)
-        for (let x = 0; x < 8 && seen.length <= 8; x++) {
+      let low = 255,
+        high = 0;
+      for (let y = 0; y < 8; y++)
+        for (let x = 0; x < 8; x++) {
           const i = ((by + y) * width + bx + x) * 4;
-          const v = data[i]! | (data[i + 1]! << 8) | (data[i + 2]! << 16);
-          if (!seen.includes(v)) seen.push(v);
+          const r = data[i]!,
+            g = data[i + 1]!,
+            b = data[i + 2]!;
+          colours[y * 8 + x] = r | (g << 8) | (b << 16);
+          const luma = (19595 * r + 38470 * g + 7471 * b + 32768) >> 16;
+          if (luma < low) low = luma;
+          if (luma > high) high = luma;
         }
-      if (seen.length <= 8) few++;
+      colours.sort();
+      let distinct = 1,
+        run = 1,
+        most = 1;
+      for (let k = 1; k < 64; k++) {
+        if (colours[k] === colours[k - 1]) {
+          run++;
+          if (run > most) most = run;
+        } else {
+          distinct++;
+          run = 1;
+        }
+      }
+      if (distinct <= 8) few++;
+      const span = high - low;
+      if (span >= 64) {
+        wide++;
+        if (most >= 16) inked++;
+      } else if (span >= 4 && span <= 23) {
+        soft++;
+      }
     }
-  return few >= 0.3 * all && all > 0;
+  if (!all || few < 0.3 * all) return false;
+  return (wide > 0 && inked >= 0.35 * wide) || (soft <= 0.05 * all && wide >= 0.02 * all);
 }
 
 /** The flags of begin( ) for a picture: the screen tools and full chroma for a drawn one, unless the options say. */

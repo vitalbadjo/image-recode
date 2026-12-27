@@ -11,6 +11,7 @@ import { after, test } from 'node:test';
 import { parseHeif } from '../../src/heif/boxes.ts';
 import { type Av1Module, type RawImage, drawn, encodeAvif, instantiate } from '../../src/avif/encode.ts';
 import { makeImage } from '../fixtures/synthetic.ts';
+import { blurred, dark, enlarged, smoothPhoto, throughJpeg } from '../fixtures/variants.ts';
 
 const dav1d = ((): string | undefined => {
   try {
@@ -165,6 +166,35 @@ test('a screenshot is told from a photo: the screen tools and full colour for on
   assert.ok(half.brands.includes('MA1B'), 'chroma 4:2:0 asked for: profile 0');
 });
 
+test('dark, soft and re-saved photos are photos; enlarged and re-saved screenshots are screenshots', () => {
+  // 0.3.0 took a photo for a drawing when 30% of its blocks had at most 8 colours, as smooth, dark and
+  // JPEG-saved photos do; in the drawing mode such a photo came out up to 42% larger at equal SSIM.
+  const photo = smoothPhoto(480, 320);
+  const screen = makeImage('screen', 480, 320);
+  const photos = {
+    photo,
+    dark: dark(photo),
+    blurred: blurred(photo),
+    'JPEG 50': throughJpeg(photo, 50),
+    'JPEG 75': throughJpeg(photo, 75),
+    'JPEG 90': throughJpeg(photo, 90),
+    'dark, JPEG 75': throughJpeg(dark(photo), 75),
+    'blurred, JPEG 75': throughJpeg(blurred(photo), 75),
+    'grain (scene)': makeImage('scene', 480, 320),
+  };
+  const screens = {
+    screen,
+    'enlarged 1.5 times': enlarged(screen, 1.5, true),
+    'enlarged twice': enlarged(screen, 2, false),
+    'JPEG 50': throughJpeg(screen, 50),
+    'JPEG 75': throughJpeg(screen, 75),
+    'JPEG 90': throughJpeg(screen, 90),
+    'enlarged 1.5 times, JPEG 75': throughJpeg(enlarged(screen, 1.5, true), 75),
+  };
+  for (const [name, image] of Object.entries(photos)) assert.equal(drawn(image.data, image.width, image.height), false, `photo, ${name}`);
+  for (const [name, image] of Object.entries(screens)) assert.equal(drawn(image.data, image.width, image.height), true, `screenshot, ${name}`);
+});
+
 test('screenshots: palettes, copies of earlier blocks, identity transforms, and the decoder agrees', { skip: !dav1d && 'dav1d is not installed' }, async () => {
   for (const [width, height, quality, chroma] of [
     [640, 400, 80, undefined],
@@ -178,6 +208,32 @@ test('screenshots: palettes, copies of earlier blocks, identity transforms, and 
     const named = `${width}x${height} at ${quality} ${chroma ?? '4:4:4'}: palette ${av1.count(8)}, copies ${av1.count(9)}, identity ${av1.count(10)}`;
     for (const kind of [8, 9]) assert.ok(av1.count(kind) > 0, named);
     assert.equal(differences(av1, decodeWithDav1d(file), width, height, chroma ? 1 : 0), 0, named);
+  }
+});
+
+test('two copies side by side whose vectors are more than 2048 samples apart: the second is not written against the first', { skip: !dav1d && 'dav1d is not installed' }, async () => {
+  // 0.3.0 wrote such a difference with a vector class AV1 does not have; dav1d refused the file. It took a picture
+  // wider than 2048 and copies from far up and to the right, as on a 2560x1600 screenshot.
+  const width = 2560, height = 512;
+  const data = new Uint8Array(width * height * 4).fill(255);
+  let seed = 0;
+  const next = (): number => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) & 255;
+  const patch = (x0: number, y0: number, from: number): void => {
+    seed = from;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) data.set([next(), next(), next()], ((y0 + y) * width + x0 + x) * 4);
+  };
+  for (let k = 0; k < 4; k++) {
+    const x = 384 + k * 64;
+    patch(x + 1800, 16, 10 + k); // from 1800 samples to the right, seven superblock rows up
+    patch(x, 464, 10 + k);
+    patch(x + 16 - 350, 16, 60 + k); // beside it, from 350 samples to the left
+    patch(x + 16, 464, 60 + k);
+  }
+  for (const quality of [30, 60, 90]) {
+    const av1 = await instantiate();
+    const file = await encodeAvif({ data, width, height }, { quality, tools: 3, chroma: '4:4:4' }, av1);
+    assert.ok(av1.count(9) >= 8, `quality ${quality}: ${av1.count(9)} copies`);
+    assert.equal(differences(av1, decodeWithDav1d(file), width, height, 0), 0, `quality ${quality}`);
   }
 });
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 (not released yet)
+
+**AVIF fixes.**
+
+- Dark, soft and JPEG-saved photos are coded as photos again. 0.3.0 took a picture for a drawing when 30% of its 8×8 blocks had at most 8 colours, as such photos have too, and coded them with the screen tools: up to 2.8 times larger than libaom at speed 6 at equal SSIM. The encoder now also wants drawn edges (blocks of high contrast where one exact colour fills 16 of 64 pixels) or no soft shading. Of 99 photos made from the 11 test photos (dark, noisy, soft, JPEG 50, 75 and 90), 0.3.0 took 44 for drawings, 0.3.1 none; screenshots, enlarged and saved as JPEG too, keep the drawing mode, all but one of 42 (enlarged 1.5 times and saved as JPEG 75, now 3% larger at equal SSIM). On the 26 photos measured, the file at equal SSIM against libaom at speed 6 went from +38.5% on average (up to +180%) to +4.7% (up to +71%).
+- Screenshots wider than 2048 pixels no longer come out as files that do not open. Two blocks side by side could copy from places more than 2048 pixels apart, which AV1 cannot write; two of six screenshots enlarged to 2560×1600 were broken in 0.3.0.
+- README: the AVIF measurements of photos and screenshots after editing, the four outputs, the iPhone checks; `avif` and `heic` among the package keywords.
+
 ## 0.3.0 (2026-12-27)
 
 **AVIF output.** `to: 'avif'` writes AVIF with the library's own encoder: C built to WebAssembly (53.25 KB gzipped, fetched only for `to: 'avif'`), in up to four workers.

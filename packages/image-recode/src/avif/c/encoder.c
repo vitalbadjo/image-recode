@@ -2034,6 +2034,8 @@ static SMALL NOINLINE int choose_copy(Frame *f, int r, int c, int bsl, Mode *m) 
   const unsigned char *block = f->source[0] + y * stride + x;
   for (int at = h < 0 ? -1 : f->hash_head[h], steps = 0; at >= 0 && steps < CHAIN && count < 8; at = f->hash_next[at], steps++) {
     int sy = at / stride + f->y0, sx = at % stride, dr = sy - y, dc = sx - x;
+    // read_mv_component( ) reaches 2048 samples at most (MV_CLASS_10): a vector further from the prediction cannot be written.
+    if (iabs(dr - mv_row(pred)) > 2048 || iabs(dc - mv_col(pred)) > 2048) continue;
     if (!copy_valid(f, r, c, bsl, dr, dc)) continue;
     const unsigned char *other = f->source[0] + sy * stride + sx;
     int same = 1;
