@@ -17,6 +17,7 @@ import {
 } from './container.ts';
 import { MetadataError } from './errors.ts';
 import { heifFormat, heifMetadata } from './heif.ts';
+import { findMpf, hasHdr, hdrIn, nestedPictures } from './mpf.ts';
 import { detectFormat } from './signature.ts';
 import { Tiff, type Entry } from './tiff.ts';
 
@@ -293,13 +294,22 @@ const SYNTAX = /^(?:xmlns(?::|$)|xml:|rdf:(?:about|parseType|nodeID|ID|datatype)
 const byteLength = (text: string): number => new TextEncoder().encode(text).length;
 
 /** The properties of an XMP packet: attributes and child elements of each top-level description. */
-function listXmp(xml: string, size: number, add: Add): void {
+/**
+ * @param hdr a JPEG: stripMetadata keeps the properties of an HDR gain map there, so they are not listed
+ */
+function listXmp(xml: string, size: number, add: Add, hdr = false): void {
+  const kept = hdr && hasHdr(xml) ? new RegExp(`^${hdrIn(xml)}:`) : null;
   const stack: string[] = [];
   let top = -1;
   let property: { name: string; depth: number; start: number; parts: string[] } | null = null;
   let listed = 0;
   const finish = (end: number): void => {
     if (!property) return;
+    if (kept?.test(property.name)) {
+      listed++;
+      property = null;
+      return;
+    }
     add('xmp', property.name, byteLength(xml.slice(property.start, end)), property.parts.join(', '));
     listed++;
     property = null;
@@ -329,7 +339,7 @@ function listXmp(xml: string, size: number, add: Add): void {
     } else if (name === 'rdf:Description' && stack[stack.length - 1] === 'rdf:RDF') {
       top = empty ? -1 : stack.length + 1;
       for (const [key, value, pair] of values) {
-        add('xmp', key, byteLength(pair), value);
+        if (!kept?.test(key)) add('xmp', key, byteLength(pair), value);
         listed++;
       }
     } else if (top >= 0 && stack.length === top) {
@@ -402,7 +412,7 @@ function listJpeg(file: Uint8Array, add: Add): void {
   const segment = (marker: number, payload: Uint8Array): void => {
     const size = payload.length;
     if (marker === 0xe1 && startsWith(payload, EXIF_PREFIX)) listExif(payload.subarray(EXIF_PREFIX.length), add);
-    else if (marker === 0xe1 && startsWith(payload, XMP_PREFIX)) listXmp(utf8(payload.subarray(XMP_PREFIX.length)), size, add);
+    else if (marker === 0xe1 && startsWith(payload, XMP_PREFIX)) listXmp(utf8(payload.subarray(XMP_PREFIX.length)), size, add, true);
     else if (marker === 0xe1 && startsWith(payload, XMP_EXTENSION_PREFIX)) {
       if (extended) extended.size += size;
       else extended = add('xmp', 'Extended XMP', size);
@@ -448,6 +458,16 @@ function listJpeg(file: Uint8Array, add: Add): void {
     if (marker === 0xd9) {
       for (const [m, payload] of later) segment(m, payload);
       if (!afterMpf && at + 2 < file.length) add('other', 'Data after the image', file.length - at - 2);
+      // The pictures after the first, found through the index.
+      if (afterMpf) {
+        const mpf = findMpf(file);
+        try {
+          for (const [start, end] of nestedPictures(file, mpf)) listNested(file, start, end, segment);
+        } catch {
+          // stripMetadata refuses this file: say so, so that it never looks clean.
+          add('other', 'Damaged multi-picture index', ((file[mpf - 2] << 8) | file[mpf - 1]) - 2);
+        }
+      }
       break;
     }
     if (marker === 0xff) {
@@ -477,6 +497,25 @@ function listJpeg(file: Uint8Array, add: Add): void {
     at = end;
   }
   if (jumbf && signed) Object.assign(jumbf, { source: 'content-credentials', name: 'Content Credentials' } as const);
+}
+
+/** The segments of a picture after the first that stripMetadata empties, as `segment` lists them. */
+function listNested(file: Uint8Array, start: number, end: number, segment: (marker: number, payload: Uint8Array) => void): void {
+  for (let at = start + 2; at + 4 <= end && file[at] === 0xff; ) {
+    const marker = file[at + 1];
+    if (marker === 0xda || marker === 0xd9) break;
+    if (marker === 0xff || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      at += marker === 0xff ? 1 : 2;
+      continue;
+    }
+    const next = at + 2 + ((file[at + 2] << 8) | file[at + 3]);
+    if (next > end) break;
+    const payload = file.subarray(at + 4, next);
+    const app = marker >= 0xe0 && marker <= 0xef;
+    const kept = marker === 0xe2 || marker === 0xee || (marker === 0xe0 && startsWith(payload, JFIF));
+    if ((app || marker === 0xfe) && !kept && !(marker === 0xfe && payload.every((b) => !b))) segment(marker, payload);
+    at = next;
+  }
 }
 
 // ---- PNG -----------------------------------------------------------------

@@ -89,7 +89,7 @@ const richJpeg = (little = true): Uint8Array =>
 const multiPicture = (): Uint8Array =>
   concat(
     Uint8Array.of(0xff, 0xd8),
-    segment(0xe2, concat(ascii('MPF\0'), new Uint8Array(16))),
+    segment(0xe2, concat(ascii('MPF\0'), Uint8Array.of(0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x02, 0xb0, 7, 0, 16, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))),
     exifSegment(sampleExif()),
     segment(0xfe, ascii('behind the index')),
     segment(0xfe, new Uint8Array(12)),

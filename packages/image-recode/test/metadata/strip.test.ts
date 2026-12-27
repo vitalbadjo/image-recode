@@ -224,7 +224,8 @@ test('a file without metadata comes back as the same array', { skip }, () => {
 test('a multi-picture JPEG: nothing behind the index moves', () => {
   // Start, EXIF, the multi-picture index, XMP and a comment behind it, a scan, the end, then a second picture.
   const tail = concat(Uint8Array.of(0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9), ascii('SECOND-PICTURE-BYTES'));
-  const mpf = segment(0xe2, concat(ascii('MPF\0'), ascii('II*\0'), new Uint8Array(12)));
+  // A valid index that lists only the first picture: the bytes after it are not a picture of the index.
+  const mpf = segment(0xe2, concat(ascii('MPF\0'), Uint8Array.of(0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x02, 0xb0, 7, 0, 16, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)));
   const input = concat(
     Uint8Array.of(0xff, 0xd8),
     segment(0xe1, concat(ascii('Exif\0\0'), sampleExif({ orientation: 1 }))),

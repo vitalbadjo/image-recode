@@ -2,6 +2,7 @@
 
 ## 0.3.0 (not released yet)
 
+- JPEG with more than one picture (MPF: HDR gain maps, second views): `stripMetadata` and `listMetadata` reach the pictures after the first, whose GPS stayed before. Their metadata becomes empty comments of the same length. XMP of an HDR gain map keeps only its own properties, so HDR photos stay HDR. A changed or removed place goes from every picture. A damaged index is `damaged` for `stripMetadata` and an entry in `listMetadata`.
 - HEIC and AVIF: `readMetadata`, `editMetadata`, `stripMetadata`, `listMetadata` and `inspectMetadata` work on them. `stripMetadata` keeps the length of the file and every offset in it, and keeps the XMP of auxiliary pictures, so HDR photos stay HDR. `editMetadata` adds the new blocks at the end; `orientation` cannot be edited. Content Credentials in a `uuid` box are found and removed. `inspectMetadata().format` can be `'heic'` or `'avif'`; the type `MetadataFormat` names all five.
 
 ## 0.2.0 (2026-12-27)

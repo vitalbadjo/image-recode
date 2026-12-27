@@ -5,7 +5,8 @@
 
 import { MetadataError } from './errors.ts';
 import { detectFormat } from './signature.ts';
-import { EXIF_PREFIX, ascii, concat, crc32, readBlocks, startsWith, tagAt, webpChunks, writeWebp } from './container.ts';
+import { EXIF_PREFIX, XMP_PREFIX as XMP, ascii, concat, crc32, readBlocks, startsWith, tagAt, webpChunks, writeWebp } from './container.ts';
+import { hdrOnly, stripNested } from './mpf.ts';
 import { Tiff } from './tiff.ts';
 
 const JFIF = ascii('JFIF\0');
@@ -95,7 +96,13 @@ function stripJpeg(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
       marker === 0xe2 ||
       marker === 0xee ||
       (marker === 0xe0 && startsWith(payload, JFIF));
-    if (keep) {
+    // XMP that says how to use an HDR gain map keeps those properties and nothing else.
+    const hdr = marker === 0xe1 && startsWith(payload, XMP) ? hdrOnly(payload.subarray(XMP.length)) : null;
+    if (hdr) {
+      const segment = file.slice(at, end);
+      segment.set(hdr, 4 + XMP.length);
+      parts.push(segment);
+    } else if (keep) {
       parts.push(file.subarray(at, end));
       if (marker === 0xe0 && parts.length === 2) front = 2;
       if (marker === 0xe2 && startsWith(payload, MPF)) afterMpf = true;
@@ -114,7 +121,10 @@ function stripJpeg(file: Uint8Array, exif: Uint8Array | null): Uint8Array {
     const length = 2 + EXIF_PREFIX.length + exif.length;
     parts.splice(front, 0, Uint8Array.of(0xff, 0xe1, length >> 8, length & 255), EXIF_PREFIX, exif);
   }
-  return concat(parts);
+  const out = concat(parts);
+  // The pictures after the first: their metadata becomes empty comments, so the index stays right.
+  if (afterMpf) stripNested(out);
+  return out;
 }
 
 function stripPng(file: Uint8Array, exif: Uint8Array | null): Uint8Array {

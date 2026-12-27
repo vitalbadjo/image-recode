@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- `stripMetadata` on a multi-picture JPEG (an HDR photo with its gain map, a second view) now also cleans the pictures after the first: their EXIF, XMP, comments and other application segments become empty comments of the same length, so the index stays right. Before, GPS of a second picture stayed. XMP that describes an HDR gain map keeps only those properties, so an HDR photo stays HDR; before, the first picture lost them. A damaged index is an error (`metadata-invalid`). Changing or removing the place also removes it from the other pictures.
+
 ## 0.3.2 (2026-12-27)
 
 **Documentation only, the code is the same as in 0.3.1.**

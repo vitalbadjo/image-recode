@@ -71,6 +71,10 @@ The picture data is never moved by `stripMetadata` and never rewritten by either
 
 The rules in full, with what is and is not handled, are in the [documentation of image-recode](https://github.com/vitalbadjo/image-recode/blob/main/docs/metadata.md#editing-metadata): the code is the same.
 
+### JPEG with more than one picture
+
+HDR photos keep a gain map after the main picture, some cameras a second view; a multi-picture index (MPF) says where. `stripMetadata` cleans those pictures too: their EXIF, XMP, comments and other application segments become empty comments of the same length, so the index stays right; APP2 and APP14 stay. XMP that describes an HDR gain map keeps those properties and nothing else (`hdrgm`, `HDRGainMap`, and Apple's `apdi` description of the auxiliary picture), so an HDR photo stays HDR. `editMetadata` with `location` removes the place from the other pictures as well. An index that points outside the file or not at a picture: `stripMetadata` refuses with `damaged`, and `listMetadata` lists a `Damaged multi-picture index` entry, so the file never looks clean.
+
 ### listMetadata
 
 For a "what does this file give away" screen: all the metadata, not only the fields `editMetadata` can change.

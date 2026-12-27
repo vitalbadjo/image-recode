@@ -250,5 +250,38 @@ export async function runChecks() {
     });
   }
 
+  await check('A JPEG with a second picture (MPF): strip empties both, the index stays right, both pictures open', async () => {
+    const picture = await encoded('image/jpeg');
+    if (!picture) return 'this browser cannot write JPEG';
+    const jpegBytes = new Uint8Array(await picture.arrayBuffer());
+    const app = (marker, data) => concat(Uint8Array.of(0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 255), data);
+    const secret = (who) => app(0xe1, concat(ascii('http://ns.adobe.com/xap/1.0/\0'), ascii(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" hdrgm:Version="1.0" dc:source="${who}"/></rdf:RDF></x:xmpmeta>`)));
+    const second = concat(jpegBytes.subarray(0, 2), secret('Second secret'), app(0xfe, ascii('camera comment')), jpegBytes.subarray(2));
+    const be = (n, size) => Array.from({ length: size }, (_, i) => (n >>> (8 * (size - 1 - i))) & 255);
+    const build = (offset) => {
+      const tiff = Uint8Array.from([...ascii('MM'), ...be(42, 2), ...be(8, 4), ...be(1, 2), ...be(0xb002, 2), ...be(7, 2), ...be(32, 4), ...be(26, 4), ...be(0, 4), ...be(0x30000, 4), ...be(0, 4), ...be(0, 4), 0, 0, 0, 0, ...be(0, 4), ...be(second.length, 4), ...be(offset, 4), 0, 0, 0, 0]);
+      const head = concat(jpegBytes.subarray(0, 2), secret('First secret'), app(0xe2, concat(ascii('MPF\0'), tiff)));
+      const whole = concat(head, jpegBytes.subarray(2), second);
+      const want = head.length + jpegBytes.length - 2 - (head.length - tiff.length);
+      return want === offset ? whole : build(want);
+    };
+    const source = new File([build(0)], 'hdr.jpg', { type: 'image/jpeg' });
+    const listed = (await listMetadata(source)).map((entry) => entry.name);
+    expect(listed.filter((name) => name === 'dc:source').length === 2 && listed.includes('Comment'), `listed: ${listed}`);
+    const { file: stripped } = await stripMetadata(source);
+    const out = new Uint8Array(await stripped.arrayBuffer());
+    const all = await text(stripped);
+    expect(!all.includes('secret') && !all.includes('camera comment'), 'something of the second picture is left');
+    expect(all.includes('hdrgm:Version="1.0"'), 'the gain-map version is gone');
+    expect((await listMetadata(stripped)).length === 0, `left: ${JSON.stringify(await listMetadata(stripped))}`);
+    const nested = new Blob([out.subarray(out.length - second.length)], { type: 'image/jpeg' });
+    for (const blob of [stripped, nested]) {
+      const bitmap = await createImageBitmap(blob);
+      expect(bitmap.width === 64 && bitmap.height === 48, `decoded as ${bitmap.width}x${bitmap.height}`);
+      bitmap.close();
+    }
+    return `${source.size} B, stripped ${stripped.size} B; both pictures open`;
+  });
+
   return results;
 }

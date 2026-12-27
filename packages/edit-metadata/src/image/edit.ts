@@ -6,6 +6,8 @@ import type { MetadataEdit, MetadataValues } from './types.ts';
 import { readBlocks } from './container.ts';
 import { checkEdit, editExif, readExif } from './fields.ts';
 import { stripIptc } from './iptc.ts';
+import { findMpf } from './mpf.ts';
+import { unplaceNested } from './mpf-place.ts';
 import { changeBlocks, type BlockChange } from './replace.ts';
 import { editXmp, readXmp } from './xmp-fields.ts';
 
@@ -78,5 +80,12 @@ export function editFields(file: Uint8Array, edit: MetadataEdit): Uint8Array {
   // XMP is updated when the file has it, never created.
   if (blocks.xmp) change.xmp = editXmp(blocks.xmp, checked);
   if (format === 'jpeg') change.photoshop = (payload) => stripIptc(payload, checked);
-  return changeBlocks(file, format, change);
+  const out = changeBlocks(file, format, change);
+  // A new place, or none, also goes for the pictures after the first: an HDR gain map or a second view keeps its own GPS.
+  if (format === 'jpeg' && checked.location !== undefined && findMpf(out) >= 0) {
+    const copy = out === file ? file.slice() : out;
+    unplaceNested(copy);
+    return copy.every((byte, i) => byte === file[i]) && copy.length === file.length ? file : copy;
+  }
+  return out;
 }

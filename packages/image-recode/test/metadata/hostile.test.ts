@@ -313,7 +313,7 @@ test('stripMetadata cuts what follows the end of a JPEG or a PNG, and segments b
   // A multi-picture file keeps what follows: more pictures are stored there, at fixed distances.
   const multi = concat(
     Uint8Array.of(0xff, 0xd8),
-    segment(0xe2, concat(ascii('MPF\0'), new Uint8Array(20))),
+    segment(0xe2, concat(ascii('MPF\0'), Uint8Array.of(0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x02, 0xb0, 7, 0, 16, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))),
     scan(0x11),
     Uint8Array.of(0xff, 0xd9),
     trailer,
