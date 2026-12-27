@@ -3,6 +3,7 @@
 // Node: it needs only Blob, File, TextEncoder and TextDecoder.
 
 import { hasContentCredentials } from './c2pa.ts';
+import { readBlocks } from './container.ts';
 import { editFields, readFields } from './edit.ts';
 import { MetadataError, type MetadataErrorCode } from './errors.ts';
 import { EXTENSION, MIME, detectFormat, type ImageFormat } from './signature.ts';
@@ -48,6 +49,9 @@ async function bytesOf(source: Blob): Promise<Uint8Array> {
   return new Uint8Array(await source.arrayBuffer());
 }
 
+const same = (a: Uint8Array | undefined, b: Uint8Array | undefined): boolean =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((byte, i) => byte === b[i]));
+
 /** The changed bytes as a file with the name and type of the one they came from. */
 function rewrap(source: Blob, bytes: Uint8Array): File {
   const format = detectFormat(bytes);
@@ -70,8 +74,16 @@ export async function readMetadata(source: Blob): Promise<MetadataValues> {
  */
 export async function editMetadata(source: Blob, edit: MetadataEdit): Promise<{ file: File; warnings: MetadataWarning[] }> {
   const before = await bytesOf(source);
-  const after = editFields(before, edit);
   const format = detectFormat(before);
+  let after = editFields(before, edit);
+  // An edit that changes nothing gives the file back as it was, and breaks
+  // no signature. A WebP is rebuilt around its blocks, so there the blocks
+  // are compared and not the whole file.
+  if (format === 'webp' && after !== before) {
+    const [was, now] = [readBlocks(before), readBlocks(after)];
+    if (was && now && same(was.exif, now.exif) && same(was.xmp, now.xmp)) after = before;
+  }
+  if (same(after, before)) after = before;
   const broken = after !== before && format !== null && hasContentCredentials(before, format);
   return { file: rewrap(source, after), warnings: broken ? ['content-credentials-broken'] : [] };
 }
