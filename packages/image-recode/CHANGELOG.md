@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (not released yet)
+## 0.4.0 (2026-12-27)
 
 **Animated GIF.** A new entry, `image-recode/gif`: `convertGif(file, { to: 'gif' | 'webp', quality, resize, dither, signal })`. Written from the GIF89a specification and RFC 9649, in a worker, 10.74 KB gzipped (WebP output 3.35 KB more, plus the WebP encoder). Nothing of it reaches pages that do not import it.
 
