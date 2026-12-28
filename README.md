@@ -171,7 +171,8 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 3.12 KB |
+| Core | Always | 3.24 KB |
+| Size limit | Only with `maxBytes` | 1.85 KB |
 | WebP encoder | Only when the browser cannot write WebP | 13.35 KB |
 | GIF | Only if you import `image-recode/gif`; WebP output adds 3.35 KB and the WebP encoder | 10.74 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |

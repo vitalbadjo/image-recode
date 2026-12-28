@@ -2,11 +2,11 @@
 
 ## Not released yet
 
-**A size limit: `maxBytes`** in `convertImage` and `convertImages`, for every format. The file is never larger, EXIF and XMP included. `quality` becomes the highest quality tried; below it the quality goes down to 60, then the picture is drawn smaller from the original, with the quality kept between 60 and the highest. `fit: 'cover'` and `'contain'` keep their size and may go below 60 instead; PNG only changes its size. Above 3 megapixels the quality is first chosen on 1 megapixel of tiles taken over the whole picture, corrected after each full encode. A picture that cannot fit rejects with the new code `'over-limit'`; a wrong `maxBytes` is `'invalid-options'`; `signal` stops the search between passes. Details and the cost in passes: docs/usage.md.
+**A size limit: `maxBytes`** in `convertImage` and `convertImages`, for every format. The file is never larger, EXIF and XMP included. `quality` becomes the highest quality tried; below it the quality goes down to 60, then the picture is drawn smaller from the original, with the quality kept between 60 and the highest. `fit: 'cover'` and `'contain'` keep their size and may go below 60 instead; PNG only changes its size. Above 3 megapixels the quality is first chosen on 1 megapixel of tiles taken over the whole picture, corrected after each full encode. A smaller size keeps the curve of quality and bytes already found, with the side scaled by the power 1.5 (1.3 for AVIF), and a second reduction uses the power measured between the two sizes. A picture that cannot fit rejects with the new code `'over-limit'`; a wrong `maxBytes` is `'invalid-options'`; `signal` stops the search between passes. Details and the cost in passes: docs/usage.md.
 
 - The result now also has `width`, `height` and, except for PNG, `quality`: what the file was encoded with.
-- The search is loaded only with `maxBytes`: 1.56 KB gzipped. The core grows from 3,198 to 3,316 bytes (budget 3,320): the check of the option, the new fields of the result, and the encoding split into steps the search can repeat.
-- `test/browser/limit.html`: a page to check `maxBytes` in a browser and on a phone.
+- The search is loaded only with `maxBytes`: 1.85 KB gzipped. The core grows from 3,198 to 3,317 bytes (budget 3,320): the check of the option, the new fields of the result, and the encoding split into steps the search can repeat.
+- `test/browser/limit.html`: a page to check `maxBytes` in a browser and on a phone, with a summary to copy and your own photos; `npm run manual:lan:https` serves it over https on port 4175, for real times on an iPhone.
 
 ## 0.4.0 (2026-12-27)
 

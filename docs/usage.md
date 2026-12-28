@@ -178,7 +178,7 @@ const { file, quality, width, height } = await convertImage(photo, { to: 'webp',
 
 1. `quality` (default 80). If it fits, that is the result.
 2. A lower quality, down to 60, or down to `quality` if that is lower. Between two tries the next quality comes from a straight line through ln(bytes) of the two nearest, aimed at 95% of the limit. A result between 90% and 100% of the limit is taken.
-3. A smaller picture, drawn again from the original, not from the last try. Its side is scaled by (0.95 × limit / bytes at quality 70)^(1/1.7). Then the quality is chosen again between 60 and the highest, starting at 70. If the picture came out so small that even the highest quality leaves more than 10% of the limit unused, one step back up is tried, by how the bytes fell between the two sizes.
+3. A smaller picture, drawn again from the original, not from the last try. Its side is scaled by (0.95 × limit / bytes)^(1/1.5) for JPEG and WebP and ^(1/1.3) for AVIF, with the bytes of a full pass at the quality nearest 70. The curve of quality and bytes found at the larger size is kept: it is multiplied by the ratio of the areas to that power, and the first full pass at the new size corrects that factor, so no new probe is made. Once two full passes are known at a size, the line through them is used. If it has to be made smaller a second time, the power is the one measured between the two sizes already tried. If the picture came out so small that even the highest quality leaves more than 10% of the limit unused, one step back up is tried, aimed at quality 70, with a power of at least 1.8; if nothing fits there, the best earlier result is kept.
 
 **Large pictures.** Above 3 megapixels the quality is first chosen on a probe: 64 tiles of 128×128 pixels taken evenly over the picture, edges included, 1 megapixel in all. Its bytes are multiplied by the ratio of the areas. After each full encode that factor is corrected by what the whole picture really took. On 14 photos the tiles were off by −20% to +12%, the same at every quality. So when the probe says the lowest quality misses by less than 30%, the whole picture is tried at that quality before it is made smaller.
 
@@ -190,24 +190,26 @@ const { file, quality, width, height } = await convertImage(photo, { to: 'webp',
 
 | Format, limit | Full passes, mean / worst | By area, mean / worst | Time, mean / worst | Share of the limit where it applied |
 | --- | --- | --- | --- | --- |
-| JPEG 100 KB | 2.14 / 3 | 0.49 / 2.29 | 0.59 / 1.05 s | 94.7% (14 of 14) |
-| JPEG 200 KB | 2.00 / 3 | 0.52 / 1.26 | 0.59 / 1.23 s | 95.0% (11) |
-| JPEG 500 KB | 1.71 / 3 | 1.06 / 2.00 | 0.71 / 1.35 s | 95.5% (10) |
-| JPEG 1 MB | 1.29 / 2 | 1.24 / 2.00 | 0.44 / 1.16 s | 96.4% (6) |
+| JPEG 100 KB | 2.36 / 4 | 0.45 / 1.78 | 0.58 / 0.95 s | 95.0% (14 of 14) |
+| JPEG 200 KB | 1.86 / 4 | 0.48 / 1.23 | 0.44 / 0.74 s | 96.6% (11) |
+| JPEG 500 KB | 1.71 / 3 | 1.10 / 2.28 | 0.61 / 1.67 s | 95.9% (11) |
+| JPEG 1 MB | 1.29 / 2 | 1.26 / 2.00 | 0.44 / 1.17 s | 96.0% (7) |
 | JPEG 2 MB | 1.00 / 1 | 1.00 / 1.00 | 0.27 / 0.34 s | fits at quality 80 |
-| WebP 100 KB | 2.00 / 4 | 0.48 / 2.00 | 0.77 / 1.19 s | 95.1% (11) |
-| WebP 200 KB | 2.00 / 3 | 0.66 / 2.00 | 1.03 / 1.64 s | 94.9% (11) |
-| WebP 500 KB | 1.64 / 3 | 1.21 / 2.00 | 1.45 / 2.83 s | 96.2% (8) |
-| WebP 1 MB | 1.07 / 2 | 1.07 / 2.00 | 0.94 / 2.02 s | 95.5% (5) |
-| WebP 2 MB | 1.00 / 1 | 1.00 / 1.00 | 0.84 / 1.08 s | fits at quality 80 |
-| AVIF 100 KB | 2.21 / 4 | 0.54 / 1.00 | 3.11 / 4.28 s | 96.1% (11) |
-| AVIF 200 KB | 1.86 / 4 | 0.81 / 1.70 | 4.50 / 7.33 s | 95.8% (10) |
-| AVIF 500 KB | 1.14 / 2 | 1.09 / 1.63 | 5.13 / 12.27 s | 96.3% (6) |
-| AVIF 1 and 2 MB | 1.00 / 1 | 1.00 / 1.00 | 4.33 / 6.78 s | fits at quality 80 |
+| WebP 100 KB | 2.21 / 4 | 0.47 / 2.00 | 0.75 / 1.19 s | 95.6% (12) |
+| WebP 200 KB | 2.07 / 4 | 0.69 / 2.00 | 0.91 / 1.54 s | 93.9% (11) |
+| WebP 500 KB | 1.64 / 2 | 1.21 / 2.00 | 1.25 / 2.20 s | 96.6% (10) |
+| WebP 1 MB | 1.07 / 2 | 1.07 / 2.00 | 0.92 / 1.92 s | 95.5% (5) |
+| WebP 2 MB | 1.00 / 1 | 1.00 / 1.00 | 0.92 / 1.17 s | fits at quality 80 |
+| AVIF 100 KB | 2.00 / 4 | 0.46 / 1.00 | 2.48 / 3.26 s | 96.0% (11) |
+| AVIF 200 KB | 1.71 / 3 | 0.75 / 1.90 | 3.58 / 7.26 s | 95.3% (10) |
+| AVIF 500 KB | 1.29 / 3 | 1.19 / 2.36 | 5.51 / 15.49 s | 95.3% (7) |
+| AVIF 1 and 2 MB | 1.00 / 1 | 1.00 / 1.00 | 4.32 / 6.73 s | fits at quality 80 |
 
-No file came out larger than its limit. Where the limit applied, the smallest share was 90.0%. AVIF here runs in one thread; in the browser it uses up to four workers.
+No file came out larger than its limit. Where the limit applied, the smallest share was 90.8%. AVIF here runs in one thread, about 4 s a pass at 12 megapixels; in the browser it uses up to four workers, about 1.5 s a pass on an Apple M4 in Chrome 158 and Safari 27.2. The worst AVIF case, 15.5 s, is a photo that needed a full pass at quality 60, too large, then two passes at a smaller size. 8 photos straight from cameras (Pixel 2, OnePlus 8, Nikon D300 and D90, Panasonic DMC-TZ10, Pentax Q-S1, a DJI drone; 12 megapixels each) gave the same picture: 1.13 to 2.75 full passes on average by format and limit, never over the limit. In Chrome 158 with `metadata: 'keep'`, all 120 conversions of them were within the limit; the date and description came through in JPEG and WebP.
 
-The tiles add about one twelfth of a full pass each, usually two to five of them. The first time a smaller picture is drawn, its size is often too large: on these photos the bytes fell as the side to the power 1.5 (1.1 to 1.9), not 1.7. The next step then starts from the size measured.
+A Chrome window in the background, or one a browser extension is debugging (as tools that drive the browser do), is several times slower: the same AVIF pass took 3.9 s with the debugger on in every worker and 7.4 s in a background window with it, against 1.4 s without.
+
+The tiles add about one twelfth of a full pass each, usually two to five of them. The power is not fixed: on these photos it was 0.85 to 1.5 between 12 and 6 megapixels, 1.6 to 2.7 near 1 megapixel, and 1.3 to 1.8 over the whole way from 12 to 0.75 megapixels; for screenshots it is lower. So the first smaller size is often a little off, and the passes on average are about as many as with a fixed 1.7: fewer at 200 and 500 KB, more at 100 KB for JPEG and WebP.
 
 ## Errors
 
