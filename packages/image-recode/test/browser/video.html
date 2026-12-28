@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>image-recode: video check</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 16px; max-width: 1100px; }
+  h2 { font-size: 17px; margin: 24px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  figure { margin: 0; width: min(480px, 100%); }
+  figure canvas, figure video, figure img { width: 100%; height: auto; background: #888; display: block; }
+  figcaption { font-size: 13px; color: #444; }
+  pre { background: #f4f4f4; padding: 8px; white-space: pre-wrap; font-size: 12px; }
+  .pass { color: #070; font-weight: 600; } .fail { color: #b00; font-weight: 600; }
+  button, input { font-size: 15px; }
+</style>
+</head>
+<body>
+<h1>Video check</h1>
+<p>Pick a video: an iPhone clip (HDR, HLG, 10 bits) is the main case. The page shows the same frame drawn several ways, with its mean brightness, then times the frame readers and, once the library has <code>convertVideo</code>, makes a GIF and a WebP.</p>
+<p><input type="file" id="file" accept="video/*,.mov,.mp4,.m4v,.webm"> <label>frame at <input id="at" type="number" value="1" step="0.1" min="0" style="width:5em"> s</label> <button id="copy" disabled>Copy summary</button></p>
+<pre id="env"></pre>
+
+<h2>1. The file</h2>
+<pre id="info">—</pre>
+
+<h2>2. One frame, drawn several ways</h2>
+<p>A: the <code>&lt;video&gt;</code> element itself (on an HDR screen it may be brighter than any picture). B: the element drawn on a canvas, the browser's own SDR picture. C: a WebCodecs frame drawn on a canvas. D: this library's own HDR → SDR from the decoded planes (HDR white 203 cd/m² = white, soft highlights, BT.2020 → sRGB). E: the frame copied as RGBA by the browser, where it can. F: what convertVideo uses: D where the planes can be read, else the browser's drawing with its HDR curve measured on a grey ramp and undone.</p>
+<div class="row" id="frames"></div>
+<pre id="colour">—</pre>
+
+<h2>3. Reading frames</h2>
+<pre id="speed">—</pre>
+
+<h2>4. convertVideo</h2>
+<div class="row" id="outputs"></div>
+<pre id="convert">—</pre>
+
+<script type="module">
+import { readMp4, blobSource } from '/dist/video/mp4.js';
+import { convertPlanes, hdrTransfer, hdrTransferName, readsFormat } from '/dist/video/colour.js';
+import { framePicture } from '/dist/video/pixels.js';
+import { placeFrame } from '/dist/gif/place.js';
+
+const $ = (id) => document.getElementById(id);
+const summary = [];
+const say = (id, text) => {
+  $(id).textContent = text;
+  const at = summary.findIndex((s) => s.startsWith(`[${id}]`));
+  if (at >= 0) summary[at] = `[${id}]\n${text}`;
+  else summary.push(`[${id}]\n${text}`);
+};
+const env = [
+  `${navigator.userAgent}`,
+  `secure context: ${isSecureContext}, VideoDecoder: ${typeof VideoDecoder !== 'undefined'}, requestVideoFrameCallback: ${'requestVideoFrameCallback' in HTMLVideoElement.prototype}, screen HDR: ${matchMedia('(dynamic-range: high)').matches}, gamut p3: ${matchMedia('(color-gamut: p3)').matches}`,
+  isSecureContext ? '' : 'Not a secure context (plain http on a LAN address): WebCodecs is not available here, only the <video> path.',
+].filter(Boolean).join('\n');
+$('env').textContent = env;
+summary.push(env);
+$('copy').onclick = () => navigator.clipboard.writeText(summary.join('\n\n')).then(() => ($('copy').textContent = 'Copied'));
+
+const WIDTH = 480;
+
+function figure(parent, caption) {
+  const f = document.createElement('figure');
+  const c = document.createElement('figcaption');
+  c.textContent = caption;
+  f.append(c);
+  parent.append(f);
+  return { f, c };
+}
+
+/** Draw `source` (coded size w×h) turned clockwise by `rot` into a canvas WIDTH wide. */
+function drawTurned(source, w, h, rot) {
+  const turned = rot === 90 || rot === 270;
+  const dw = turned ? h : w;
+  const dh = turned ? w : h;
+  const scale = Math.min(1, WIDTH / dw);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(dw * scale);
+  canvas.height = Math.round(dh * scale);
+  const g = canvas.getContext('2d');
+  g.translate(canvas.width / 2, canvas.height / 2);
+  g.rotate((rot * Math.PI) / 180);
+  const sw = (turned ? canvas.height : canvas.width);
+  const sh = (turned ? canvas.width : canvas.height);
+  g.drawImage(source, -sw / 2, -sh / 2, sw, sh);
+  return canvas;
+}
+
+/** Mean sRGB value of the picture, 0..255, and the share of clipped (≥ 250) pixels. */
+function brightness(canvas) {
+  const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  let sum = 0, clipped = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    sum += y;
+    if (y >= 250) clipped++;
+  }
+  const n = d.length / 4;
+  return `mean ${(sum / n).toFixed(1)}, clipped ${((100 * clipped) / n).toFixed(1)}%`;
+}
+
+function frameFromVideo(url, at) {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    v.onerror = () => reject(new Error('the <video> element cannot play this file'));
+    v.onloadedmetadata = () => { v.currentTime = Math.min(at, Math.max(0, (isFinite(v.duration) ? v.duration : at) - 0.05)); };
+    v.onseeked = () => resolve(v);
+  });
+}
+
+async function decodeAt(track, file, at, hardware) {
+  const config = { codec: track.codec, description: track.description, hardwareAcceleration: hardware };
+  const support = await VideoDecoder.isConfigSupported(config);
+  if (!support.supported) return { error: `not supported (${hardware})` };
+  const order = track.samples;
+  // The last key picture at or before the time, by presentation time.
+  let start = 0;
+  for (let i = 0; i < order.length; i++) if (order[i].key && order[i].time <= at) start = i;
+  let best = null;
+  const frames = [];
+  const decoder = new VideoDecoder({ output: (f) => frames.push(f), error: (e) => (best = { error: String(e) }) });
+  decoder.configure(config);
+  const source = blobSource(file);
+  for (let i = start; i < order.length; i++) {
+    const s = order[i];
+    if (s.time > at + 1 && i > start + 2) break;
+    const data = await source.read(s.offset, s.size);
+    decoder.decode(new EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: Math.round(s.time * 1e6), data }));
+  }
+  await decoder.flush().catch((e) => (best = { error: String(e) }));
+  decoder.close();
+  if (best) return best;
+  frames.sort((a, b) => a.timestamp - b.timestamp);
+  let chosen = frames[0];
+  for (const f of frames) if (f.timestamp <= at * 1e6 + 500) chosen = f;
+  for (const f of frames) if (f !== chosen) f.close();
+  return { frame: chosen };
+}
+
+async function timeReaders(track, file, url) {
+  const lines = [];
+  if (track && typeof VideoDecoder !== 'undefined') {
+    for (const hardware of ['no-preference', 'prefer-software']) {
+      const config = { codec: track.codec, description: track.description, hardwareAcceleration: hardware };
+      if (!(await VideoDecoder.isConfigSupported(config)).supported) { lines.push(`WebCodecs ${hardware}: not supported`); continue; }
+      let count = 0;
+      let failed = '';
+      const t0 = performance.now();
+      const decoder = new VideoDecoder({ output: (f) => { count++; f.close(); }, error: (e) => (failed = String(e)) });
+      decoder.configure(config);
+      const source = blobSource(file);
+      for (const s of track.samples) {
+        while (decoder.decodeQueueSize > 16) await new Promise((r) => setTimeout(r, 0));
+        decoder.decode(new EncodedVideoChunk({ type: s.key ? 'key' : 'delta', timestamp: Math.round(s.time * 1e6), data: await source.read(s.offset, s.size) }));
+      }
+      await decoder.flush().catch((e) => (failed = String(e)));
+      decoder.close();
+      const ms = performance.now() - t0;
+      lines.push(`WebCodecs ${hardware}: ${count} of ${track.samples.length} frames in ${ms.toFixed(0)} ms, ${((1000 * count) / ms).toFixed(0)} frames/s${failed ? ', ' + failed : ''}`);
+    }
+  }
+  // Seeking the element, 10 times a second over the first 3 seconds.
+  const v = await frameFromVideo(url, 0);
+  const canvas = document.createElement('canvas');
+  canvas.width = 160; canvas.height = 90;
+  const g = canvas.getContext('2d');
+  const t0 = performance.now();
+  let n = 0;
+  const end = Math.min(3, isFinite(v.duration) ? v.duration - 0.05 : 3);
+  for (let t = 0.1; t <= end; t += 0.1, n++) {
+    await new Promise((resolve) => { v.onseeked = resolve; v.currentTime = t; });
+    g.drawImage(v, 0, 0, 160, 90);
+  }
+  const ms = performance.now() - t0;
+  lines.push(`<video> seeking: ${n} frames in ${ms.toFixed(0)} ms, ${((1000 * n) / ms).toFixed(0)} frames/s; duration ${v.duration}`);
+  return lines.join('\n');
+}
+
+async function tryConvert(file) {
+  let lib;
+  try { lib = await import('/dist/gif/index.js'); } catch (e) { return `cannot load the library: ${e}`; }
+  if (typeof lib.convertVideo !== 'function') return 'convertVideo is not in this build yet.';
+  const lines = [];
+  for (const to of ['gif', 'webp']) {
+    const t0 = performance.now();
+    try {
+      const r = await lib.convertVideo(file, { to });
+      const ms = performance.now() - t0;
+      const url = URL.createObjectURL(r.file);
+      const { f } = figure($('outputs'), `${to}: ${r.width}x${r.height}, ${r.frames} frames, ${(r.file.size / 1024).toFixed(0)} KB, ${ms.toFixed(0)} ms, ${r.reader}`);
+      const img = document.createElement('img');
+      img.src = url;
+      f.prepend(img);
+      lines.push(`${to}: ${r.file.size} B, ${r.width}x${r.height}, ${r.frames} frames, ${ms.toFixed(0)} ms, reader ${r.reader}${r.warnings.length ? ', ' + r.warnings.join(' ') : ''}`);
+    } catch (e) {
+      lines.push(`${to}: ${e.code ?? ''} ${e.message}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  summary.length = 0;
+  summary.push(env);
+  $('frames').replaceChildren();
+  $('outputs').replaceChildren();
+  const at = Number($('at').value) || 0;
+  const url = URL.createObjectURL(file);
+  let track = null;
+  try {
+    track = await readMp4(blobSource(file));
+  } catch (e) {
+    say('info', `${file.name}, ${file.size} B, ${file.type}\nMP4 reader: ${e.code} ${e.message}`);
+  }
+  if (track) {
+    const times = track.samples.map((s) => s.time).sort((a, b) => a - b);
+    const steps = times.slice(1).map((t, i) => t - times[i]);
+    const fps = steps.length ? (steps.length / (times.at(-1) - times[0])).toFixed(3) : '?';
+    const spread = steps.length ? `${(Math.min(...steps) * 1000).toFixed(1)}..${(Math.max(...steps) * 1000).toFixed(1)} ms` : '';
+    say('info', `${file.name}, ${file.size} B, ${file.type}\ncodec ${track.codec}, coded ${track.width}x${track.height}, turn ${track.rotation}°, ${track.duration.toFixed(3)} s, ${track.samples.length} frames (${track.samples.filter((s) => s.key).length} key), ${fps} frames/s, steps ${spread}\ncolour box: ${JSON.stringify(track.colour)}`);
+  } else if (!$('info').textContent.includes('MP4 reader')) {
+    say('info', `${file.name}, ${file.size} B, ${file.type}: not MP4 or MOV, only the <video> path`);
+  }
+
+  const colour = [];
+  // A and B: the element.
+  try {
+    const v = await frameFromVideo(url, at);
+    const shown = figure($('frames'), 'A: <video>');
+    v.controls = true;
+    shown.f.prepend(v);
+    const b = drawTurned(v, v.videoWidth, v.videoHeight, 0);
+    const fb = figure($('frames'), `B: <video> on a canvas, ${brightness(b)}`);
+    fb.f.prepend(b);
+    colour.push(`B (<video> on canvas): ${brightness(b)}`);
+  } catch (e) {
+    colour.push(`B: ${e.message}`);
+  }
+  // C, D, E: WebCodecs.
+  if (track && typeof VideoDecoder !== 'undefined') {
+    for (const hardware of ['no-preference', 'prefer-software']) {
+      const got = await decodeAt(track, file, at, hardware);
+      if (got.error) { colour.push(`${hardware}: ${got.error}`); continue; }
+      const frame = got.frame;
+      const cs = frame.colorSpace;
+      colour.push(`${hardware}: format ${frame.format}, coded ${frame.codedWidth}x${frame.codedHeight}, display ${frame.displayWidth}x${frame.displayHeight}, colorSpace ${JSON.stringify(cs.toJSON ? cs.toJSON() : cs)}, time ${(frame.timestamp / 1e6).toFixed(3)} s`);
+      const c = drawTurned(frame, frame.displayWidth, frame.displayHeight, track.rotation);
+      figure($('frames'), `C (${hardware}): WebCodecs frame on a canvas, ${brightness(c)}`).f.prepend(c);
+      colour.push(`  C: ${brightness(c)}`);
+      const transfer = hdrTransferName(cs.transfer) ?? hdrTransfer(track.colour?.transfer);
+      if (transfer && readsFormat(frame.format)) {
+        const t0 = performance.now();
+        const data = new Uint8Array(frame.allocationSize());
+        const layout = await frame.copyTo(data);
+        const factor = Math.max(1, Math.floor(Math.max(frame.codedWidth, frame.codedHeight) / WIDTH / 1));
+        const out = convertPlanes({ format: frame.format, data, layout, width: frame.codedWidth, height: frame.codedHeight, fullRange: cs.fullRange ?? track.colour?.fullRange ?? false }, transfer, factor);
+        const ms = performance.now() - t0;
+        const tmp = document.createElement('canvas');
+        tmp.width = out.width; tmp.height = out.height;
+        tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(out.canvas.buffer), out.width, out.height), 0, 0);
+        const d = drawTurned(tmp, out.width, out.height, track.rotation);
+        figure($('frames'), `D (${hardware}): own ${transfer.toUpperCase()} → SDR, ${brightness(d)}, ${ms.toFixed(0)} ms`).f.prepend(d);
+        colour.push(`  D: own ${transfer} → SDR: ${brightness(d)}, ${ms.toFixed(0)} ms`);
+      } else {
+        colour.push(`  D: ${transfer ? `format ${frame.format} cannot be read` : 'not HDR, the browser draws it'}`);
+      }
+      try {
+        const size = frame.allocationSize({ format: 'RGBA', colorSpace: 'srgb' });
+        const data = new Uint8ClampedArray(size);
+        await frame.copyTo(data, { format: 'RGBA', colorSpace: 'srgb' });
+        const tmp = document.createElement('canvas');
+        tmp.width = frame.displayWidth; tmp.height = frame.displayHeight;
+        tmp.getContext('2d').putImageData(new ImageData(data, frame.displayWidth, frame.displayHeight), 0, 0);
+        const e = drawTurned(tmp, tmp.width, tmp.height, track.rotation);
+        figure($('frames'), `E (${hardware}): copyTo RGBA sRGB, ${brightness(e)}`).f.prepend(e);
+        colour.push(`  E: copyTo RGBA: ${brightness(e)}`);
+      } catch (e) {
+        colour.push(`  E: copyTo RGBA: ${e.name} ${e.message}`);
+      }
+      try {
+        const turned = track.rotation === 90 || track.rotation === 270;
+        const uw = turned ? frame.displayHeight : frame.displayWidth;
+        const uh = turned ? frame.displayWidth : frame.displayHeight;
+        const spot = placeFrame(uw, uh, { width: WIDTH, height: WIDTH });
+        const t0 = performance.now();
+        const { canvas, browserColours } = await framePicture(frame.clone(), { rotation: track.rotation, spot, transfer: hdrTransfer(track.colour?.transfer), fullRange: track.colour?.fullRange ?? false });
+        const ms = performance.now() - t0;
+        const tmp = document.createElement('canvas');
+        tmp.width = spot.width; tmp.height = spot.height;
+        tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(canvas.buffer), spot.width, spot.height), 0, 0);
+        figure($('frames'), `F (${hardware}): convertVideo's colours, ${brightness(tmp)}${browserColours ? ', the browser\'s own' : ''}, ${ms.toFixed(0)} ms`).f.prepend(tmp);
+        colour.push(`  F: convertVideo: ${brightness(tmp)}${browserColours ? " (browser's own colours: curve not measured)" : ''}, ${ms.toFixed(0)} ms`);
+      } catch (e) {
+        colour.push(`  F: ${e.name} ${e.message}`);
+      }
+      frame.close();
+    }
+  }
+  say('colour', colour.join('\n'));
+  say('speed', 'measuring…');
+  say('speed', await timeReaders(track, file, url).catch((e) => `failed: ${e.message}`));
+  say('convert', 'converting…');
+  say('convert', await tryConvert(file));
+  $('copy').disabled = false;
+};
+</script>
+</body>
+</html>
