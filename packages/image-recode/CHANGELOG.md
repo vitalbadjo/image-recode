@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (not released yet)
+## 0.5.0 (2026-12-28)
 
 **Video to GIF or WebP.** `convertVideo(file, { to: 'gif' | 'webp', start, end, fps, resize, quality, dither, signal, onProgress })` in `image-recode/gif`. Written from ISO/IEC 14496-12 and 14496-15, the AV1 and VP9 codec ISOBMFF bindings, the GIF89a specification, RFC 9649 and ITU-R BT.2100 and BT.2408. 20.57 KB gzipped past the entry, its worker included (of it 4.19 KB the GIF writer shared with `convertGif`, 6 KB the MP4 reader and the two ways of reading frames, 2 KB HDR colour). A short MP4 is much lighter than either result (on a 6-second clip at 480×270: 60 KB, against 253 KB of WebP and 544 KB of GIF, at better SSIM); the README says so.
 
@@ -16,7 +16,13 @@
 - **Nothing stays behind a thin thing that moved.** A frame is compared with what is shown as well as with what was written: VP8's rebuilt colours for WebP (a smooth block it left off by more than a little is written once more, also while it was written next to something moving, for VP8's loop filter), the palette's colours for GIF (once per pixel, from quality 65 up). On thin lines over a sky, dots that stayed to the end, off by up to 51 of 255, are gone; files 1.6% smaller to 2.2% larger for WebP on camera video, GIF 18% smaller to 3.2% larger at qualities 80 and 90.
 - HLG in Safari 27.2: the frames hold the HLG codes in 8 bits under a BT.709 / sRGB label; the file's description wins, checked on `test/browser/hlg-patches.mov` (eight fields of known codes, made by `scripts/hlg-patches.mjs`).
 - `npm run manual:lan:https`: the test pages over https for a phone, with a self-signed certificate from the system's `openssl`, outside git.
-- The GIF entry is 11.07 KB (was 10.74); WebP output from it 3.65 KB more (was 3.35). The result of `convertVideo` is made in the video code, not in the entry. The core is unchanged.
+- The GIF entry is 11.07 KB (was 10.74); WebP output from it 3.65 KB more (was 3.35). The result of `convertVideo` is made in the video code, not in the entry. `convertVideo` leaves the core unchanged.
+
+**A size limit: `maxBytes`** in `convertImage` and `convertImages`, for every format. The file is never larger, EXIF and XMP included. `quality` becomes the highest quality tried; below it the quality goes down to 60, then the picture is drawn smaller from the original, with the quality kept between 60 and the highest. `fit: 'cover'` and `'contain'` keep their size and may go below 60 instead; PNG only changes its size. Above 3 megapixels the quality is first chosen on 1 megapixel of tiles taken over the whole picture, corrected after each full encode. A smaller size keeps the curve of quality and bytes already found, with the side scaled by the power 1.5 (1.3 for AVIF), and a second reduction uses the power measured between the two sizes. A picture that cannot fit rejects with the new code `'over-limit'`; a wrong `maxBytes` is `'invalid-options'`; `signal` stops the search between passes. Details and the cost in passes: docs/usage.md.
+
+- The result now also has `width`, `height` and, except for PNG, `quality`: what the file was encoded with.
+- The search is loaded only with `maxBytes`: 1.85 KB gzipped. The core grows from 3,198 to 3,317 bytes (budget 3,320): the check of the option, the new fields of the result, and the encoding split into steps the search can repeat.
+- `test/browser/limit.html`: a page to check `maxBytes` in a browser and on a phone, with a summary to copy and your own photos; `npm run manual:lan:https` serves it over https on port 4175, for real times on an iPhone.
 
 ## 0.4.0 (2026-12-27)
 

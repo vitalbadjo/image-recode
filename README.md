@@ -12,6 +12,7 @@ const { file, encoder, warnings } = await convertImage(photo, {
   quality: 80, // 0..100; ignored for 'png'
   resize: { width: 1600 }, // keeps the proportions, never enlarges
   metadata: 'keep', // 'strip' (default) | 'keep' | 'keep-with-gps'
+  maxBytes: 1_000_000, // optional: never larger than this
   signal, // optional AbortSignal
 });
 
@@ -62,6 +63,7 @@ for await (const { source, file, error } of convertImages(input.files, { to: 'we
 | `chroma` | jpeg, avif | `'4:2:0'` or `'4:4:4'`. JPEG uses `'4:2:0'` unless told otherwise; take `'4:4:4'` for screenshots and coloured text. AVIF chooses from the picture |
 | `metadata` | all | `'strip'` (default), `'keep'` or `'keep-with-gps'` |
 | `editMetadata` | all | Fields to set or remove in the result |
+| `maxBytes` | all | The largest file allowed, metadata included. See [A size limit](#a-size-limit) |
 | `signal` | all | Aborts the conversion, also while the worker is encoding |
 
 All formats and options in detail: [docs/usage.md](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md). Error codes: [docs/usage.md#errors](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#errors).
@@ -76,6 +78,21 @@ await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'c
 ```
 
 Nothing is enlarged unless you add `upscale: true`; a picture too small for `'cover'` is only cropped to the proportions. Sizes are counted after the picture is turned as its EXIF says. Some browsers skip pixels when they shrink a picture a lot; the library checks for that and then uses its own filter. [More about resizing](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#resizing).
+
+## A size limit
+
+```js
+const { file, quality, width, height } = await convertImage(photo, { to: 'jpeg', maxBytes: 1_000_000 });
+```
+
+The file is never larger than `maxBytes`, EXIF and XMP included. `quality` (default 80) is the highest quality tried. If the file does not fit, the quality goes down to 60 (or to your `quality`, if that is lower). If it still does not fit, the picture is made smaller, drawn again from the original, with the quality kept between 60 and the highest. A result between 90% and 100% of the limit is good enough. The result tells you what was chosen: `quality`, `width` and `height`.
+
+- With `fit: 'cover'` or `'contain'` the size stays as asked, and the quality may go below 60 instead. With `'inside'` the width and height are the largest size.
+- PNG has no quality: only the size changes.
+- If it cannot fit, for example when the metadata alone is larger, the promise rejects with `'over-limit'`. The `signal` stops the search between passes.
+- Each pass encodes the picture again, so it costs time: one full encode in most cases, two or three when the limit is far below the picture (those on a smaller picture). Above 3 megapixels the quality is first chosen on 1 megapixel of tiles taken over the whole picture.
+
+[How the size is chosen, and what it costs](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#a-size-limit).
 
 ## Animated GIF
 
@@ -173,7 +190,8 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 
 | Part | When it loads | Size |
 | --- | --- | --- |
-| Core | Always | 3.12 KB |
+| Core | Always | 3.24 KB |
+| Size limit | Only with `maxBytes` | 1.85 KB |
 | WebP encoder | Only when the browser cannot write WebP | 13.35 KB |
 | GIF | Only if you import `image-recode/gif`; WebP output adds 3.65 KB and the WebP encoder | 11.07 KB |
 | Video | Only for `convertVideo`, on top of the GIF entry; WebP output as above | 20.57 KB |
