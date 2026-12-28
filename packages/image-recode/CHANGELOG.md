@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released yet
+
+**A size limit: `maxBytes`** in `convertImage` and `convertImages`, for every format. The file is never larger, EXIF and XMP included. `quality` becomes the highest quality tried; below it the quality goes down to 60, then the picture is drawn smaller from the original, with the quality kept between 60 and the highest. `fit: 'cover'` and `'contain'` keep their size and may go below 60 instead; PNG only changes its size. Above 3 megapixels the quality is first chosen on 1 megapixel of tiles taken over the whole picture, corrected after each full encode. A picture that cannot fit rejects with the new code `'over-limit'`; a wrong `maxBytes` is `'invalid-options'`; `signal` stops the search between passes. Details and the cost in passes: docs/usage.md.
+
+- The result now also has `width`, `height` and, except for PNG, `quality`: what the file was encoded with.
+- The search is loaded only with `maxBytes`: 1.56 KB gzipped. The core grows from 3,198 to 3,316 bytes (budget 3,320): the check of the option, the new fields of the result, and the encoding split into steps the search can repeat.
+- `test/browser/limit.html`: a page to check `maxBytes` in a browser and on a phone.
+
 ## 0.4.0 (2026-12-27)
 
 **Animated GIF.** A new entry, `image-recode/gif`: `convertGif(file, { to: 'gif' | 'webp', quality, resize, dither, signal })`. Written from the GIF89a specification and RFC 9649, in a worker, 10.74 KB gzipped (WebP output 3.35 KB more, plus the WebP encoder). Nothing of it reaches pages that do not import it.

@@ -13,7 +13,10 @@ Everything about `convertImage` and `convertImages`: options, formats, resizing,
 | `chroma` | jpeg, avif | `'4:2:0'` or `'4:4:4'`. JPEG: `'4:2:0'` by default, see [JPEG](#jpeg). AVIF: chosen from the picture, see [AVIF output](#avif-output) |
 | `metadata` | all | `'strip'` (default), `'keep'` or `'keep-with-gps'` |
 | `editMetadata` | all | Fields to set or remove in the result, as in `editMetadata()` but without `orientation`. See [Editing metadata](https://github.com/vitalbadjo/image-recode/blob/main/docs/metadata.md#editing-metadata) |
+| `maxBytes` | all | The largest file allowed, in bytes, metadata included. A whole number above 0. See [A size limit](#a-size-limit) |
 | `signal` | all | Aborts the conversion, also while the worker is encoding |
+
+The result has `file`, `encoder`, `warnings`, the size in pixels `width` and `height`, and, except for PNG, the `quality` the file was encoded with.
 
 ## JPEG
 
@@ -163,13 +166,56 @@ Ordered dithering (a Bayer matrix) was measured too and lost to Floyd–Steinber
 
 **Limits.** Files up to 256 MB, a screen of up to 16.7 megapixels, 20,000 frames, 2^31 pixels across all frames; WebP also needs both sides at most 16383. Beyond that, `too-large`. A file that is not a GIF is `unsupported-format`; a damaged one is `decode-failed`, but a file cut short in its last frame still converts with what it has, as browsers show it. Frames without any colour table are drawn black, as Chrome draws them.
 
+## A size limit
+
+```js
+const { file, quality, width, height } = await convertImage(photo, { to: 'webp', maxBytes: 500_000 });
+```
+
+`file.size` is never larger than `maxBytes`. EXIF and XMP count: with `metadata: 'keep'` the picture gets the room that is left.
+
+**What is tried, in order:**
+
+1. `quality` (default 80). If it fits, that is the result.
+2. A lower quality, down to 60, or down to `quality` if that is lower. Between two tries the next quality comes from a straight line through ln(bytes) of the two nearest, aimed at 95% of the limit. A result between 90% and 100% of the limit is taken.
+3. A smaller picture, drawn again from the original, not from the last try. Its side is scaled by (0.95 × limit / bytes at quality 70)^(1/1.7). Then the quality is chosen again between 60 and the highest, starting at 70. If the picture came out so small that even the highest quality leaves more than 10% of the limit unused, one step back up is tried, by how the bytes fell between the two sizes.
+
+**Large pictures.** Above 3 megapixels the quality is first chosen on a probe: 64 tiles of 128×128 pixels taken evenly over the picture, edges included, 1 megapixel in all. Its bytes are multiplied by the ratio of the areas. After each full encode that factor is corrected by what the whole picture really took. On 14 photos the tiles were off by −20% to +12%, the same at every quality. So when the probe says the lowest quality misses by less than 30%, the whole picture is tried at that quality before it is made smaller.
+
+**`fit: 'cover'` and `'contain'`** keep the size you asked for. The quality may then go below 60, down to 0. **`fit: 'inside'`** and a size without `fit`: the width and height are the largest size, and it may come out smaller. **PNG** has no quality; only the size changes. **GIF** (`convertGif`) has no `maxBytes`.
+
+**Errors.** A `maxBytes` that is not a whole number above 0 is `invalid-options`, before any work. A picture that cannot fit is `over-limit`: the metadata alone is larger, `'cover'` or `'contain'` at quality 0 is still larger, or a 1×1 picture is. `signal` is looked at before every pass. In `convertImages` an `over-limit` file is an item with `error`, and the other files go on.
+
+**Cost.** Every pass encodes again. Measured in Node on an Apple M4 with the library's own encoders, on 14 pictures of 12 megapixels (4032×3024), quality 80: 8 photos from Keynote's templates and 3 from macOS wallpapers, cropped to 4:3 and scaled to that size (some of them up to twice), and 3 graphic wallpapers of macOS. A pass on a smaller picture counts in the second column by its share of the area:
+
+| Format, limit | Full passes, mean / worst | By area, mean / worst | Time, mean / worst | Share of the limit where it applied |
+| --- | --- | --- | --- | --- |
+| JPEG 100 KB | 2.14 / 3 | 0.49 / 2.29 | 0.59 / 1.05 s | 94.7% (14 of 14) |
+| JPEG 200 KB | 2.00 / 3 | 0.52 / 1.26 | 0.59 / 1.23 s | 95.0% (11) |
+| JPEG 500 KB | 1.71 / 3 | 1.06 / 2.00 | 0.71 / 1.35 s | 95.5% (10) |
+| JPEG 1 MB | 1.29 / 2 | 1.24 / 2.00 | 0.44 / 1.16 s | 96.4% (6) |
+| JPEG 2 MB | 1.00 / 1 | 1.00 / 1.00 | 0.27 / 0.34 s | fits at quality 80 |
+| WebP 100 KB | 2.00 / 4 | 0.48 / 2.00 | 0.77 / 1.19 s | 95.1% (11) |
+| WebP 200 KB | 2.00 / 3 | 0.66 / 2.00 | 1.03 / 1.64 s | 94.9% (11) |
+| WebP 500 KB | 1.64 / 3 | 1.21 / 2.00 | 1.45 / 2.83 s | 96.2% (8) |
+| WebP 1 MB | 1.07 / 2 | 1.07 / 2.00 | 0.94 / 2.02 s | 95.5% (5) |
+| WebP 2 MB | 1.00 / 1 | 1.00 / 1.00 | 0.84 / 1.08 s | fits at quality 80 |
+| AVIF 100 KB | 2.21 / 4 | 0.54 / 1.00 | 3.11 / 4.28 s | 96.1% (11) |
+| AVIF 200 KB | 1.86 / 4 | 0.81 / 1.70 | 4.50 / 7.33 s | 95.8% (10) |
+| AVIF 500 KB | 1.14 / 2 | 1.09 / 1.63 | 5.13 / 12.27 s | 96.3% (6) |
+| AVIF 1 and 2 MB | 1.00 / 1 | 1.00 / 1.00 | 4.33 / 6.78 s | fits at quality 80 |
+
+No file came out larger than its limit. Where the limit applied, the smallest share was 90.0%. AVIF here runs in one thread; in the browser it uses up to four workers.
+
+The tiles add about one twelfth of a full pass each, usually two to five of them. The first time a smaller picture is drawn, its size is often too large: on these photos the bytes fell as the side to the power 1.5 (1.1 to 1.9), not 1.7. The next step then starts from the size measured.
+
 ## Errors
 
 `convertImage`, `convertGif`, `editMetadata`, `readMetadata` and `stripMetadata` reject with an `ImageRecodeError` whose `code` is one of:
 
 | Code | Meaning |
 | --- | --- |
-| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, an option name the library does not know, quality that is not a number from 0 to 100, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
+| `invalid-options` | An image that is not a `File` or `Blob`, unknown format, an option name the library does not know, quality that is not a number from 0 to 100, a `maxBytes` that is not a whole number above 0, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
 | `aborted` | The `signal` was aborted |
 | `decode-failed` | The browser could not read the input as an image |
 | `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
@@ -177,5 +223,6 @@ Ordered dithering (a Bayer matrix) was measured too and lost to Floyd–Steinber
 | `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP. `convertGif`: the file is not a GIF |
 | `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely. `editMetadata` and `stripMetadata`: a WebP file that is cut short or has no image data |
 | `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB, JPEG only), or the XMP packet is larger than 256 KB |
+| `over-limit` | `maxBytes`: the picture does not fit, not even at the lowest quality and size allowed. See [A size limit](#a-size-limit) |
 
 `editMetadata` either returns a complete file or rejects; the input is never modified. `readMetadata` does not reject for damaged metadata, it returns the fields it could read.
