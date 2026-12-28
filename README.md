@@ -174,8 +174,8 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 | --- | --- | --- |
 | Core | Always | 3.12 KB |
 | WebP encoder | Only when the browser cannot write WebP | 13.35 KB |
-| GIF | Only if you import `image-recode/gif`; WebP output adds 3.65 KB and the WebP encoder | 11.14 KB |
-| Video | Only for `convertVideo`, on top of the GIF entry; WebP output as above | 19.11 KB |
+| GIF | Only if you import `image-recode/gif`; WebP output adds 3.65 KB and the WebP encoder | 11.15 KB |
+| Video | Only for `convertVideo`, on top of the GIF entry; WebP output as above | 19.69 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |
 | AVIF encoder | Only for `to: 'avif'` | 53.35 KB |
 | Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.55 KB |

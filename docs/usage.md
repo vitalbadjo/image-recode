@@ -170,7 +170,7 @@ Ordered dithering (a Bayer matrix) was measured too and lost to Floyd–Steinber
 ```js
 import { convertVideo } from 'image-recode/gif';
 
-const { file, width, height, frames, reader, warnings } = await convertVideo(video, {
+const { file, width, height, frames, reader, warnings, timings } = await convertVideo(video, {
   to: 'webp', // 'webp' (animated WebP) | 'gif'
   start: 2, // seconds; default 0
   end: 6, // seconds; default the end of the video
@@ -182,6 +182,7 @@ const { file, width, height, frames, reader, warnings } = await convertVideo(vid
 });
 reader; // 'webcodecs' or 'video'
 warnings; // [], or 'resize-limited', 'browser-colours'
+timings; // { read, colour, resize, encode }: milliseconds, see below
 ```
 
 **Think twice before you need it.** A short MP4 is far lighter than either animation, and every browser plays it in a `<video autoplay muted loop playsinline>`. A 6-second clip at 480×270 and 10 pictures a second (from a 1080p video):
@@ -196,7 +197,20 @@ So the MP4 is four times lighter than the WebP and nine times lighter than the G
 
 **Reading the frames.** MP4 and QuickTime files (H.264, HEVC, AV1, VP9 in them) are read by the library, in pieces, never whole: the sample tables (`stbl`), fragments (`moof`), edit lists (`elst`), the order of B-frames (`ctts`), the turn of a phone video (`tkhd`) and the decoder configuration (`avcC`, `hvcC`, `av1C`, `vpcC`). The browser decodes them with WebCodecs. Any other video the browser plays (WebM, and MP4 where WebCodecs is missing or refuses the file) is read by seeking a `<video>` element, which is much slower: on a 720p HEVC clip in Chrome, 112 frames a second against 2970 with WebCodecs, 26 times. The conversion as a whole slows down less than that, because only the frames it needs are sought. A WebM whose length is unknown (recorded in a browser) is measured by seeking to its end first. The picture on screen at a time *t* is the last frame that starts at or before *t*, whatever the frame rate of the video, fixed or variable.
 
-**HDR.** Phones record HDR video (HLG, 10 bits, on an iPhone). Browsers draw it on an ordinary canvas each in their own way; Chrome 158 makes it about one stop darker than the same scene recorded in SDR. The library decides the colour itself, by ITU-R BT.2408: reference white (203 cd/m², 75% of an HLG signal) becomes the white of the GIF or WebP, brighter light up to 1000 cd/m² is rolled off smoothly instead of clipped, keeping its hue, and BT.2020 colours outside sRGB are pulled towards grey. With WebCodecs it reads the 10-bit planes where the browser gives them, and elsewhere measures the browser's own curve on a generated grey ramp and undoes it. On a test clip the average brightness came out within 2 of 255 of the SDR original in Chrome, against 28 darker in Chrome's own drawing. Where neither is possible, the result keeps the browser's colours and the warning is `'browser-colours'`.
+**Nothing waits forever.** The `<video>` element is muted, inline, started and stopped at once: iOS Safari may load nothing of a video that has not played, and then sends neither `loadeddata` nor `seeked`. A file that shows no picture in 15 s ends in `decode-failed`; a seek that does not end in 10 s is tried once more, then `decode-failed`. A decoder that gives no frame for 20 s ends in `decode-failed` too. `signal` stops every wait at once.
+
+**Where the time goes.** `timings` gives milliseconds of reading and decoding the frames (on the page), turning colours into sRGB, scaling, and making the animation (in the worker, beside the reading, so the four do not add up to the whole). An HLG iPhone-like clip, 1080×1920, 11.8 s, to 270×480 at 10 pictures a second (118 pictures), on an Apple M4:
+
+| Browser | Output | Whole | Read | Colour | Resize | Encode |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chrome 158 | GIF | 2.27 s | 0.17 | 0.57 | 0.45 | 1.19 |
+| Chrome 158 | WebP | 2.09 s | 0.17 | 0.54 | 0.41 | 1.10 |
+| Safari 27.2 | GIF | 7.70 s | 0.16 | 2.54 | 0.92 | 4.13 |
+| Safari 27.2 | WebP | 7.44 s | 0.14 | 2.46 | 0.85 | 3.95 |
+
+Colours are turned after the frame is halved in 2×2 blocks, at twice the output size, then Lanczos-3 to the size: not on the whole frame. Safari 27 on iOS runs a page served by plain http on a network address without JIT (WebKit bug 324968), and is then about 20 times slower: measure over https.
+
+**HDR.** Phones record HDR video (HLG, 10 bits, on an iPhone). Browsers draw it on an ordinary canvas each in their own way; Chrome 158 makes it about one stop darker than the same scene recorded in SDR. The library decides the colour itself, by ITU-R BT.2408: reference white (203 cd/m², 75% of an HLG signal) becomes the white of the GIF or WebP, brighter light up to 1000 cd/m² is rolled off smoothly instead of clipped, keeping its hue, and BT.2020 colours outside sRGB are pulled towards grey. With WebCodecs it reads the 10-bit planes where the browser gives them, and elsewhere measures the browser's own curve on a generated grey ramp and undoes it. The file's colour description wins over the frame's: Safari 27.2 hands over the HLG codes of such a video in 8 bits (NV12, full range) labelled BT.709 with the sRGB curve, so drawn as they are they look flat and grey; checked on a clip of known fields, the codes are the HLG ones sent, cut to 8 bits, and the library's colours from them are within 1 of 255 of the expected ones. On a test clip the average brightness came out within 2 of 255 of the SDR original in Chrome, against 28 darker in Chrome's own drawing. Where neither is possible, the result keeps the browser's colours and the warning is `'browser-colours'`.
 
 **GIF.** Each picture gets its own palette of up to 255 colours (median cut, then two rounds of k-means), kept for the next pictures as long as it still fits them. Noise (film grain, sensor noise) is averaged over up to the six next pictures, pixel by pixel, stopping at the first one where the pixel really changes, so moving parts do not smear. A pixel that barely changed stays transparent and shows the picture before; lower `quality` lets more pass. Dithering (Floyd–Steinberg) goes only on smooth shading and not on pixels that stay, so skies and walls get no bands and still parts do not flicker. The LZW coder may take a close colour where that makes a longer run, as in `convertGif`.
 
