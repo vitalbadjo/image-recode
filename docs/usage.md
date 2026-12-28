@@ -163,18 +163,73 @@ Ordered dithering (a Bayer matrix) was measured too and lost to Floyd–Steinber
 
 **Limits.** Files up to 256 MB, a screen of up to 16.7 megapixels, 20,000 frames, 2^31 pixels across all frames; WebP also needs both sides at most 16383. Beyond that, `too-large`. A file that is not a GIF is `unsupported-format`; a damaged one is `decode-failed`, but a file cut short in its last frame still converts with what it has, as browsers show it. Frames without any colour table are drawn black, as Chrome draws them.
 
+## Video to GIF or WebP
+
+`convertVideo(file, options)`, also from `image-recode/gif`, makes an animated GIF or WebP of a part of a video.
+
+```js
+import { convertVideo } from 'image-recode/gif';
+
+const { file, width, height, frames, reader, warnings } = await convertVideo(video, {
+  to: 'webp', // 'webp' (animated WebP) | 'gif'
+  start: 2, // seconds; default 0
+  end: 6, // seconds; default the end of the video
+  fps: 10, // pictures per second, at most 30; default 10
+  resize: { width: 480, height: 480 }, // the default: the longer side at most 480, never enlarged
+  quality: 80, // 0..100, default 80
+  dither: true, // GIF only; left out, the library decides
+  signal, // optional AbortSignal
+});
+reader; // 'webcodecs' or 'video'
+warnings; // [], or 'resize-limited', 'browser-colours'
+```
+
+**Think twice before you need it.** A short MP4 is far lighter than either animation, and every browser plays it in a `<video autoplay muted loop playsinline>`. A 6-second clip at 480×270 and 10 pictures a second (from a 1080p video):
+
+| Output | Size | SSIM of brightness |
+| --- | --- | --- |
+| MP4, H.264 (ffmpeg, `-crf 33`) | 60.5 KB | 0.938 |
+| Animated WebP, quality 80 | 253 KB | 0.896 |
+| GIF, quality 80 | 544 KB | 0.906 |
+
+So the MP4 is four times lighter than the WebP and nine times lighter than the GIF, and closer to the original. GIF and animated WebP are for the places where a video cannot go: chat apps, e-mail, issue trackers, `<img>` tags you do not control.
+
+**Reading the frames.** MP4 and QuickTime files (H.264, HEVC, AV1, VP9 in them) are read by the library, in pieces, never whole: the sample tables (`stbl`), fragments (`moof`), edit lists (`elst`), the order of B-frames (`ctts`), the turn of a phone video (`tkhd`) and the decoder configuration (`avcC`, `hvcC`, `av1C`, `vpcC`). The browser decodes them with WebCodecs. Any other video the browser plays (WebM, and MP4 where WebCodecs is missing or refuses the file) is read by seeking a `<video>` element, which is much slower: on a 720p HEVC clip in Chrome, 112 frames a second against 2970 with WebCodecs, 26 times. The conversion as a whole slows down less than that, because only the frames it needs are sought. A WebM whose length is unknown (recorded in a browser) is measured by seeking to its end first. The picture on screen at a time *t* is the last frame that starts at or before *t*, whatever the frame rate of the video, fixed or variable.
+
+**HDR.** Phones record HDR video (HLG, 10 bits, on an iPhone). Browsers draw it on an ordinary canvas each in their own way; Chrome 158 makes it about one stop darker than the same scene recorded in SDR. The library decides the colour itself, by ITU-R BT.2408: reference white (203 cd/m², 75% of an HLG signal) becomes the white of the GIF or WebP, brighter light up to 1000 cd/m² is rolled off smoothly instead of clipped, keeping its hue, and BT.2020 colours outside sRGB are pulled towards grey. With WebCodecs it reads the 10-bit planes where the browser gives them, and elsewhere measures the browser's own curve on a generated grey ramp and undoes it. On a test clip the average brightness came out within 2 of 255 of the SDR original in Chrome, against 28 darker in Chrome's own drawing. Where neither is possible, the result keeps the browser's colours and the warning is `'browser-colours'`.
+
+**GIF.** Each picture gets its own palette of up to 255 colours (median cut, then two rounds of k-means), kept for the next pictures as long as it still fits them. Noise (film grain, sensor noise) is averaged over up to the six next pictures, pixel by pixel, stopping at the first one where the pixel really changes, so moving parts do not smear. A pixel that barely changed stays transparent and shows the picture before; lower `quality` lets more pass. Dithering (Floyd–Steinberg) goes only on smooth shading and not on pixels that stay, so skies and walls get no bands and still parts do not flicker. The LZW coder may take a close colour where that makes a longer run, as in `convertGif`.
+
+**WebP.** Each picture writes only the blocks of 8×8 pixels that changed, as one lossy frame with an alpha mask, blended over the pictures before. `quality` is scaled so that the same number gives about the same picture as GIF (SSIM of brightness 0.824 against 0.827 at 60, 0.896 against 0.906 at 80); at 100 the frames are lossless. At equal SSIM the WebP is 1.8 to 2.9 times lighter than the GIF, more at high quality. A block whose change stays within VP8's own error is not written again, so WebP keeps more of the picture before than GIF does.
+
+**Limits.** At most 60 seconds, 600 pictures, 30 pictures a second, 1280 pixels a side. Past them the call rejects before it decodes anything: `too-large` for the length, `invalid-options` for `fps` and `resize`. Nothing is cut short quietly. Frames are not kept: each one is drawn, sent to the worker and closed. A file the browser cannot open is `unsupported-format`; a damaged one is `decode-failed`. A `<video>` that shows nothing for 15 seconds, or stops seeking for 10, counts as damaged.
+
+**Speed** (Chrome 158 on an Apple M4, 6 s of 1080p at 30 pictures a second, to 480×270 at 10):
+
+| Video | GIF | WebP |
+| --- | --- | --- |
+| H.264, 30 pictures a second | 0.98 s, 544 KB | 0.71 s, 253 KB |
+| H.264, 24 | 0.98 s, 541 KB | 0.70 s, 242 KB |
+| H.264, 60 | 0.99 s, 556 KB | 0.73 s, 254 KB |
+| HEVC, 30 | 0.98 s, 538 KB | 0.72 s, 247 KB |
+| H.264, portrait (turned 90°), to 270×480 | 1.00 s, 613 KB | 0.65 s, 228 KB |
+| HEVC HLG, 10 bits | 1.03 s, 255 KB | 1.02 s, 199 KB |
+| VP9 in WebM, 4 s, through `<video>` (40 pictures) | 0.68 s | 0.68 s |
+
+Most of the time of a GIF goes into the LZW coder with its search for longer runs and into putting each frame together. The quality 80 default and 6 seconds at 10 pictures a second make 60 pictures.
+
 ## Errors
 
-`convertImage`, `convertGif`, `editMetadata`, `readMetadata` and `stripMetadata` reject with an `ImageRecodeError` whose `code` is one of:
+`convertImage`, `convertGif`, `convertVideo`, `editMetadata`, `readMetadata` and `stripMetadata` reject with an `ImageRecodeError` whose `code` is one of:
 
 | Code | Meaning |
 | --- | --- |
 | `invalid-options` | An image that is not a `File` or `Blob`, unknown format, an option name the library does not know, quality that is not a number from 0 to 100, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
 | `aborted` | The `signal` was aborted |
 | `decode-failed` | The browser could not read the input as an image |
-| `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows |
+| `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows. `convertVideo`: longer than 60 seconds or 600 pictures |
 | `encode-failed` | No encoder produced the requested format. Some browsers report a canvas that is too large this way too |
-| `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP. `convertGif`: the file is not a GIF |
+| `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP. `convertGif`: the file is not a GIF. `convertVideo`: the browser cannot open the video |
 | `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely. `editMetadata` and `stripMetadata`: a WebP file that is cut short or has no image data |
 | `metadata-too-large` | `editMetadata`: the block would not fit into a JPEG segment (64 KB, JPEG only), or the XMP packet is larger than 256 KB |
 

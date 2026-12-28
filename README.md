@@ -1,6 +1,6 @@
 # image-recode
 
-Convert, resize and compress images in the browser, and always get the format you asked for, Safari included. WebP, JPEG, AVIF and PNG out; whatever the browser opens, plus HEIC, in. Animated GIF to smaller GIF or animated WebP. No runtime dependencies, no server.
+Convert, resize and compress images in the browser, and always get the format you asked for, Safari included. WebP, JPEG, AVIF and PNG out; whatever the browser opens, plus HEIC, in. Animated GIF to smaller GIF or animated WebP, and a part of a video to either. No runtime dependencies, no server.
 
 Try it on your own pictures: [webtricks.dev/image-recode](https://webtricks.dev/image-recode).
 
@@ -92,6 +92,24 @@ const { file, warnings } = await convertGif(gif, {
 
 GIF to GIF writes only what changed in each frame and never returns a larger file (`'source-kept'`). GIF to WebP takes, frame by frame, the smaller of lossy and lossless. `dither` matters where colours are chosen again, mostly with `resize` to GIF; left out, the library dithers smooth areas only, never flat backgrounds or text, and keeps still parts still. `convertImage` on an animated GIF takes the first frame and warns `'animation-lost'`. [Details, limits and measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#animated-gif).
 
+## Video to GIF or WebP
+
+```js
+import { convertVideo } from 'image-recode/gif';
+
+const { file, warnings } = await convertVideo(video, {
+  to: 'webp', // 'webp' (animated) | 'gif'
+  start: 2, // seconds
+  end: 6,
+  fps: 10, // the default; at most 30
+  resize: { width: 480, height: 480 }, // the default, never enlarged; at most 1280
+});
+```
+
+**An MP4 is lighter.** The same 6 seconds at 480×270 came out 60 KB as an H.264 MP4, 253 KB as animated WebP and 544 KB as GIF, and the MP4 was the closest to the original. Where a page can show a `<video autoplay muted loop playsinline>`, use that. Make a GIF or WebP for the places that take only pictures.
+
+MP4 and QuickTime (H.264, HEVC, AV1, VP9) are read by the library and decoded with WebCodecs; other videos the browser plays, WebM included, by seeking a `<video>`, which is slower. HDR from phones (HLG, PQ) gets the same colours in every browser, by ITU-R BT.2408, instead of Chrome's darker drawing. GIF: a palette per picture, noise averaged over the next frames, unchanged pixels transparent, dithering only on smooth shading. WebP: only the changed 8×8 blocks. At most 60 seconds, 600 pictures and 1280 pixels a side; longer is an error before anything is decoded, never a quiet cut. [Details and measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#video-to-gif-or-webp).
+
 ## React
 
 ```jsx
@@ -156,7 +174,8 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 | --- | --- | --- |
 | Core | Always | 3.12 KB |
 | WebP encoder | Only when the browser cannot write WebP | 13.35 KB |
-| GIF | Only if you import `image-recode/gif`; WebP output adds 3.35 KB and the WebP encoder | 10.74 KB |
+| GIF | Only if you import `image-recode/gif`; WebP output adds 3.65 KB and the WebP encoder | 11.14 KB |
+| Video | Only for `convertVideo`, on top of the GIF entry; WebP output as above | 19.11 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |
 | AVIF encoder | Only for `to: 'avif'` | 53.35 KB |
 | Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.55 KB |
@@ -215,7 +234,7 @@ It needs `createImageBitmap` (with `imageOrientation: 'from-image'`), module wor
 - **AVIF is slow on phones**, almost three times slower than on a Mac. For full-size camera photos shrink first with `resize`, or take WebP.
 - **AVIF files wider than 2048 pixels made by version 0.3.0 may be broken.** Make them again with 0.3.1 or later. It concerns screenshots above all, and some dark or JPEG-saved photos.
 - **Screenshots saved as JPEG** before they become AVIF may be taken for photos and come out up to 30% larger than they could be.
-- **8 bits per channel, sRGB.** Wide colour and HDR are lost, in AVIF too. No HEIC output. Animation only through `image-recode/gif`, from GIF.
+- **8 bits per channel, sRGB.** Wide colour and HDR are lost, in AVIF too. No HEIC output. Animation only through `image-recode/gif`, from GIF or video. HDR video becomes 8-bit sRGB too.
 - **HEIC on input** needs a browser that opens it (Safari) or has a video decoder for it (Chrome on a Mac). Elsewhere the call ends in `decode-failed`.
 - **JPEG is baseline**, not progressive. The library's WebP is lossy only, with an exact alpha channel.
 - **Editing and removing metadata** covers JPEG, PNG and WebP, not AVIF and HEIC.
