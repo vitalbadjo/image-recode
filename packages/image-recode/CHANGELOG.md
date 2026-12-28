@@ -22,6 +22,8 @@
 
 - The result now also has `width`, `height` and, except for PNG, `quality`: what the file was encoded with.
 - The search is loaded only with `maxBytes`: 1.85 KB gzipped. The core grows from 3,198 to 3,317 bytes (budget 3,320): the check of the option, the new fields of the result, and the encoding split into steps the search can repeat.
+- Checked: `maxBytes` in Node, Chrome 158 and Safari 27.2 on macOS; on an iPhone the page was run, without figures. `convertVideo` in Chrome 158 and Safari 27.2 on macOS, and on an iPhone in Safari 27.2 over https before the fix for dots behind moving things, which was checked in Chrome on a Mac only. Not checked: Firefox, Android. GIF from video below quality 65 may keep such dots. AVIF is still slow on phones.
+- Reading HEIC is 4.77 KB (was 4.55): the code that names the HEVC codec is shared with `convertVideo` now, in a chunk of its own.
 - `test/browser/limit.html`: a page to check `maxBytes` in a browser and on a phone, with a summary to copy and your own photos; `npm run manual:lan:https` serves it over https on port 4175, for real times on an iPhone.
 
 ## 0.4.0 (2026-12-27)

@@ -41,7 +41,7 @@ await convertImage(screenshot, { to: 'jpeg', chroma: '4:4:4' });
 const { file } = await convertImage(photo, { to: 'avif', quality: 80, metadata: 'keep' });
 ```
 
-`to: 'avif'` downloads the library's AVIF encoder (53.35 KB, most of it the WebAssembly module) and runs it in workers; `encoder` in the result is `'own'`.
+`to: 'avif'` downloads the library's AVIF encoder (53.34 KB, most of it the WebAssembly module) and runs it in workers; `encoder` in the result is `'own'`.
 
 > **On a phone AVIF is almost three times slower than on a Mac.** A 12-megapixel photo at quality 80 took 4.3 s with four workers on an iPhone (Safari 27.2, 4 cores) against 1.5 s on an Apple M4. For full-size camera photos, shrink them first with `resize`, or take WebP. On the iPhone all checks of the manual page passed in Safari; memory with large photos and real HEIC photos from a camera were not checked there.
 
@@ -71,7 +71,7 @@ const { file } = await convertImage(photoFromIphone, { to: 'jpeg', metadata: 'ke
 - **HEIC** is decoded by the browser where it can (Safari 17 and later). Elsewhere the library reads the container itself ([ISO/IEC 23008-12](https://www.iso.org/standard/83650.html)): it finds the picture, sends its tiles to the browser's `VideoDecoder` (WebCodecs), joins them, and applies the container's own crop, turn and mirror, and its transparency. This needs WebCodecs and an HEVC decoder in the browser; Chrome on a Mac has both. Where one is missing, the call rejects with `decode-failed` and a message that begins *This browser cannot read HEIC*. The library has no HEVC decoder of its own.
 - **Colour.** The container's `nclx` box says how the samples become colours. A photo described only by an ICC profile, as iPhones write it, is read as Display P3 when the profile's red, green and blue are those of Display P3, whatever the profile is called; any other profile, and a file with no colour box, is read as sRGB. In Chrome the P3 colours then come out as Safari shows them, apart from colours beyond sRGB, which the two browsers bring into sRGB a little differently (up to 21 of 255 in the most saturated colours).
 - Property number 0 in the container, which Samsung phones write, means "no property" and is skipped.
-- This part is lazy: 4.55 KB in all. A file the browser opens does not download it; any other file downloads 0.59 KB to see what it is, HEIC the decoding part, and `metadata: 'keep'` on an AVIF or HEIC file the container reader and 0.35 KB for its EXIF and XMP.
+- This part is lazy: 4.77 KB in all (4.55 KB in 0.4.0: the code that names the HEVC codec is now shared with `convertVideo` and comes as a chunk of its own). A file the browser opens does not download it; any other file downloads 0.59 KB to see what it is, HEIC the decoding part, and `metadata: 'keep'` on an AVIF or HEIC file the container reader and 0.35 KB for its EXIF and XMP.
 - **Turning** is done once: by the container's turn and mirror in HEIC and AVIF, by the EXIF orientation in other formats. The EXIF carried from an AVIF or HEIC file gets orientation 1, as from any other input. AVIF files that store the turn only in EXIF (macOS writes them so) are not turned by browsers, as the AVIF specification asks, and come out as they are stored.
 - A damaged or cut HEIC file ends in `decode-failed` with *This HEIC or AVIF file is damaged or cut short.*
 - In Chrome, half-transparent pixels of a HEIC file come out slightly more opaque (a stored 128 becomes about 149): its video decoder treats the transparency picture as colour. Fully transparent and fully opaque pixels are exact. Safari, which opens HEIC itself, is exact.
@@ -99,7 +99,7 @@ await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'c
 - **Sizes are counted after the picture is turned** as its EXIF orientation says: a phone photo stored sideways is resized by the size you see. With `metadata: 'keep'` the size tags in EXIF get the new size.
 - **`background` with `'contain'` fills only the margins** in WebP and PNG; transparent parts of the picture itself stay transparent. JPEG has no transparency, so there the colour is under the whole picture, as without resizing.
 
-The browser does the scaling where it does it well. Some browsers skip pixels when they shrink a picture to less than half its size, and thin lines and fine textures then shimmer. So on the first such reduction the library checks the browser (it shrinks a small striped pattern and looks at the result, 0.48 KB of lazy code), and only where pixels are skipped it loads its own filter (Lanczos, in a worker, 1.83 KB more) and uses that. Figures for both are in [Measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#measurements).
+The browser does the scaling where it does it well. Some browsers skip pixels when they shrink a picture to less than half its size, and thin lines and fine textures then shimmer. So on the first such reduction the library checks the browser (it shrinks a small striped pattern and looks at the result, 0.48 KB of lazy code), and only where pixels are skipped it loads its own filter (Lanczos, in a worker, 1.84 KB more) and uses that. Figures for both are in [Measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/measurements.md#measurements).
 
 ## Several files
 

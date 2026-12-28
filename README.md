@@ -85,14 +85,7 @@ Nothing is enlarged unless you add `upscale: true`; a picture too small for `'co
 const { file, quality, width, height } = await convertImage(photo, { to: 'jpeg', maxBytes: 1_000_000 });
 ```
 
-The file is never larger than `maxBytes`, EXIF and XMP included. `quality` (default 80) is the highest quality tried. If the file does not fit, the quality goes down to 60 (or to your `quality`, if that is lower). If it still does not fit, the picture is made smaller, drawn again from the original, with the quality kept between 60 and the highest. A result between 90% and 100% of the limit is good enough. The result tells you what was chosen: `quality`, `width` and `height`.
-
-- With `fit: 'cover'` or `'contain'` the size stays as asked, and the quality may go below 60 instead. With `'inside'` the width and height are the largest size.
-- PNG has no quality: only the size changes.
-- If it cannot fit, for example when the metadata alone is larger, the promise rejects with `'over-limit'`. The `signal` stops the search between passes.
-- Each pass encodes the picture again, so it costs time: one full encode in most cases, two or three when the limit is far below the picture (those on a smaller picture). Above 3 megapixels the quality is first chosen on 1 megapixel of tiles taken over the whole picture.
-
-[How the size is chosen, and what it costs](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#a-size-limit).
+The file is never larger than `maxBytes`, EXIF and XMP included. The quality goes down first, to 60, then the picture is drawn smaller; the result says what was chosen. A file that cannot fit rejects with `'over-limit'`. Each try encodes again: one full pass when the picture fits, about two on average when it does not, at most four in the measurements. [How the size is chosen, and what it costs](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#a-size-limit).
 
 ## Animated GIF
 
@@ -124,9 +117,7 @@ const { file, warnings } = await convertVideo(video, {
 });
 ```
 
-**An MP4 is lighter.** The same 6 seconds at 480×270 came out 60 KB as an H.264 MP4, 253 KB as animated WebP and 544 KB as GIF, and the MP4 was the closest to the original. Where a page can show a `<video autoplay muted loop playsinline>`, use that. Make a GIF or WebP for the places that take only pictures.
-
-MP4 and QuickTime (H.264, HEVC, AV1, VP9) are read by the library and decoded with WebCodecs; other videos the browser plays, WebM included, by seeking a `<video>`, which is slower. HDR from phones (HLG, PQ) gets the same colours in every browser, by ITU-R BT.2408, instead of Chrome's darker drawing. GIF: a palette per picture, noise averaged over the next frames, unchanged pixels transparent, dithering only on smooth shading. WebP: only the changed 8×8 blocks. At most 60 seconds, 600 pictures and 1280 pixels a side; longer is an error before anything is decoded, never a quiet cut. [Details and measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#video-to-gif-or-webp).
+MP4 and QuickTime are decoded with WebCodecs, anything else the browser plays through a `<video>`; HDR from phones gets the same colours in every browser. At most 60 seconds, 600 pictures and 1280 pixels a side. **An MP4 is lighter:** the same 6 seconds came out 60 KB as H.264, 253 KB as WebP and 544 KB as GIF, so use `<video autoplay muted loop playsinline>` where a page can. [Details and measurements](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#video-to-gif-or-webp).
 
 ## React
 
@@ -196,8 +187,8 @@ Only need metadata? [`edit-metadata`](https://github.com/vitalbadjo/image-recode
 | GIF | Only if you import `image-recode/gif`; WebP output adds 3.65 KB and the WebP encoder | 11.07 KB |
 | Video | Only for `convertVideo`, on top of the GIF entry; WebP output as above | 20.57 KB |
 | JPEG encoder | Only for `to: 'jpeg'` | 3.76 KB |
-| AVIF encoder | Only for `to: 'avif'` | 53.35 KB |
-| Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.55 KB |
+| AVIF encoder | Only for `to: 'avif'` | 53.34 KB |
+| Reading HEIC | Only for a file the browser cannot open, and for metadata from AVIF and HEIC | 4.77 KB |
 | Metadata | Only for the `'keep'` modes | 4.54 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |
 
@@ -246,11 +237,14 @@ Every table, photo by photo, with the methods: [docs/measurements.md](https://gi
 | Firefox | A current version was not checked. Version 101 cannot run `convertImage` |
 | Chrome on Android, Safari on iPad | Not checked |
 
+`maxBytes` and `convertVideo` were measured in Chrome 158 and Safari 27.2 on a Mac. On an iPhone the `maxBytes` page was run, without figures taken from it; `convertVideo` was run in Safari 27.2 over https, before the fix for dots left behind moving things, which was checked in Chrome on a Mac only. Firefox and Android were not checked.
+
 It needs `createImageBitmap` (with `imageOrientation: 'from-image'`), module workers and `OffscreenCanvas` or `<canvas>`. A strict Content-Security-Policy works with `worker-src 'self'`; for AVIF at full speed add `'wasm-unsafe-eval'` to `script-src`, otherwise a slower JavaScript version of the same encoder runs. What exactly was run where: [docs/testing.md](https://github.com/vitalbadjo/image-recode/blob/main/docs/testing.md#browsers). Bundlers and policies: [docs/how-it-works.md](https://github.com/vitalbadjo/image-recode/blob/main/docs/how-it-works.md#bundlers-and-content-security-policy).
 
 ## Limitations
 
 - **AVIF is slow on phones**, almost three times slower than on a Mac. For full-size camera photos shrink first with `resize`, or take WebP.
+- **GIF from video below quality 65** may keep dots behind thin moving things: there the lossy LZW coder keeps a close colour on purpose. WebP and GIF from 65 up do not.
 - **AVIF files wider than 2048 pixels made by version 0.3.0 may be broken.** Make them again with 0.3.1 or later. It concerns screenshots above all, and some dark or JPEG-saved photos.
 - **Screenshots saved as JPEG** before they become AVIF may be taken for photos and come out up to 30% larger than they could be.
 - **8 bits per channel, sRGB.** Wide colour and HDR are lost, in AVIF too. No HEIC output. Animation only through `image-recode/gif`, from GIF or video. HDR video becomes 8-bit sRGB too.
