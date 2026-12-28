@@ -170,6 +170,13 @@ export interface ConvertVideoResult {
   /** How the frames were read: 'webcodecs' (MP4 and QuickTime the browser decodes), or 'video' (seeking a <video>). */
   reader: 'webcodecs' | 'video';
   warnings: ConvertVideoWarning[];
+  /**
+   * Where the time went, in milliseconds: reading and decoding the frames,
+   * turning their colours into sRGB, scaling them, making the animation.
+   * Reading runs beside the other three, which run in the worker, so they do
+   * not add up to the whole time.
+   */
+  timings: { read: number; colour: number; resize: number; encode: number };
 }
 
 const time = (value: unknown, name: string): void => {
@@ -213,5 +220,6 @@ export async function convertVideo(source: Blob, options: ConvertVideoOptions): 
     frames: done.frames,
     reader: done.reader,
     warnings,
+    timings: done.timings,
   };
 }

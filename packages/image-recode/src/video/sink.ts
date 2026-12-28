@@ -2,14 +2,16 @@
 // writer. Used by the worker, and by the page itself when no worker starts.
 
 import { VideoAnimator } from './encode.ts';
-import { framePicture } from './pixels.ts';
-import type { VideoWork } from './protocol.ts';
+import { framePicture, takeSpent } from './pixels.ts';
+import type { Timings, VideoWork } from './protocol.ts';
 
 export class Sink {
   private readonly work: VideoWork;
   private readonly animator: VideoAnimator;
   /** An HDR frame was drawn with the browser's own colours. */
   browserColours = false;
+  /** Milliseconds spent making the animation: palettes, changed areas, compression. */
+  private encoding = 0;
 
   private constructor(work: VideoWork, animator: VideoAnimator) {
     this.work = work;
@@ -29,10 +31,20 @@ export class Sink {
   }
 
   pixels(picture: Uint32Array, repeat: number): void {
+    const t = performance.now();
     for (let i = 0; i < repeat; i++) this.animator.push(picture);
+    this.encoding += performance.now() - t;
   }
 
   finish(): Uint8Array {
-    return this.animator.finish();
+    const t = performance.now();
+    const bytes = this.animator.finish();
+    this.encoding += performance.now() - t;
+    return bytes;
+  }
+
+  /** Where the time went on this side; read once, after `finish`. */
+  timings(): Omit<Timings, 'read'> {
+    return { ...takeSpent(), encode: this.encoding };
   }
 }

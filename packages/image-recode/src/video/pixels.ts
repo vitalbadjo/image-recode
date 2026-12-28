@@ -111,6 +111,15 @@ function picture(bytes: ArrayLike<number>, count: number, spot: Placement): Canv
   return out;
 }
 
+/** Milliseconds spent here since the last `takeSpent`: colours turned into sRGB, and the picture scaled and placed. */
+const spent = { colour: 0, resize: 0 };
+export function takeSpent(): { colour: number; resize: number } {
+  const taken = { ...spent };
+  spent.colour = spent.resize = 0;
+  return taken;
+}
+const now = (): number => performance.now();
+
 const curves = new Map<string, Curve | null>();
 
 /** The browser's HDR curve for this transfer and canvas, measured on a ramp of known values. */
@@ -153,6 +162,8 @@ export async function framePicture(frame: VideoFrame, shape: Shape): Promise<{ c
   const { spot, transfer } = shape;
   const count = spot.width * spot.height;
   try {
+    // The file decides before the frame: Safari 27.2 hands over the HLG codes of an iPhone video
+    // unchanged (8-bit NV12, full range) but labelled BT.709 with the sRGB curve.
     const hdr = transfer ?? hdrOf(frame);
     const w = frame.displayWidth;
     const h = frame.displayHeight;
@@ -161,15 +172,24 @@ export async function framePicture(frame: VideoFrame, shape: Shape): Promise<{ c
       const wide = wideCanvas();
       const curve = curveFor(hdr, wide);
       if (curve) {
+        let t = now();
         const g = context(spot.width, spot.height, wide);
         place(g, frame, w, h, shape, wide);
-        const turned = undoCurve(read(g, spot.width, spot.height, wide), wide, count, curve, hdr);
-        return { canvas: picture(new Uint8Array(turned.buffer), count, spot), browserColours: false };
+        const drawn = read(g, spot.width, spot.height, wide);
+        spent.resize += now() - t;
+        t = now();
+        const turned = undoCurve(drawn, wide, count, curve, hdr);
+        const out = picture(new Uint8Array(turned.buffer), count, spot);
+        spent.colour += now() - t;
+        return { canvas: out, browserColours: false };
       }
     }
+    const t = now();
     const g = context(spot.width, spot.height, false);
     place(g, frame, w, h, shape);
-    return { canvas: picture(read(g, spot.width, spot.height, false), count, spot), browserColours: hdr !== null };
+    const out = picture(read(g, spot.width, spot.height, false), count, spot);
+    spent.resize += now() - t;
+    return { canvas: out, browserColours: hdr !== null };
   } finally {
     frame.close();
   }
@@ -177,9 +197,12 @@ export async function framePicture(frame: VideoFrame, shape: Shape): Promise<{ c
 
 /** A picture drawn from a source the browser shows upright already (a <video>). */
 export function drawnPicture(source: CanvasImageSource, w: number, h: number, spot: Placement): Canvas {
+  const t = now();
   const g = context(spot.width, spot.height, false);
   place(g, source, w, h, { rotation: 0, spot, transfer: null, fullRange: false });
-  return picture(read(g, spot.width, spot.height, false), spot.width * spot.height, spot);
+  const out = picture(read(g, spot.width, spot.height, false), spot.width * spot.height, spot);
+  spent.resize += now() - t;
+  return out;
 }
 
 function hdrOf(frame: VideoFrame): Transfer | null {
@@ -193,6 +216,7 @@ async function fromPlanes(frame: VideoFrame, transfer: Transfer, shape: Shape): 
   const rect = frame.visibleRect!;
   const width = rect.width;
   const height = rect.height;
+  let t = now();
   const data = new Uint8Array(frame.allocationSize());
   const layout = await frame.copyTo(data);
   const turned = rotation === 90 || rotation === 270;
@@ -200,6 +224,8 @@ async function fromPlanes(frame: VideoFrame, transfer: Transfer, shape: Shape): 
   const factor = Math.max(1, Math.floor(spot.sw / spot.dw / 2));
   const fullRange = frame.colorSpace?.fullRange ?? shape.fullRange;
   const small = convertPlanes({ format: frame.format!, data, layout: layout as { offset: number; stride: number }[], width, height, fullRange }, transfer, factor);
+  spent.colour += now() - t;
+  t = now();
   const rotated = turn(small.canvas, small.width, small.height, rotation);
   const rw = turned ? small.height : small.width;
   const rh = turned ? small.width : small.height;
@@ -216,6 +242,7 @@ async function fromPlanes(frame: VideoFrame, transfer: Transfer, shape: Shape): 
   for (let y = 0; y < spot.dh; y++) {
     for (let x = 0; x < spot.dw; x++) out[(spot.dy + y) * spot.width + spot.dx + x] = (scaled[y * spot.dw + x] | 0xff000000) >>> 0;
   }
+  spent.resize += now() - t;
   return out;
 }
 

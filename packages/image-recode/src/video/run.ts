@@ -11,7 +11,7 @@ import { placeFrame, type Placement } from '../gif/place.ts';
 import type { ResizeOptions } from '../types.ts';
 import { hdrTransfer, type Transfer } from './colour.ts';
 import { blobSource, readMp4, type Source, type VideoTrack } from './mp4.ts';
-import type { FromWorker, ToWorker, VideoWork } from './protocol.ts';
+import type { FromWorker, Timings, ToWorker, VideoWork } from './protocol.ts';
 
 /** Largest output side, pictures per second, seconds and pictures. */
 export const VIDEO_LIMITS = { side: 1280, fps: 30, seconds: 60, frames: 600 } as const;
@@ -35,6 +35,7 @@ export interface VideoOutcome {
   reader: 'webcodecs' | 'video';
   browserColours: boolean;
   limited: boolean;
+  timings: Timings;
 }
 
 const aborted = (signal: AbortSignal | undefined): ImageRecodeError => new ImageRecodeError('aborted', 'The conversion was aborted.', { cause: signal?.reason });
@@ -116,10 +117,23 @@ export async function runVideo(file: Blob, request: VideoRequest): Promise<Video
     };
     const channel = await connect(work, signal);
     try {
-      if (video) await seekFrames(video, targets, duration, spot, transfer, channel, signal);
-      else await decodeFrames(source, track!, targets, channel, signal);
+      // Reading: the time on this side, without the waits for the worker to take a frame.
+      let waited = 0;
+      const timed = <A extends unknown[]>(send: (...args: A) => Promise<void>) => async (...args: A): Promise<void> => {
+        const t = performance.now();
+        await send(...args);
+        waited += performance.now() - t;
+      };
+      const paced: Channel = { ...channel, frame: timed(channel.frame), pixels: timed(channel.pixels) };
+      const t0 = performance.now();
+      if (video) await seekFrames(video, targets, duration, spot, transfer, paced, signal);
+      else await decodeFrames(source, track!, targets, paced, signal);
+      const read = performance.now() - t0 - waited;
       const done = await channel.finish();
-      return { bytes: done.bytes, width: spot.width, height: spot.height, frames: count, reader: video ? 'video' : 'webcodecs', browserColours: done.browserColours, limited: spot.limited };
+      // Pictures made on this side (from a <video>, or where frames cannot go to a worker).
+      const here = pixelsHere?.takeSpent();
+      const timings = { read, colour: done.timings.colour + (here?.colour ?? 0), resize: done.timings.resize + (here?.resize ?? 0), encode: done.timings.encode };
+      return { bytes: done.bytes, width: spot.width, height: spot.height, frames: count, reader: video ? 'video' : 'webcodecs', browserColours: done.browserColours, limited: spot.limited, timings };
     } finally {
       channel.close();
     }
@@ -134,14 +148,24 @@ export async function runVideo(file: Blob, request: VideoRequest): Promise<Video
 
 const round = (s: number): number => Math.round(s * 100) / 100;
 
+/** Pictures made on this side: from a <video>, or where frames cannot go to a worker. Loaded only then. */
+let pixelsHere: typeof import('./pixels.ts') | null = null;
+const pixelsModule = async (): Promise<typeof import('./pixels.ts')> => (pixelsHere ??= await import('./pixels.ts'));
+
 // ---- The worker -------------------------------------------------------------
 
 interface Channel {
   /** Resolves when another may be sent. */
   frame(frame: VideoFrame, repeat: number): Promise<void>;
   pixels(picture: Uint32Array, repeat: number): Promise<void>;
-  finish(): Promise<{ bytes: Uint8Array; browserColours: boolean }>;
+  finish(): Promise<Finished>;
   close(): void;
+}
+
+interface Finished {
+  bytes: Uint8Array;
+  browserColours: boolean;
+  timings: Omit<Timings, 'read'>;
 }
 
 /** Frames on their way to the worker at most. */
@@ -160,7 +184,7 @@ function connect(work: VideoWork, signal: AbortSignal | undefined): Promise<Chan
     let flying = 0;
     let failure: ImageRecodeError | null = null;
     const waiting: (() => void)[] = [];
-    let finished: ((value: { bytes: Uint8Array; browserColours: boolean }) => void) | null = null;
+    let finished: ((value: Finished) => void) | null = null;
     let failFinish: ((error: unknown) => void) | null = null;
     const wake = (): void => {
       while (waiting.length && (failure || flying < IN_FLIGHT)) waiting.shift()!();
@@ -181,7 +205,6 @@ function connect(work: VideoWork, signal: AbortSignal | undefined): Promise<Chan
       if (flying >= IN_FLIGHT) await new Promise<void>((r) => waiting.push(r));
       if (failure) throw failure;
     };
-    let mainPixels: typeof import('./pixels.ts') | null = null;
     const channel: Channel = {
       async frame(frame, repeat) {
         try {
@@ -193,8 +216,7 @@ function connect(work: VideoWork, signal: AbortSignal | undefined): Promise<Chan
           }
           // Frames cannot go to workers in this browser: they become pictures here.
           flying--;
-          mainPixels ??= await import('./pixels.ts');
-          const { canvas } = await mainPixels.framePicture(frame, work.shape);
+          const { canvas } = await (await pixelsModule()).framePicture(frame, work.shape);
           await channel.pixels(canvas, repeat);
         }
       },
@@ -225,7 +247,7 @@ function connect(work: VideoWork, signal: AbortSignal | undefined): Promise<Chan
         flying--;
         wake();
       } else if (message.type === 'done') {
-        finished?.({ bytes: new Uint8Array(message.buffer), browserColours: message.browserColours });
+        finished?.({ bytes: new Uint8Array(message.buffer), browserColours: message.browserColours, timings: message.timings });
       } else {
         fail(message.code ? new ImageRecodeError(message.code, message.message) : new ImageRecodeError('encode-failed', `Video conversion failed: ${message.message}`));
       }
@@ -247,7 +269,10 @@ async function here(work: VideoWork): Promise<Channel> {
   return {
     frame: (frame, repeat) => sink.frame(frame, repeat),
     pixels: async (picture, repeat) => sink.pixels(picture, repeat),
-    finish: async () => ({ bytes: sink.finish(), browserColours: sink.browserColours }),
+    finish: async () => {
+      const bytes = sink.finish();
+      return { bytes, browserColours: sink.browserColours, timings: sink.timings() };
+    },
     close: () => {},
   };
 }
@@ -302,8 +327,17 @@ async function decodeFrames(source: Source, track: VideoTrack, targets: number[]
     }
     held = frame;
   };
+  // A decoder that stops giving frames (Safari, a page in the background) is not waited for forever.
+  let lastOutput = performance.now();
+  const STALL = 20000;
+  const stalled = (): boolean => {
+    if (performance.now() - lastOutput < STALL) return false;
+    failure ??= new Error(`no frame came out for ${STALL / 1000} s`);
+    return true;
+  };
   const decoder = new VideoDecoder({
     output: (frame) => {
+      lastOutput = performance.now();
       if (failure) frame.close();
       else arrived(frame);
     },
@@ -330,7 +364,9 @@ async function decodeFrames(source: Source, track: VideoTrack, targets: number[]
       check(signal);
       if (failure) break;
       await drain();
-      while (decoder.decodeQueueSize > 3 && !failure) await new Promise((r) => setTimeout(r, 1));
+      // Only the time spent waiting on the decoder counts, not the time the worker took.
+      lastOutput = performance.now();
+      while (decoder.decodeQueueSize > 3 && !failure && !stalled()) await new Promise((r) => setTimeout(r, 1));
       if (failure || decoder.state === 'closed') break;
       const s = samples[i];
       const data = await source.read(s.offset, s.size);
@@ -343,7 +379,16 @@ async function decodeFrames(source: Source, track: VideoTrack, targets: number[]
         break;
       }
     }
-    if (!failure && decoder.state !== 'closed') await decoder.flush().catch((error: unknown) => (failure ??= error));
+    if (!failure && decoder.state !== 'closed') {
+      lastOutput = performance.now();
+      let watch: ReturnType<typeof setInterval> | undefined;
+      const watchdog = new Promise<void>((resolve) => {
+        watch = setInterval(() => (stalled() || signal?.aborted) && resolve(), 250);
+      });
+      await Promise.race([decoder.flush().catch((error: unknown) => (failure ??= error)), watchdog]);
+      clearInterval(watch);
+      check(signal);
+    }
     if (failure || decoder.state === 'closed') {
       throw new ImageRecodeError('decode-failed', `This video file is damaged: the browser cannot decode it (${failure instanceof Error ? failure.message : 'decoder closed'}).`, { cause: failure });
     }
@@ -374,60 +419,81 @@ function open(url: string, signal: AbortSignal | undefined, damage: unknown): Pr
     video.preload = 'auto';
     video.crossOrigin = 'anonymous';
     // A damaged file may give neither a picture nor an error: a file in memory that shows nothing in 15 s is taken for damaged.
-    const timer = setTimeout(() => reject(new ImageRecodeError('decode-failed', 'This video shows no picture: it may be damaged.', { cause: damage })), 15000);
+    const timer = setTimeout(() => end(new ImageRecodeError('decode-failed', 'This video shows no picture: it may be damaged.', { cause: damage })), 15000);
+    const onAbort = (): void => end(aborted(signal));
+    const end = (error?: ImageRecodeError): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      video.onloadeddata = video.onerror = null;
+      if (error) reject(error);
+      else resolve(video);
+    };
     video.onloadeddata = () => {
-      clearTimeout(timer);
-      resolve(video);
+      video.pause();
+      end();
     };
-    video.onerror = () => {
-      clearTimeout(timer);
-      reject(damage instanceof ImageRecodeError ? damage : new ImageRecodeError('unsupported-format', 'This browser cannot open this video.'));
-    };
-    signal?.addEventListener('abort', () => reject(aborted(signal)), { once: true });
+    video.onerror = () => end(damage instanceof ImageRecodeError ? damage : new ImageRecodeError('unsupported-format', 'This browser cannot open this video.'));
+    signal?.addEventListener('abort', onAbort, { once: true });
     video.src = url;
+    // iOS Safari may load nothing of a video that has not played, and then sends neither loadeddata nor seeked.
+    // Muted and inline it may play without a tap: started and stopped at once, it loads.
+    video.play()?.then(() => video.pause(), () => {});
   });
 }
 
-const once = (target: HTMLVideoElement, name: string, ms: number): Promise<boolean> =>
+/** Whether the event came within `ms`; false also on abort, which the caller then reports. */
+const once = (target: HTMLVideoElement, name: string, ms: number, signal: AbortSignal | undefined): Promise<boolean> =>
   new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      target.removeEventListener(name, done);
-      resolve(false);
-    }, ms);
-    const done = (): void => {
+    const finish = (came: boolean): void => {
       clearTimeout(timer);
-      resolve(true);
+      target.removeEventListener(name, done);
+      signal?.removeEventListener('abort', stop);
+      resolve(came);
     };
+    const done = (): void => finish(true);
+    const stop = (): void => finish(false);
+    const timer = setTimeout(stop, ms);
     target.addEventListener(name, done, { once: true });
+    signal?.addEventListener('abort', stop, { once: true });
   });
 
 /** The duration; some WebM files say Infinity until the end has been seen. */
 async function length(video: HTMLVideoElement, signal: AbortSignal | undefined): Promise<number> {
   if (Number.isFinite(video.duration)) return video.duration;
-  const seeked = once(video, 'seeked', 10000);
+  const seeked = once(video, 'seeked', 10000, signal);
   video.currentTime = 1e101;
   await seeked;
   check(signal);
   const duration = Number.isFinite(video.duration) ? video.duration : video.currentTime;
-  const back = once(video, 'seeked', 10000);
+  const back = once(video, 'seeked', 10000, signal);
   video.currentTime = 0;
   await back;
+  check(signal);
   return duration;
 }
 
 type FrameCallback = (callback: () => void) => number;
 
 async function seekFrames(video: HTMLVideoElement, targets: number[], duration: number, spot: Placement, transfer: Transfer | null, channel: Channel, signal: AbortSignal | undefined): Promise<void> {
-  const pixels = await import('./pixels.ts');
+  const pixels = await pixelsModule();
   const shown = (video as unknown as { requestVideoFrameCallback?: FrameCallback }).requestVideoFrameCallback?.bind(video);
   for (const t of targets) {
     check(signal);
     // 1 ms late: WebM keeps times in milliseconds, so a frame due at 66.7 ms is stored at 67.
     const at = Math.min(t + 1e-3, Math.max(0, duration - 1e-3));
     const painted = shown ? new Promise<void>((r) => shown(() => r())) : null;
-    const seeked = once(video, 'seeked', 10000);
+    const seeked = once(video, 'seeked', 10000, signal);
     video.currentTime = at;
-    if (!(await seeked)) throw new ImageRecodeError('decode-failed', 'This video stopped seeking: it may be damaged.');
+    let came = (await seeked) || !video.seeking;
+    check(signal);
+    if (!came) {
+      // Safari 27 now and then drops a seek without an event: once more, a hair later.
+      const again = once(video, 'seeked', 10000, signal);
+      video.currentTime = at + 1e-3;
+      came = (await again) || !video.seeking;
+      check(signal);
+    }
+    if (!came) throw new ImageRecodeError('decode-failed', `This video did not seek to ${round(at)} s within 20 s: it may be damaged.`);
     // The new frame is on screen when the callback comes; some browsers send none for a paused video.
     if (painted) await Promise.race([painted, new Promise((r) => setTimeout(r, 100))]);
     check(signal);

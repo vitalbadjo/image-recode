@@ -44,7 +44,7 @@ scope.onmessage = (event) => {
       } else {
         const done = await sink!;
         const buffer = done.finish().buffer as ArrayBuffer;
-        scope.postMessage({ type: 'done', buffer, browserColours: done.browserColours }, [buffer]);
+        scope.postMessage({ type: 'done', buffer, browserColours: done.browserColours, timings: done.timings() }, [buffer]);
       }
     } catch (error) {
       if (message.type === 'frame') message.frame.close();

@@ -4,6 +4,14 @@ import type { ImageRecodeErrorCode } from '../errors.ts';
 import type { VideoJob } from './encode.ts';
 import type { Shape } from './pixels.ts';
 
+/** Milliseconds: reading and decoding the frames (page), turning colours into sRGB, scaling and placing, making the animation. */
+export interface Timings {
+  read: number;
+  colour: number;
+  resize: number;
+  encode: number;
+}
+
 export interface VideoWork {
   job: VideoJob;
   shape: Shape;
@@ -22,5 +30,5 @@ export type FromWorker =
   /** One frame or picture has been taken in; another may be sent. */
   | { type: 'ack' }
   /** `browserColours`: an HDR frame was drawn with the browser's own colours, its curve could not be measured. */
-  | { type: 'done'; buffer: ArrayBuffer; browserColours: boolean }
+  | { type: 'done'; buffer: ArrayBuffer; browserColours: boolean; timings: Omit<Timings, 'read'> }
   | { type: 'error'; message: string; code?: ImageRecodeErrorCode };

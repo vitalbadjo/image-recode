@@ -28,8 +28,9 @@ import { gzipSync } from 'node:zlib';
 // the weights of blocks, the decoder's filters and the exact choice of transforms and of the end of blocks 2.7 and 1.6 KB more.
 // 55 KB is the limit.
 // GIF: 11 and 3.5 KB until convertVideo joined the entry (its options, 0.3 KB) and the WebP writer learnt frames of changed blocks (0.15 KB).
-// Video: 19 KB, of it 4.2 KB the GIF writer shared with convertGif, 6 KB the MP4 index and the readers, 2 KB HDR colours.
-const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11.5 * 1024, gifwebp: 3.75 * 1024, video: 19.5 * 1024 };
+// Video: 19 KB, of it 4.2 KB the GIF writer shared with convertGif, 6 KB the MP4 index and the readers, 2 KB HDR colours;
+// 19.5 KB until the result told where the time went, the <video> reader learnt to start a video on iOS and to stop on abort, and a stalled decoder to end (0.2 KB).
+const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11.5 * 1024, gifwebp: 3.75 * 1024, video: 19.75 * 1024 };
 
 const result = await build({
   entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js', 'dist/gif/index.js', 'dist/gif/worker.js', 'dist/video/worker.js'],
