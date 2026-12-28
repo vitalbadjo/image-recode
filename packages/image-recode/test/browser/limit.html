@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>image-recode: maxBytes check</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0 auto; max-width: 980px; padding: 16px; color: #1a1d21; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { border-bottom: 1px solid #dde1e6; padding: 3px 6px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  .ok { color: #13723a; } .bad { color: #b3261e; font-weight: 600; } .note { color: #5b6470; }
+  fieldset { border: 1px solid #dde1e6; margin: 12px 0; } label { margin-right: 10px; }
+  textarea { width: 100%; height: 160px; font: 12px ui-monospace, monospace; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>image-recode: maxBytes</h1>
+<p id="env" class="note"></p>
+<p><button id="copy">Copy summary</button> <span id="copied" class="note"></span></p>
+
+<fieldset>
+  <legend>1. Built-in checks</legend>
+  <p class="note">A generated 12 MP photo in JPEG, WebP and AVIF at 100 KB … 2 MB, a small picture, transparency, a screenshot,
+  metadata 'keep', fit 'cover', over-limit, abort, a batch and wrong options. Every check has its own time limit.</p>
+  <button id="checks">Run checks</button> <button id="stopChecks">Stop</button> <span id="checkState" class="note"></span>
+  <div class="scroll"><table><thead><tr><th>check</th><th>to</th><th>limit</th><th>size</th><th>of limit</th><th>quality</th><th>pixels</th><th>encoder</th><th>ms</th><th>result</th></tr></thead><tbody id="checkRows"></tbody></table></div>
+</fieldset>
+
+<fieldset>
+  <legend>2. Your photos</legend>
+  <p><input id="files" type="file" accept="image/*" multiple></p>
+  <p>
+    <label><input type="checkbox" name="to" value="jpeg" checked> JPEG</label>
+    <label><input type="checkbox" name="to" value="webp" checked> WebP</label>
+    <label><input type="checkbox" name="to" value="avif" checked> AVIF</label>
+    <label><input type="checkbox" name="to" value="png"> PNG</label>
+  </p>
+  <p>
+    <label>limits, KB <input id="limits" value="100, 200, 500, 1000, 2000" size="26"></label>
+    <label>quality <input id="quality" type="number" min="0" max="100" value="80" style="width:60px"></label>
+    <label>metadata <select id="metadata"><option>strip</option><option>keep</option><option>keep-with-gps</option></select></label>
+  </p>
+  <p>
+    <label>fit <select id="fit"><option value="">none</option><option>inside</option><option>cover</option><option>contain</option></select></label>
+    <label>width <input id="rw" type="number" min="1" style="width:80px"></label>
+    <label>height <input id="rh" type="number" min="1" style="width:80px"></label>
+  </p>
+  <button id="run">Convert</button> <button id="batch">Batch (convertImages, first limit)</button> <button id="cancel">Cancel</button>
+  <span id="runState" class="note"></span>
+  <div class="scroll"><table><thead><tr><th>file</th><th>to</th><th>limit</th><th>size</th><th>of limit</th><th>quality</th><th>pixels</th><th>encoder</th><th>ms</th><th>result</th></tr></thead><tbody id="rows"></tbody></table></div>
+</fieldset>
+
+<fieldset>
+  <legend>Summary</legend>
+  <textarea id="summary" readonly></textarea>
+</fieldset>
+
+<script type="module">
+import { convertImage, convertImages, ImageRecodeError } from '/dist/index.js';
+import { sampleExif, sampleXmp } from '/test/fixtures/tiff.js';
+
+const $ = (id) => document.getElementById(id);
+const log = [];
+const env = [
+  navigator.userAgent,
+  `isSecureContext ${window.isSecureContext}`,
+  `OffscreenCanvas ${typeof OffscreenCanvas === 'function'}`,
+  `cores ${navigator.hardwareConcurrency ?? '?'}`,
+].join(' · ');
+$('env').textContent = env;
+const summary = () => {
+  $('summary').value = [`image-recode maxBytes check, ${new Date().toISOString()}`, env, ...log].join('\n');
+};
+summary();
+$('copy').onclick = async () => {
+  summary();
+  try {
+    await navigator.clipboard.writeText($('summary').value);
+    $('copied').textContent = 'copied';
+  } catch {
+    $('summary').select();
+    $('copied').textContent = 'select and copy the text below';
+  }
+};
+
+const kb = (n) => (n / 1000).toFixed(1) + ' KB';
+function addRow(table, cells, ok) {
+  const tr = document.createElement('tr');
+  for (const [i, cell] of cells.entries()) {
+    const td = document.createElement('td');
+    td.textContent = cell;
+    if (i === cells.length - 1) td.className = ok ? 'ok' : 'bad';
+    tr.append(td);
+  }
+  $(table).append(tr);
+  log.push(cells.join(' | '));
+  summary();
+}
+
+/** Run with a time limit, so that nothing on this page waits for ever. */
+function within(ms, promise, what) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${what}: no answer in ${ms / 1000} s`)), ms)))]).finally(() => clearTimeout(timer));
+}
+
+/** One conversion with maxBytes, checked: never above the limit, the fields of the result as promised. */
+async function one(table, label, source, options, expect = {}) {
+  const t0 = performance.now();
+  const limit = options.maxBytes;
+  try {
+    const r = await within(expect.timeout ?? 120_000, convertImage(source, options), label);
+    const ms = Math.round(performance.now() - t0);
+    const problems = [];
+    if (limit && r.file.size > limit) problems.push('OVER THE LIMIT');
+    if (r.file.type !== `image/${options.to}`) problems.push(`type ${r.file.type}`);
+    if (options.to === 'png' ? r.quality !== undefined : !(r.quality <= (options.quality ?? 80))) problems.push(`quality ${r.quality}`);
+    if (expect.width && (r.width !== expect.width || r.height !== expect.height)) problems.push(`size ${r.width}x${r.height}, expected ${expect.width}x${expect.height}`);
+    if (expect.minQuality !== undefined && r.quality < expect.minQuality) problems.push(`quality below ${expect.minQuality}`);
+    if (expect.check) problems.push(...(await expect.check(r)));
+    if (expect.code) problems.push(`resolved, expected ${expect.code}`);
+    const decoded = await createImageBitmap(r.file).then((b) => { const same = b.width === r.width && b.height === r.height; b.close(); return same ? '' : 'decoded size differs'; }, () => 'does not decode');
+    if (decoded) problems.push(decoded);
+    addRow(table, [label, options.to, limit ? kb(limit) : '-', kb(r.file.size), limit ? ((r.file.size / limit) * 100).toFixed(1) + '%' : '-', r.quality ?? '-', `${r.width}x${r.height}`, r.encoder, ms, problems.join('; ') || 'ok'], !problems.length);
+    return r;
+  } catch (error) {
+    const ms = Math.round(performance.now() - t0);
+    const code = error instanceof ImageRecodeError ? error.code : String(error.message ?? error);
+    const ok = expect.code === code;
+    addRow(table, [label, options.to, limit ? kb(limit) : '-', '-', '-', '-', '-', '-', ms, ok ? `${code} (expected)` : `${code}: ${error.message ?? ''}`], ok);
+    return undefined;
+  }
+}
+
+/**
+ * A picture with the kind of detail a photo has: soft shapes of many colours
+ * and fine grain. Always the same for the same size, so runs can be compared.
+ */
+function drawPhotoLike(width, height, transparent) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let seed = 12345;
+  const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, '#6fa3d8');
+  sky.addColorStop(0.55, '#d9c9a3');
+  sky.addColorStop(1, '#4b5a32');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+  const unit = Math.sqrt(width * height) / 100;
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * width;
+    const y = rnd() * height;
+    const r = unit * (0.4 + rnd() * rnd() * 9);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const colour = `hsla(${Math.round(rnd() * 360)}, ${30 + Math.round(rnd() * 50)}%, ${20 + Math.round(rnd() * 60)}%,`;
+    g.addColorStop(0, `${colour} 0.9)`);
+    g.addColorStop(rnd() < 0.5 ? 0.9 : 0.4, `${colour} 0.6)`);
+    g.addColorStop(1, `${colour} 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  ctx.lineWidth = Math.max(1, unit / 6);
+  for (let i = 0; i < 120; i++) {
+    ctx.strokeStyle = `hsl(${Math.round(rnd() * 360)}, 20%, ${Math.round(rnd() * 100)}%)`;
+    ctx.beginPath();
+    ctx.moveTo(rnd() * width, rnd() * height);
+    ctx.lineTo(rnd() * width, rnd() * height);
+    ctx.stroke();
+  }
+  // Grain, as a sensor adds it.
+  const image = ctx.getImageData(0, 0, width, height);
+  const px = image.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const n = ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >> 16) % 9 - 4;
+    px[i] += n;
+    px[i + 1] += n;
+    px[i + 2] += n;
+    if (transparent) {
+      // A soft oval: opaque in the middle, clear at the corners.
+      const x = ((i >> 2) % width) / width - 0.5;
+      const y = Math.floor((i >> 2) / width) / height - 0.5;
+      const d = Math.sqrt(x * x + y * y) * 2.2;
+      px[i + 3] = d < 0.8 ? 255 : d > 1 ? 0 : Math.round((1 - d) * 5 * 255);
+    }
+  }
+  return image;
+}
+
+
+const canvasBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+async function photoPng(width, height, transparent) {
+  const image = drawPhotoLike(width, height, transparent);
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  canvas.getContext('2d').putImageData(image, 0, 0);
+  return new File([await canvasBlob(canvas, 'image/png')], transparent ? 'transparent.png' : 'photo.png', { type: 'image/png' });
+}
+async function screenshot() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1440, height: 900 });
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f6f7f9';
+  ctx.fillRect(0, 0, 1440, 900);
+  ctx.fillStyle = '#2b5fd9';
+  ctx.fillRect(0, 0, 1440, 56);
+  ctx.font = '14px system-ui';
+  for (let y = 90, i = 0; y < 880; y += 22, i++) {
+    ctx.fillStyle = i % 7 ? '#1a1d21' : '#b3261e';
+    ctx.fillText(`Line ${i}: the quick brown fox jumps over the lazy dog, 0123456789 — maxBytes check`, 40 + (i % 3) * 8, y);
+  }
+  return new File([await canvasBlob(canvas, 'image/png')], 'screenshot.png', { type: 'image/png' });
+}
+/** A phone JPEG with EXIF and XMP, 1600x1200. */
+async function phoneJpeg() {
+  const image = drawPhotoLike(1600, 1200, false);
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 1200 });
+  canvas.getContext('2d').putImageData(image, 0, 0);
+  const jpeg = new Uint8Array(await (await canvasBlob(canvas, 'image/jpeg', 0.92)).arrayBuffer());
+  const text = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const segment = (prefix, data) => {
+    const length = 2 + prefix.length + data.length;
+    return [Uint8Array.of(0xff, 0xe1, length >> 8, length & 255), prefix, data];
+  };
+  const exif = sampleExif({ orientation: 1 });
+  return new File([jpeg.subarray(0, 2), ...segment(text('Exif\0\0'), exif), ...segment(text('http://ns.adobe.com/xap/1.0/\0'), sampleXmp({ orientation: 1 })), jpeg.subarray(2)], 'phone.jpg', { type: 'image/jpeg' });
+}
+async function has(file, text) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const needle = Uint8Array.from(text, (c) => c.charCodeAt(0));
+  outer: for (let i = 0; i <= bytes.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+let stop = false;
+$('stopChecks').onclick = () => (stop = true);
+$('checks').onclick = async () => {
+  stop = false;
+  $('checks').disabled = true;
+  const state = (text) => ($('checkState').textContent = text);
+  const T = 'checkRows';
+  const started = performance.now();
+  try {
+    state('drawing a 4000x3000 photo…');
+    const photo = await within(60_000, photoPng(4000, 3000, false), 'drawing the photo');
+    log.push(`photo.png 4000x3000, ${kb(photo.size)}`);
+    for (const to of ['jpeg', 'webp', 'avif']) {
+      for (const limit of [100_000, 200_000, 500_000, 1_000_000, 2_000_000]) {
+        if (stop) throw new Error('stopped');
+        state(`12 MP to ${to}, ${kb(limit)}…`);
+        await one(T, '12 MP photo', photo, { to, maxBytes: limit }, { minQuality: 60, timeout: 180_000 });
+      }
+    }
+    state('small, transparent, screenshot…');
+    const small = await photoPng(64, 48, false);
+    for (const to of ['jpeg', 'webp', 'avif', 'png']) await one(T, 'small 64x48', small, { to, maxBytes: 1_000_000 }, { width: 64, height: 48, check: async (r) => (to !== 'png' && r.quality !== 80 ? ['should stay at 80'] : []) });
+    const clear = await photoPng(1200, 900, true);
+    for (const to of ['webp', 'avif', 'png']) {
+      await one(T, 'transparent 1200x900', clear, { to, maxBytes: 60_000 }, {
+        check: async (r) => {
+          const bitmap = await createImageBitmap(r.file);
+          const c = Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height });
+          const ctx = c.getContext('2d');
+          ctx.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return ctx.getImageData(0, 0, 1, 1).data[3] === 0 ? [] : ['corner is not transparent'];
+        },
+      });
+    }
+    const shot = await screenshot();
+    await one(T, 'screenshot 1440x900', shot, { to: 'png', maxBytes: 80_000 });
+    await one(T, 'screenshot 1440x900', shot, { to: 'webp', maxBytes: 40_000 });
+    await one(T, 'screenshot 1440x900', shot, { to: 'jpeg', maxBytes: 60_000, chroma: '4:4:4' });
+    await one(T, 'screenshot 1440x900', shot, { to: 'avif', maxBytes: 30_000 });
+    state('metadata, cover, over-limit…');
+    const phone = await phoneJpeg();
+    for (const to of ['jpeg', 'webp', 'avif']) {
+      await one(T, "phone.jpg metadata 'keep'", phone, { to, maxBytes: 50_000, metadata: 'keep' }, { check: async (r) => ((await has(r.file, to === 'webp' ? 'EXIF' : 'Exif')) ? [] : ['EXIF missing']) });
+    }
+    await one(T, "phone.jpg fit 'cover' 800x800", phone, { to: 'jpeg', maxBytes: 25_000, resize: { width: 800, height: 800, fit: 'cover' } }, { width: 800, height: 800 });
+    await one(T, "phone.jpg fit 'contain' 900x500", phone, { to: 'webp', maxBytes: 15_000, resize: { width: 900, height: 500, fit: 'contain' } }, { width: 900, height: 500 });
+    await one(T, "phone.jpg 'inside' 1000 wide", phone, { to: 'jpeg', maxBytes: 40_000, resize: { width: 1000 } }, { check: async (r) => (r.width <= 1000 ? [] : ['wider than 1000']) });
+    await one(T, "cover 400x400 into 1000 B", phone, { to: 'png', maxBytes: 1000, resize: { width: 400, height: 400, fit: 'cover' } }, { code: 'over-limit' });
+    await one(T, "metadata 'keep' into 300 B, less than headers and metadata", phone, { to: 'jpeg', maxBytes: 300, metadata: 'keep' }, { code: 'over-limit' });
+    await one(T, 'maxBytes 0', phone, { to: 'jpeg', maxBytes: 0 }, { code: 'invalid-options' });
+    await one(T, "maxBytes '1000'", phone, { to: 'jpeg', maxBytes: '1000' }, { code: 'invalid-options' });
+
+    state('abort…');
+    {
+      const controller = new AbortController();
+      const t0 = performance.now();
+      setTimeout(() => controller.abort(), 400);
+      await one(T, 'abort after 400 ms', photo, { to: 'avif', maxBytes: 100_000, signal: controller.signal }, { code: 'aborted', timeout: 30_000 });
+      log.push(`abort answered after ${Math.round(performance.now() - t0)} ms`);
+    }
+    state('batch…');
+    {
+      const t0 = performance.now();
+      const broken = new File(['not an image'], 'broken.png', { type: 'image/png' });
+      const run = async () => {
+        const out = [];
+        for await (const item of convertImages([phone, broken, shot, small], { to: 'webp', maxBytes: 30_000 })) out.push(item);
+        return out;
+      };
+      try {
+        const items = await within(120_000, run(), 'batch');
+        const ms = Math.round(performance.now() - t0);
+        for (const item of items) {
+          const ok = item.source === broken ? item.error?.code === 'decode-failed' : !item.error && item.file.size <= 30_000;
+          addRow(T, [`batch: ${item.source.name}`, 'webp', kb(30_000), item.file ? kb(item.file.size) : '-', item.file ? ((item.file.size / 30_000) * 100).toFixed(1) + '%' : '-', item.quality ?? '-', item.file ? `${item.width}x${item.height}` : '-', item.encoder ?? '-', ms, item.error ? item.error.code : 'ok'], ok);
+        }
+        if (items.length !== 4) addRow(T, ['batch', 'webp', '-', '-', '-', '-', '-', '-', ms, `${items.length} items, expected 4`], false);
+      } catch (error) {
+        addRow(T, ['batch', 'webp', '-', '-', '-', '-', '-', '-', '-', String(error.message ?? error)], false);
+      }
+    }
+  } catch (error) {
+    log.push(`checks stopped: ${error.message ?? error}`);
+  }
+  log.push(`checks took ${Math.round((performance.now() - started) / 1000)} s`);
+  state('done');
+  $('checks').disabled = false;
+  summary();
+};
+
+// ?auto: run the checks at once and send the summary to /report of this server, for a browser that cannot be driven.
+if (new URLSearchParams(location.search).has('auto')) {
+  await $('checks').onclick();
+  summary();
+  fetch('/report', { method: 'POST', body: $('summary').value }).catch(() => {});
+}
+
+let controller;
+$('cancel').onclick = () => controller?.abort();
+function chosen() {
+  const formats = [...document.querySelectorAll('input[name=to]:checked')].map((i) => i.value);
+  const limits = $('limits').value.split(/[ ,]+/).filter(Boolean).map((k) => Math.round(Number(k) * 1000));
+  const fit = $('fit').value;
+  const resize = fit ? { fit, ...($('rw').value && { width: Number($('rw').value) }), ...($('rh').value && { height: Number($('rh').value) }) } : undefined;
+  const base = { quality: Number($('quality').value), metadata: $('metadata').value, ...(resize && { resize }) };
+  return { files: [...$('files').files], formats, limits, base };
+}
+$('run').onclick = async () => {
+  const { files, formats, limits, base } = chosen();
+  if (!files.length) return ($('runState').textContent = 'choose a file first');
+  controller = new AbortController();
+  for (const file of files) {
+    log.push(`${file.name}: ${file.type}, ${kb(file.size)}`);
+    for (const to of formats) {
+      for (const maxBytes of limits) {
+        if (controller.signal.aborted) break;
+        $('runState').textContent = `${file.name} to ${to}, ${kb(maxBytes)}…`;
+        const options = { to, maxBytes, signal: controller.signal, ...base };
+        if (to === 'png') delete options.quality;
+        await one('rows', file.name, file, options, { timeout: 300_000, code: controller.signal.aborted ? 'aborted' : undefined });
+      }
+    }
+  }
+  $('runState').textContent = 'done';
+};
+$('batch').onclick = async () => {
+  const { files, formats, limits, base } = chosen();
+  if (!files.length) return ($('runState').textContent = 'choose files first');
+  controller = new AbortController();
+  const to = formats[0] ?? 'webp';
+  const t0 = performance.now();
+  $('runState').textContent = `batch of ${files.length} to ${to}, ${kb(limits[0])}…`;
+  try {
+    for await (const item of convertImages(files, { to, maxBytes: limits[0], signal: controller.signal, ...base, ...(to === 'png' && { quality: undefined }) })) {
+      const ms = Math.round(performance.now() - (item.t0 ?? t0));
+      if (item.error) addRow('rows', [`batch: ${item.source.name}`, to, kb(limits[0]), '-', '-', '-', '-', '-', ms, item.error.code], item.error.code === 'over-limit');
+      else addRow('rows', [`batch: ${item.source.name}`, to, kb(limits[0]), kb(item.file.size), ((item.file.size / limits[0]) * 100).toFixed(1) + '%', item.quality ?? '-', `${item.width}x${item.height}`, item.encoder, ms, item.file.size <= limits[0] ? 'ok' : 'OVER THE LIMIT'], item.file.size <= limits[0]);
+    }
+  } catch (error) {
+    log.push(`batch: ${error.code ?? error.message}`);
+  }
+  $('runState').textContent = `batch done in ${Math.round(performance.now() - t0)} ms`;
+};
+</script>
+</body>
+</html>
