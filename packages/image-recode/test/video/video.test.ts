@@ -7,12 +7,14 @@ import { test } from 'node:test';
 import { ImageRecodeError } from '../../src/errors.ts';
 import { parseGif, Player, type Canvas } from '../../src/gif/decode.ts';
 import { WebpAnimWriter } from '../../src/gif/anim.ts';
+import { rebuilding } from '../../src/video/webp.ts';
 import { convertVideo, type ConvertVideoOptions } from '../../src/gif/index.ts';
 import { convertPlanes, hdrTransfer, measureCurve, rampPlanes, RAMP_WIDTH, undoCurve } from '../../src/video/colour.ts';
 import { denoise, VideoAnimator } from '../../src/video/encode.ts';
 import { readMp4, type Source } from '../../src/video/mp4.ts';
 import { choosePalette, mapPixels, Nearest } from '../../src/video/palette.ts';
 import { turn } from '../../src/video/pixels.ts';
+import { decodeRgbaWithLibwebp, hasLibwebp } from '../codec/reference.ts';
 import { av1C, box, buildFragmented, buildMp4, hvcC, nclx, u32, vpcC } from '../fixtures/mp4.ts';
 
 const source = (bytes: Uint8Array): Source => ({ size: bytes.length, read: async (at, n) => bytes.slice(at, at + n) });
@@ -291,7 +293,7 @@ test('video GIF: the clock, still parts that stay still, moving parts that chang
 test('video WebP: blocks of 8×8 that did not change are left out, frames blend over the ones before', () => {
   const W = 64;
   const H = 32;
-  const animator = new VideoAnimator({ to: 'webp', width: W, height: H, fps: 10, quality: 80, dither: 'auto' }, WebpAnimWriter);
+  const animator = new VideoAnimator({ to: 'webp', width: W, height: H, fps: 10, quality: 80, dither: 'auto' }, rebuilding(WebpAnimWriter));
   for (let k = 0; k < 5; k++) {
     const p = new Uint32Array(W * H).fill(rgb(40, 80, 120));
     // Only the block at (16, 8) changes.
@@ -315,6 +317,135 @@ test('video WebP: blocks of 8×8 that did not change are left out, frames blend 
   assert.equal(frames.length, 5);
   assert.deepEqual(frames[0], { x: 0, y: 0, w: W, h: H, duration: 100, blend: false });
   for (const f of frames.slice(1)) assert.deepEqual(f, { x: 16, y: 8, w: 8, h: 8, duration: 100, blend: false });
+});
+
+// ---- What is left behind a moving thing ----------------------------------------
+
+/** Thin dark lines (2 to 5 pixels) moving over a smooth sky, with ±2 of grain as a video codec leaves; `grain` false: the exact picture. */
+function lines(t: number, W: number, H: number, grain: boolean): Uint32Array {
+  const segments = [[20 + 60 * t, 0, 20 + 60 * t, H, 2], [300 - 50 * t, 20, 300 - 50 * t, 160, 3], [40, 15 + 35 * t, 280, 15 + 35 * t, 4], [50 + 70 * t, 150, 80 + 70 * t, 30, 5]];
+  const out = new Uint32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let c = 0;
+      for (const [x0, y0, x1, y1, w] of segments) {
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const k = Math.max(0, Math.min(1, ((x + 0.5 - x0) * dx + (y + 0.5 - y0) * dy) / (dx * dx + dy * dy)));
+        c = Math.max(c, Math.min(1, Math.max(0, w / 2 + 0.5 - Math.hypot(x + 0.5 - x0 - k * dx, y + 0.5 - y0 - k * dy))));
+      }
+      const s = 10 * Math.sin((x / W) * Math.PI);
+      const n = grain ? ((x * 7919 + y * 104729 + Math.round(t * 30) * 1299709) % 5) - 2 : 0;
+      const ch = [110 + (80 * y) / H + s, 160 + (60 * y) / H + s, 225 + (25 * y) / H].map((v, i) => Math.max(0, Math.min(255, Math.round(v * (1 - c) + [35, 35, 45][i] * c + n))));
+      out[y * W + x] = rgb(ch[0], ch[1], ch[2]);
+    }
+  }
+  return out;
+}
+
+/** The pictures an animated WebP shows, one per frame: each frame decoded by dwebp and drawn over the ones before. */
+function webpPictures(bytes: Uint8Array, W: number, H: number): Uint8Array[] {
+  const tag = (at: number): string => String.fromCharCode(...bytes.subarray(at, at + 4));
+  const le = (at: number, n: number): number => bytes.subarray(at, at + n).reduceRight((v, b) => v * 256 + b, 0);
+  const canvas = new Uint8Array(W * H * 4);
+  const out: Uint8Array[] = [];
+  for (let at = 12; at + 8 <= bytes.length; at += 8 + le(at + 4, 4) + (le(at + 4, 4) & 1)) {
+    if (tag(at) !== 'ANMF') continue;
+    const d = at + 8;
+    const [x0, y0, w, h] = [le(d, 3) * 2, le(d + 3, 3) * 2, le(d + 6, 3) + 1, le(d + 9, 3) + 1];
+    const blend = (bytes[d + 15] & 2) === 0;
+    // The frame's chunks as a still picture of its own.
+    const inner = bytes.subarray(d + 16, d + 8 + le(at + 4, 4));
+    const vp8x = [86, 80, 56, 88, 10, 0, 0, 0, tag(d + 16) === 'ALPH' ? 0x10 : 0, 0, 0, 0, (w - 1) & 255, (w - 1) >> 8, 0, (h - 1) & 255, (h - 1) >> 8, 0];
+    const size = 4 + vp8x.length + inner.length;
+    const file = new Uint8Array([82, 73, 70, 70, size & 255, (size >> 8) & 255, size >> 16, 0, 87, 69, 66, 80, ...vp8x, ...inner]);
+    const { rgba } = decodeRgbaWithLibwebp(file);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const s = (y * w + x) * 4;
+        if (!blend || rgba[s + 3] === 255) canvas.set(rgba.subarray(s, s + 4), ((y0 + y) * W + x0 + x) * 4);
+      }
+    }
+    for (let r = 0; r < Math.round(le(d + 12, 3) / 100); r++) out.push(canvas.slice());
+  }
+  return out;
+}
+
+const skipWebp = hasLibwebp() ? false : 'libwebp tools (cwebp, dwebp) are not installed';
+
+test('video WebP: nothing stays behind thin lines that moved on (a block is written again where VP8 left it off)', { skip: skipWebp }, () => {
+  const W = 320;
+  const H = 180;
+  const N = 40;
+  const sky = lines(-100, W, H, false);
+  const under = (exact: Uint32Array, p: number): boolean => Math.abs((exact[p] & 255) - (sky[p] & 255)) > 15;
+  // The first picture each pixel was under a line.
+  const first = new Int32Array(W * H).fill(N);
+  for (let k = N - 1; k >= 0; k--) {
+    const exact = lines(k / 10, W, H, false);
+    for (let p = 0; p < W * H; p++) if (under(exact, p)) first[p] = k;
+  }
+  // Before the fix, quality 50 left dots off by 45 where a line had passed; now at most 22.
+  for (const quality of [50, 80]) {
+    const animator = new VideoAnimator({ to: 'webp', width: W, height: H, fps: 10, quality, dither: 'auto' }, rebuilding(WebpAnimWriter));
+    for (let k = 0; k < N; k++) animator.push(lines(k / 10, W, H, true));
+    const pictures = webpPictures(animator.finish(), W, H);
+    assert.equal(pictures.length, N);
+    let worst = 0;
+    for (let k = 2; k < N; k++) {
+      const exact = lines(k / 10, W, H, false);
+      // No line within 16 pixels now.
+      const near = new Uint8Array(W * H);
+      for (let p = 0; p < W * H; p++) {
+        if (!under(exact, p)) continue;
+        const x = p % W;
+        const y = (p - x) / W;
+        for (let v = Math.max(0, y - 16); v <= Math.min(H - 1, y + 16); v++) near.fill(1, v * W + Math.max(0, x - 16), v * W + Math.min(W, x + 17));
+      }
+      for (let p = 0; p < W * H; p++) {
+        // Where a line was two pictures ago or before.
+        if (first[p] >= k - 1 || near[p]) continue;
+        const c = exact[p];
+        const i = p * 4;
+        const e = Math.max(Math.abs(pictures[k][i] - (c & 255)), Math.abs(pictures[k][i + 1] - ((c >>> 8) & 255)), Math.abs(pictures[k][i + 2] - ((c >>> 16) & 255)));
+        if (e > worst) worst = e;
+      }
+    }
+    assert.ok(worst <= 34, `quality ${quality}: a pixel where a line had passed is off by ${worst}`);
+  }
+});
+
+test('video GIF: a pixel the palette showed far off is written again, once, though the picture did not change', () => {
+  const W = 128;
+  const H = 128;
+  // Many colours far apart: a palette of 256 cannot show them all well.
+  const picture = new Uint32Array(W * H);
+  let seed = 12345;
+  const next = (): number => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 16) & 255;
+  for (let p = 0; p < picture.length; p++) picture[p] = rgb(next(), next(), next());
+  const shownAfter = (frames: number): Uint32Array => {
+    const animator = new VideoAnimator({ to: 'gif', width: W, height: H, fps: 10, quality: 80, dither: false }, null);
+    for (let k = 0; k < frames; k++) animator.push(picture.slice());
+    const file = parseGif(animator.finish());
+    const player = new Player(file);
+    for (const frame of file.frames) player.draw(frame);
+    return player.canvas.slice();
+  };
+  // Pixels shown far off (by `distance`, past 3200: 23 levels of grey).
+  const far = (shown: Uint32Array): number => {
+    let n = 0;
+    for (let p = 0; p < picture.length; p++) {
+      const [r, g, b] = [0, 8, 16].map((s) => ((shown[p] >>> s) & 255) - ((picture[p] >>> s) & 255));
+      if (3 * r * r + 4 * g * g + 2 * b * b > 3200) n++;
+    }
+    return n;
+  };
+  const one = far(shownAfter(1));
+  const three = far(shownAfter(3));
+  // The second frame writes those pixels with a palette of their own; after that nothing changes.
+  assert.ok(one > 20, `${one} pixels shown far off after one frame`);
+  assert.ok(three < one / 4, `${one} pixels shown far off after one frame, ${three} after three`);
+  assert.equal(far(shownAfter(6)), three);
 });
 
 // ---- Options ---------------------------------------------------------------------

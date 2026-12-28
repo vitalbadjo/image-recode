@@ -37,7 +37,7 @@ export interface WebpAnimOptions {
   tolerance: number;
 }
 
-interface Frame {
+export interface Frame {
   x: number;
   y: number;
   width: number;
@@ -48,8 +48,8 @@ interface Frame {
 }
 
 export class WebpAnimWriter {
-  private readonly options: WebpAnimOptions;
-  private readonly frames: Frame[] = [];
+  protected readonly options: WebpAnimOptions;
+  protected readonly frames: Frame[] = [];
   private readonly screen: Canvas;
   private alpha = false;
 
@@ -232,7 +232,7 @@ export class WebpAnimWriter {
     this.frames.push({ x: x0, y: y0, width: w, height: h, duration, blend: clear, chunks: this.lossy(rgba, w, h, clear) });
   }
 
-  private lossy(rgba: Uint8Array, w: number, h: number, transparent: boolean): [string, Uint8Array][] {
+  protected lossy(rgba: Uint8Array, w: number, h: number, transparent: boolean): [string, Uint8Array][] {
     if (!transparent) return [['VP8 ', encodeVp8(rgba, w, h, this.options.quality)]];
     const alpha = new Uint8Array(w * h);
     for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];

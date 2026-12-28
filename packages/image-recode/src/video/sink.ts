@@ -20,7 +20,7 @@ export class Sink {
 
   static async open(work: VideoWork): Promise<Sink> {
     // The WebP writer and its encoders are fetched only for WebP.
-    const webp = work.job.to === 'webp' ? (await import('../gif/anim.ts')).WebpAnimWriter : null;
+    const webp = work.job.to === 'webp' ? (await import('./webp.ts')).rebuilding((await import('../gif/anim.ts')).WebpAnimWriter) : null;
     return new Sink(work, new VideoAnimator(work.job, webp));
   }
 
