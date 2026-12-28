@@ -62,6 +62,7 @@
     "build:avif": "node scripts/build-avif.mjs",
     "manual": "npm run build && node scripts/serve.mjs",
     "manual:lan": "npm run build && node scripts/serve.mjs --lan",
+    "manual:lan:https": "npm run build && node scripts/serve.mjs --lan --https",
     "consumers": "node scripts/consumers.mjs",
     "prepack": "node ../../scripts/readme-size.mjs ../../README.md && node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\" && npm run build"
   },
