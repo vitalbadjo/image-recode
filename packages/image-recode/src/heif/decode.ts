@@ -6,6 +6,9 @@
 
 import { ImageRecodeError } from '../errors.ts';
 import { damaged, parseHeif, type Heif, type HeifProperty } from './boxes.ts';
+import { hevcCodec } from './codec.ts';
+
+export { hevcCodec };
 
 type Canvas = OffscreenCanvas | HTMLCanvasElement;
 type Context = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
@@ -25,23 +28,6 @@ const u32 = (data: Uint8Array, at: number): number => {
   if (at + 4 > data.length) throw damaged();
   return data[at] * 2 ** 24 + ((data[at + 1] << 16) | (data[at + 2] << 8) | data[at + 3]);
 };
-
-/** The codec name of an HEVC stream from its configuration record (ISO/IEC 14496-15, 8.3.3 and E.3). */
-export function hevcCodec(record: Uint8Array): string {
-  if (record.length < 23) throw damaged();
-  const space = ['', 'A', 'B', 'C'][record[1] >> 6];
-  // The 32 compatibility flags are written with their bits in reverse order.
-  let flags = 0;
-  for (let bit = 0, word = u32(record, 2); bit < 32; bit++) flags = flags * 2 + ((word >>> bit) & 1);
-  const constraints = [...record.subarray(6, 12)];
-  while (constraints.length && !constraints[constraints.length - 1]) constraints.pop();
-  return [
-    `hvc1.${space}${record[1] & 31}`,
-    flags.toString(16),
-    `${record[1] & 32 ? 'H' : 'L'}${record[12]}`,
-    ...constraints.map((byte) => byte.toString(16)),
-  ].join('.');
-}
 
 // The names are those of WebCodecs; TypeScript's list of them is older than the browsers'.
 const PRIMARIES: Record<number, string> = { 1: 'bt709', 5: 'bt470bg', 6: 'smpte170m', 9: 'bt2020', 12: 'smpte432' };

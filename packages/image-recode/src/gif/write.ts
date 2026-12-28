@@ -29,6 +29,8 @@ export interface GifWriterOptions {
   loops: number | null;
   /** Largest colour error allowed (see `distance`); 0 writes the pictures exactly. */
   tolerance: number;
+  /** One way of writing the pixels left as they are, not two (video: the second wins on text, which repeats). */
+  once?: boolean;
 }
 
 /** How far apart two colours look: squared differences weighted for the eye; up to 9 * 255². */
@@ -107,6 +109,11 @@ export class GifWriter {
       header = [0x21, 0xff, 11, ...[...'NETSCAPE2.0'].map((c) => c.charCodeAt(0)), 3, 1, ...word(options.loops), 0];
       this.parts.push(new Uint8Array(header));
     }
+  }
+
+  /** What the file shows after the last picture added (with losses, not always that picture); null before the first. */
+  get shown(): Canvas | null {
+    return this.pending?.shown ?? null;
   }
 
   /** Add the next picture. */
@@ -371,7 +378,7 @@ export class GifWriter {
     const tries: [(typeof attempts)[number], boolean][] = [];
     for (const attempt of attempts) {
       tries.push([attempt, false]);
-      if (unchanged && attempt.transparent >= 0) tries.push([attempt, true]);
+      if (unchanged && attempt.transparent >= 0 && !this.options.once) tries.push([attempt, true]);
     }
     for (const [attempt, colourFirst] of tries) {
       const { index, transparent } = attempt;

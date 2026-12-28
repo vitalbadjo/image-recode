@@ -27,10 +27,12 @@ import { gzipSync } from 'node:zlib';
 // AVIF: 45 and 50 KB until the tools for screenshots (palettes, copies of blocks, the identity transform, 4:4:4) added 7.9 and 9.3 KB;
 // the weights of blocks, the decoder's filters and the exact choice of transforms and of the end of blocks 2.7 and 1.6 KB more.
 // 55 KB is the limit.
-const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11 * 1024, gifwebp: 3.5 * 1024 };
+// GIF: 11 and 3.5 KB until convertVideo joined the entry (its options, 0.3 KB) and the WebP writer learnt frames of changed blocks (0.15 KB).
+// Video: 19 KB, of it 4.2 KB the GIF writer shared with convertGif, 6 KB the MP4 index and the readers, 2 KB HDR colours.
+const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11.5 * 1024, gifwebp: 3.75 * 1024, video: 19.5 * 1024 };
 
 const result = await build({
-  entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js', 'dist/gif/index.js', 'dist/gif/worker.js'],
+  entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js', 'dist/gif/index.js', 'dist/gif/worker.js', 'dist/video/worker.js'],
   bundle: true,
   splitting: true,
   format: 'esm',
@@ -59,11 +61,12 @@ visit('out/index.js');
 
 // The HEIF container reader is shared with edit-metadata and built into dist/metadata, but it is part of the HEIC decoder.
 const sharedHeif = /\/metadata\/image\/heif-[a-z]+\.js$/;
-const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, avifjs: 0, heif: 0, metadata: 0, resize: 0, gif: 0 };
+const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, avifjs: 0, heif: 0, metadata: 0, resize: 0, gif: 0, video: 0 };
 for (const [name, output] of Object.entries(outputs)) {
   const bytes = sizeOf(name.replace(/^out\//, ''));
-  const inputs = Object.keys(output.inputs);
-  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/') || sharedHeif.test(file)) && !inputs.some((file) => file.includes('/metadata/') && !sharedHeif.test(file)) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : inputs.some((file) => file.includes('/gif/')) ? 'gif' : 'encoder';
+  // A chunk that only re-exports a lazily imported file of the video code has no inputs of its own: it goes with that file.
+  const inputs = [...Object.keys(output.inputs), ...(output.entryPoint?.includes('/video/') ? [output.entryPoint] : [])];
+  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/') || sharedHeif.test(file)) && !inputs.some((file) => file.includes('/metadata/') && !sharedHeif.test(file)) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : inputs.some((file) => file.includes('/gif/')) ? 'gif' : inputs.some((file) => file.includes('/video/')) ? 'video' : 'encoder';
   total[part] += bytes;
   console.log(`${part.padEnd(8)} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
 }
@@ -108,6 +111,14 @@ const vp8 = [...webpSet].filter((name) => Object.keys(outputs[name].inputs).some
 const gifBytes = bytesOf(gifSet);
 const gifWebpBytes = bytesOf(webpSet) - bytesOf(new Set(vp8));
 console.log(`gif      ${kb(gifBytes)} (budget ${kb(BUDGET.gif)}) for convertGif to GIF, the worker included; to WebP ${kb(gifWebpBytes)} more (budget ${kb(BUDGET.gifwebp)}) and the VP8 encoder (${kb(bytesOf(new Set(vp8)))}, shared with the WebP encoder)`);
+// convertVideo: the reader and its worker (MP4 index, frames, colours, palette, GIF writer), past the entry it shares with convertGif.
+const entryOnly = new Set([entryChunk('dist/gif/index.js')]);
+const runChunk = Object.keys(outputs).find((name) => Object.keys(outputs[name].inputs).some((file) => file.endsWith('/video/run.js')));
+const videoSet = new Set([...closure([runChunk, entryChunk('dist/video/worker.js')])].filter((name) => !entryOnly.has(name)));
+const videoWebp = new Set([...webpSet].filter((name) => !videoSet.has(name) && !vp8.includes(name)));
+const videoBytes = bytesOf(videoSet);
+const pixelsChunk = Object.keys(outputs).find((name) => Object.keys(outputs[name].inputs).some((file) => file.endsWith('/video/pixels.js')));
+console.log(`video    ${kb(videoBytes)} (budget ${kb(BUDGET.video)}) for convertVideo to GIF past the entry, the worker included; to WebP ${kb(bytesOf(videoWebp))} more and the VP8 encoder; of it ${kb(bytesOf(new Set([pixelsChunk])))} for pictures from frames, loaded on the page too where a frame cannot go to the worker`);
 // The React entry on top of the core; React itself belongs to the app.
 let hook = 0;
 for (const file of ['dist/react.js', 'dist/conversion.js']) {
@@ -117,7 +128,7 @@ for (const file of ['dist/react.js', 'dist/conversion.js']) {
 console.log(`react    ${kb(hook)} for both hooks, on top of the core`);
 const coreBytes = total.core;
 const encoderBytes = total.encoder;
-if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif || total.avif > BUDGET.avif || total.avifjs > BUDGET.avifjs || gifBytes > BUDGET.gif || gifWebpBytes > BUDGET.gifwebp) {
+if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif || total.avif > BUDGET.avif || total.avifjs > BUDGET.avifjs || gifBytes > BUDGET.gif || gifWebpBytes > BUDGET.gifwebp || videoBytes > BUDGET.video) {
   console.error('size budget exceeded');
   process.exit(1);
 }
