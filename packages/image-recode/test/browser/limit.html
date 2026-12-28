@@ -58,7 +58,7 @@
 </fieldset>
 
 <script type="module">
-import { convertImage, convertImages, ImageRecodeError } from '/dist/index.js';
+import { convertImage, convertImages, ImageRecodeError, readMetadata } from '/dist/index.js';
 import { sampleExif, sampleXmp } from '/test/fixtures/tiff.js';
 
 const $ = (id) => document.getElementById(id);
@@ -68,6 +68,9 @@ const env = [
   `isSecureContext ${window.isSecureContext}`,
   `OffscreenCanvas ${typeof OffscreenCanvas === 'function'}`,
   `cores ${navigator.hardwareConcurrency ?? '?'}`,
+  `${location.protocol}//${location.host}`,
+  `page ${document.visibilityState}`,
+  ...(isSecureContext ? [] : ['plain http: Safari 27 may run this page without JIT (WebKit bug 324968), the times are not real; use npm run manual:lan:https']),
 ].join(' · ');
 $('env').textContent = env;
 const summary = () => {
@@ -328,12 +331,15 @@ $('checks').onclick = async () => {
 };
 
 // ?auto: run the checks at once and send the summary to /report of this server, for a browser that cannot be driven.
-if (new URLSearchParams(location.search).has('auto')) {
+const params = new URLSearchParams(location.search);
+if (params.has('auto') && !params.has('photos')) {
   await $('checks').onclick();
   summary();
   fetch('/report', { method: 'POST', body: $('summary').value }).catch(() => {});
 }
 
+// ?photos=url|url: those files instead of the picker, with metadata 'keep', then the summary to /report.
+const fetched = [];
 let controller;
 $('cancel').onclick = () => controller?.abort();
 function chosen() {
@@ -342,7 +348,7 @@ function chosen() {
   const fit = $('fit').value;
   const resize = fit ? { fit, ...($('rw').value && { width: Number($('rw').value) }), ...($('rh').value && { height: Number($('rh').value) }) } : undefined;
   const base = { quality: Number($('quality').value), metadata: $('metadata').value, ...(resize && { resize }) };
-  return { files: [...$('files').files], formats, limits, base };
+  return { files: fetched.length ? fetched : [...$('files').files], formats, limits, base };
 }
 $('run').onclick = async () => {
   const { files, formats, limits, base } = chosen();
@@ -350,13 +356,18 @@ $('run').onclick = async () => {
   controller = new AbortController();
   for (const file of files) {
     log.push(`${file.name}: ${file.type}, ${kb(file.size)}`);
+    // With metadata kept, the date, author, description and copyright of the photo must come through
+    // (readMetadata reads JPEG, PNG and WebP, so AVIF is not checked here).
+    const fields = ({ takenAt, author, description, copyright }) => JSON.stringify({ takenAt, author, description, copyright });
+    const before = await readMetadata(file).then(fields, () => undefined);
+    const check = async (r) => (base.metadata === 'strip' || r.file.type === 'image/avif' || before === undefined || before === (await readMetadata(r.file).then(fields, (e) => e.message)) ? [] : ['metadata lost']);
     for (const to of formats) {
       for (const maxBytes of limits) {
         if (controller.signal.aborted) break;
         $('runState').textContent = `${file.name} to ${to}, ${kb(maxBytes)}…`;
         const options = { to, maxBytes, signal: controller.signal, ...base };
         if (to === 'png') delete options.quality;
-        await one('rows', file.name, file, options, { timeout: 300_000, code: controller.signal.aborted ? 'aborted' : undefined });
+        await one('rows', file.name, file, options, { timeout: 300_000, check, code: controller.signal.aborted ? 'aborted' : undefined });
       }
     }
   }
@@ -380,6 +391,16 @@ $('batch').onclick = async () => {
   }
   $('runState').textContent = `batch done in ${Math.round(performance.now() - t0)} ms`;
 };
+if (params.has('photos')) {
+  for (const url of params.get('photos').split('|')) {
+    const blob = await (await fetch(url)).blob();
+    fetched.push(new File([blob], decodeURIComponent(url.split('/').pop()), { type: 'image/jpeg' }));
+  }
+  $('metadata').value = 'keep';
+  await $('run').onclick();
+  summary();
+  fetch('/report', { method: 'POST', body: $('summary').value }).catch(() => {});
+}
 </script>
 </body>
 </html>
