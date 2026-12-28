@@ -36,11 +36,13 @@ scope.onmessage = (event) => {
     try {
       if (message.type === 'start') sink = Sink.open(message.work);
       else if (message.type === 'frame') {
-        await (await sink!).frame(message.frame, message.repeat);
-        scope.postMessage({ type: 'ack' });
+        const open = await sink!;
+        await open.frame(message.frame, message.repeat);
+        scope.postMessage({ type: 'ack', written: open.written });
       } else if (message.type === 'pixels') {
-        (await sink!).pixels(new Uint32Array(message.buffer), message.repeat);
-        scope.postMessage({ type: 'ack' });
+        const open = await sink!;
+        open.pixels(new Uint32Array(message.buffer), message.repeat);
+        scope.postMessage({ type: 'ack', written: open.written });
       } else {
         const done = await sink!;
         const buffer = done.finish().buffer as ArrayBuffer;

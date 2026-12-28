@@ -8,6 +8,7 @@
 
 import { ImageRecodeError } from '../errors.ts';
 import { placeFrame, type Placement } from '../gif/place.ts';
+import type { ConvertVideoResult, ConvertVideoWarning } from '../gif/index.ts';
 import type { ResizeOptions } from '../types.ts';
 import { hdrTransfer, type Transfer } from './colour.ts';
 import { blobSource, readMp4, type Source, type VideoTrack } from './mp4.ts';
@@ -18,13 +19,14 @@ export const VIDEO_LIMITS = { side: 1280, fps: 30, seconds: 60, frames: 600 } as
 
 export interface VideoRequest {
   to: 'gif' | 'webp';
-  start: number | undefined;
-  end: number | undefined;
   fps: number;
   resize: ResizeOptions;
   quality: number;
   dither: boolean | 'auto';
-  signal: AbortSignal | undefined;
+  signal?: AbortSignal;
+  start?: number;
+  end?: number;
+  onProgress?: (done: number, total: number) => void;
 }
 
 export interface VideoOutcome {
@@ -47,7 +49,8 @@ const check = (signal: AbortSignal | undefined): void => {
 const config = (track: VideoTrack): VideoDecoderConfig => ({ codec: track.codec, description: track.description, ...(track.width > 0 && track.height > 0 ? { codedWidth: track.width, codedHeight: track.height } : {}), optimizeForLatency: false });
 
 export async function runVideo(file: Blob, request: VideoRequest): Promise<VideoOutcome> {
-  const { signal } = request;
+  const { signal, onProgress } = request;
+  if (onProgress !== undefined && typeof onProgress !== 'function') throw new ImageRecodeError('invalid-options', '`onProgress` must be a function.');
   const source = blobSource(file);
   let track: VideoTrack | null = null;
   let damage: unknown = null;
@@ -115,7 +118,19 @@ export async function runVideo(file: Blob, request: VideoRequest): Promise<Video
       job: { to: request.to, width: spot.width, height: spot.height, fps: request.fps, quality: request.quality, dither: request.dither },
       shape: { rotation: video ? 0 : (track?.rotation ?? 0), spot, transfer, fullRange: track?.colour?.fullRange ?? false },
     };
-    const channel = await connect(work, signal);
+    // Each count once, in order; what the caller's function throws is its own affair.
+    let told = -1;
+    const progress = (written: number): void => {
+      if (written <= told) return;
+      told = written;
+      try {
+        onProgress?.(written, count);
+      } catch {
+        // The conversion goes on.
+      }
+    };
+    progress(0);
+    const channel = await connect(work, signal, progress);
     try {
       // Reading: the time on this side, without the waits for the worker to take a frame.
       let waited = 0;
@@ -130,6 +145,7 @@ export async function runVideo(file: Blob, request: VideoRequest): Promise<Video
       else await decodeFrames(source, track!, targets, paced, signal);
       const read = performance.now() - t0 - waited;
       const done = await channel.finish();
+      progress(count);
       // Pictures made on this side (from a <video>, or where frames cannot go to a worker).
       const here = pixelsHere?.takeSpent();
       const timings = { read, colour: done.timings.colour + (here?.colour ?? 0), resize: done.timings.resize + (here?.resize ?? 0), encode: done.timings.encode };
@@ -144,6 +160,26 @@ export async function runVideo(file: Blob, request: VideoRequest): Promise<Video
     }
     if (url) URL.revokeObjectURL(url);
   }
+}
+
+/** convertVideo once its options are checked: the animation, then the result as the caller gets it. */
+export async function videoResult(source: Blob, request: VideoRequest): Promise<ConvertVideoResult> {
+  const done = await runVideo(source, request);
+  check(request.signal);
+  const warnings: ConvertVideoWarning[] = [];
+  if (done.limited) warnings.push('resize-limited');
+  if (done.browserColours) warnings.push('browser-colours');
+  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name.replace(/\.[^./\\]+$/, '') : 'video';
+  const { to } = request;
+  return {
+    file: new File([done.bytes as Uint8Array<ArrayBuffer>], `${name}.${to}`, { type: `image/${to}` }),
+    width: done.width,
+    height: done.height,
+    frames: done.frames,
+    reader: done.reader,
+    warnings,
+    timings: done.timings,
+  };
 }
 
 const round = (s: number): number => Math.round(s * 100) / 100;
@@ -171,13 +207,14 @@ interface Finished {
 /** Frames on their way to the worker at most. */
 const IN_FLIGHT = 2;
 
-function connect(work: VideoWork, signal: AbortSignal | undefined): Promise<Channel> {
+/** `progress` gets the number of pictures written so far, as the worker reports it. */
+function connect(work: VideoWork, signal: AbortSignal | undefined, progress: (written: number) => void): Promise<Channel> {
   return new Promise((resolve, reject) => {
     let worker: Worker;
     try {
       worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     } catch {
-      here(work).then(resolve, reject);
+      here(work, progress).then(resolve, reject);
       return;
     }
     let ready = false;
@@ -245,6 +282,7 @@ function connect(work: VideoWork, signal: AbortSignal | undefined): Promise<Chan
         resolve(channel);
       } else if (message.type === 'ack') {
         flying--;
+        progress(message.written);
         wake();
       } else if (message.type === 'done') {
         finished?.({ bytes: new Uint8Array(message.buffer), browserColours: message.browserColours, timings: message.timings });
@@ -257,18 +295,24 @@ function connect(work: VideoWork, signal: AbortSignal | undefined): Promise<Chan
       if (!ready) {
         worker.terminate();
         signal?.removeEventListener('abort', onAbort);
-        here(work).then(resolve, reject);
+        here(work, progress).then(resolve, reject);
       } else fail(new ImageRecodeError('encode-failed', 'The video conversion worker crashed.'));
     };
   });
 }
 
 /** The same work on the main thread, when no worker starts (a strict CSP, a bundler that drops the worker). */
-async function here(work: VideoWork): Promise<Channel> {
+async function here(work: VideoWork, progress: (written: number) => void): Promise<Channel> {
   const sink = await (await import('./sink.ts')).Sink.open(work);
   return {
-    frame: (frame, repeat) => sink.frame(frame, repeat),
-    pixels: async (picture, repeat) => sink.pixels(picture, repeat),
+    frame: async (frame, repeat) => {
+      await sink.frame(frame, repeat);
+      progress(sink.written);
+    },
+    pixels: async (picture, repeat) => {
+      sink.pixels(picture, repeat);
+      progress(sink.written);
+    },
     finish: async () => {
       const bytes = sink.finish();
       return { bytes, browserColours: sink.browserColours, timings: sink.timings() };

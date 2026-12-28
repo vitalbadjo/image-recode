@@ -30,6 +30,11 @@ export class Sink {
     this.pixels(canvas, repeat);
   }
 
+  /** Pictures of the animation written so far. */
+  get written(): number {
+    return this.animator.frames;
+  }
+
   pixels(picture: Uint32Array, repeat: number): void {
     const t = performance.now();
     for (let i = 0; i < repeat; i++) this.animator.push(picture);

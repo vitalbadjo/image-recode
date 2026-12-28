@@ -31,7 +31,8 @@ import { gzipSync } from 'node:zlib';
 // Video: 19 KB, of it 4.2 KB the GIF writer shared with convertGif, 6 KB the MP4 index and the readers, 2 KB HDR colours;
 // 19.5 KB until the result told where the time went, the <video> reader learnt to start a video on iOS and to stop on abort, and a stalled decoder to end (0.2 KB).
 // 19.75 KB until frames compared what is shown with the picture, so that nothing stays behind a thin thing that moved: VP8's rebuilt colours for WebP, the palette's for GIF (0.55 KB).
-const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11.5 * 1024, gifwebp: 3.75 * 1024, video: 20.5 * 1024 };
+// 20.5 KB until `onProgress`, counted in the worker, and the result made in the video code instead of the entry, which is convertGif's too (0.25 KB; the entry is 0.08 KB smaller).
+const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11.5 * 1024, gifwebp: 3.75 * 1024, video: 20.75 * 1024 };
 
 const result = await build({
   entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js', 'dist/gif/index.js', 'dist/gif/worker.js', 'dist/video/worker.js'],

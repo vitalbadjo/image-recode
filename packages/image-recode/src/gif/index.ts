@@ -151,6 +151,15 @@ export interface ConvertVideoOptions {
   dither?: boolean;
   /** Abort the conversion; it then rejects with code 'aborted'. */
   signal?: AbortSignal;
+  /**
+   * Called as the animation is made: `done` of `total` pictures are written
+   * (`total` is `frames` of the result). First with 0 once the length is
+   * known, then as pictures are written, last with `total` when the file is
+   * ready, never twice with the same `done`. Writing runs a few pictures
+   * behind reading, as each is compared with the next ones. An error thrown
+   * inside does not stop the conversion.
+   */
+  onProgress?: (done: number, total: number) => void;
 }
 
 /** Something to know about the result. The conversion itself succeeded. */
@@ -198,28 +207,14 @@ const time = (value: unknown, name: string): void => {
  * 'unsupported-format', a damaged one with 'decode-failed'.
  */
 export async function convertVideo(source: Blob, options: ConvertVideoOptions): Promise<ConvertVideoResult> {
-  check(source, options, 'video', /^(to|start|end|fps|quality|resize|dither|signal)$/);
-  const { to, start, end, fps = 10, resize = { width: 480, height: 480 }, signal } = options;
+  check(source, options, 'video', /^(to|start|end|fps|quality|resize|dither|signal|onProgress)$/);
+  const { start, end, fps = 10, resize = { width: 480, height: 480 }, signal } = options;
   time(start, 'start');
   time(end, 'end');
   if (start !== undefined && end !== undefined && !(end > start)) fail('`end` must be after `start`.');
   if (!(typeof fps === 'number' && fps > 0 && fps <= 30)) fail('`fps` must be a number above 0, at most 30.');
   if ((resize.width ?? 0) > 1280 || (resize.height ?? 0) > 1280) fail('`resize` takes at most 1280 pixels a side for video.');
   aborted(signal);
-  const { runVideo } = await import('../video/run.ts');
-  const done = await runVideo(source, { to, start, end, fps, resize, quality: options.quality ?? 80, dither: options.dither ?? 'auto', signal });
-  aborted(signal);
-  const warnings: ConvertVideoWarning[] = [];
-  if (done.limited) warnings.push('resize-limited');
-  if (done.browserColours) warnings.push('browser-colours');
-  const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name.replace(/\.[^./\\]+$/, '') : 'video';
-  return {
-    file: new File([done.bytes as Uint8Array<ArrayBuffer>], `${name}.${to}`, { type: `image/${to}` }),
-    width: done.width,
-    height: done.height,
-    frames: done.frames,
-    reader: done.reader,
-    warnings,
-    timings: done.timings,
-  };
+  // The rest, the result included, is loaded with the video code: this entry is convertGif's too.
+  return (await import('../video/run.ts')).videoResult(source, { ...options, fps, resize, quality: options.quality ?? 80, dither: options.dither ?? 'auto' });
 }

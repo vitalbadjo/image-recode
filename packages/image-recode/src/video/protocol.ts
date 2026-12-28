@@ -27,8 +27,8 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: 'ready' }
-  /** One frame or picture has been taken in; another may be sent. */
-  | { type: 'ack' }
+  /** One frame or picture has been taken in; another may be sent. `written`: pictures of the animation written so far. */
+  | { type: 'ack'; written: number }
   /** `browserColours`: an HDR frame was drawn with the browser's own colours, its curve could not be measured. */
   | { type: 'done'; buffer: ArrayBuffer; browserColours: boolean; timings: Omit<Timings, 'read'> }
   | { type: 'error'; message: string; code?: ImageRecodeErrorCode };

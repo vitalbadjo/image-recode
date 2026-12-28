@@ -463,6 +463,7 @@ test('convertVideo: options are checked before anything is read', async () => {
     [{ to: 'webp', resize: { height: 0 } }, /`resize`/],
     [{ to: 'gif', dither: 'yes' as unknown as boolean }, /`dither`/],
     [{ to: 'gif', speed: 2 }, /Unknown option `speed`/],
+    [{ to: 'gif', onProgress: 'yes' as unknown as () => void }, /`onProgress` must be a function/],
   ];
   for (const [options, message] of bad) {
     await assert.rejects(convertVideo(blob, options as ConvertVideoOptions), (e: unknown) => e instanceof ImageRecodeError && e.code === 'invalid-options' && message.test(e.message));
