@@ -45,6 +45,7 @@ export function limit(
     encode,
     finish,
     tiles: tilesOf,
+    power: options.to === 'avif' ? 1.3 : 1.5,
     signal: options.signal,
   });
 }

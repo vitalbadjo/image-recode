@@ -202,6 +202,20 @@ test('a batch fills items in order, counts them, and a failed file does not stop
   assert.notEqual(states[2].items, states[3].items);
 });
 
+test('maxBytes in a batch: the option reaches every file, each item has its size and quality, over-limit stays with its file', async () => {
+  const { calls, batch } = fakeBatch();
+  const promise = batch.convert(files.slice(0, 2), { to: 'jpeg', maxBytes: 200_000 });
+  await tick();
+  assert.equal(calls[0].options.maxBytes, 200_000);
+  calls[0].next(ok(files[0], 'a.jpg'));
+  calls[0].next({ source: files[1], error: new ImageRecodeError('over-limit', 'The image does not fit into 200000 bytes.') });
+  const items = await promise;
+  assert.deepEqual([items?.[0].width, items?.[0].height, items?.[0].quality], [1, 1, 80]);
+  assert.equal(items?.[1].error?.code, 'over-limit');
+  assert.equal(batch.state().status, 'done');
+  assert.equal(batch.state().error, undefined);
+});
+
 test('cancel keeps the files that are ready and goes back to idle', async () => {
   const { calls, batch } = fakeBatch();
   batch.cancel(); // nothing running

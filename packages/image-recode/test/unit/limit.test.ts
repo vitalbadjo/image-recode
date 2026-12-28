@@ -62,6 +62,7 @@ function job(
       },
       finish: async (p, encoded, quality) => ({ file: new Blob([encoded, new Uint8Array(extra)]), quality, width: p.width, height: p.height }),
       tiles: (p) => (p.width * p.height > 3e6 ? { width: 1024, height: 1024, of: p } : undefined),
+      power: 1.5,
       signal: options.signal,
     },
   };
@@ -150,6 +151,23 @@ test('reduced too far at the highest quality: one step back up, still within the
     assert.ok(result.file.size <= 60_000 && result.file.size >= 60_000 * 0.85, `power ${power}: ${result.file.size}`);
     assert.ok(run.draws <= 3);
   }
+});
+
+test('after the size changes, the curve is kept: one full pass when the side power is as assumed', async () => {
+  // Bytes fall as the side to 1.5, the power the search assumes for JPEG: no search for the quality again.
+  const { job: j, run } = job(300_000, { power: 1.5, noise: 0 });
+  const result = await fitBytes(j);
+  assert.ok(result.file.size <= 300_000 && result.file.size >= 270_000, String(result.file.size));
+  assert.equal(run.draws, 1);
+  assert.equal(run.passes.filter((p) => !p.tile && p.width < 4000).length, 1);
+});
+
+test('made smaller twice: the second time by the power measured between the two sizes', async () => {
+  // The search assumes 1.5; the bytes fall as the side to 1.1, so the first smaller size is still too large.
+  const { job: j, run } = job(150_000, { power: 1.1, noise: 0, perMp: 900_000 });
+  const result = await fitBytes(j);
+  assert.ok(result.file.size <= 150_000 && result.file.size >= 135_000, String(result.file.size));
+  assert.ok(run.draws <= 3, `draws ${run.draws}`);
 });
 
 test('metadata counts: the file with it fits; metadata alone larger than the limit is over-limit', async () => {

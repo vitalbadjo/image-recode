@@ -30,7 +30,8 @@ import { gzipSync } from 'node:zlib';
 // the weights of blocks, the decoder's filters and the exact choice of transforms and of the end of blocks 2.7 and 1.6 KB more.
 // 55 KB is the limit.
 // maxBytes: 1.5 KB was the aim; the step back up after too strong a reduction and keeping the search off one side of a bent curve took it to 1.56 KB.
-const BUDGET = { core: 3320, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11 * 1024, gifwebp: 3.5 * 1024, limit: 1.6 * 1024 };
+// 1.6 KB until the curve was kept across a change of size, the power per format and measured between sizes, and the step back up aimed at the middle quality (0.3 KB).
+const BUDGET = { core: 3320, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11 * 1024, gifwebp: 3.5 * 1024, limit: 1.9 * 1024 };
 
 const result = await build({
   entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js', 'dist/gif/index.js', 'dist/gif/worker.js'],

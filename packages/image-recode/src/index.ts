@@ -286,6 +286,9 @@ export type ConvertedItem<S extends Blob = Blob> =
       file?: undefined;
       encoder?: undefined;
       warnings?: undefined;
+      width?: undefined;
+      height?: undefined;
+      quality?: undefined;
     };
 
 /**
