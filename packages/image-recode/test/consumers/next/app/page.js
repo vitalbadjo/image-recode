@@ -1,7 +1,7 @@
 'use client';
 
 import { convertImage } from 'image-recode';
-import { convertGif } from 'image-recode/gif';
+import { convertGif, convertVideo } from 'image-recode/gif';
 import { useConvertImage, useConvertImages } from 'image-recode/react';
 import { useEffect, useRef, useState } from 'react';
 import { runCheck } from '../../shared/check.js';
@@ -45,7 +45,7 @@ export default function Page() {
 
   useEffect(() => {
     (async () => {
-      await runCheck(convertImage, convertGif);
+      await runCheck(convertImage, convertGif, convertVideo);
       const file = await sample();
       // Renders without a call to convert: nothing may start.
       for (let i = 0; i < 3; i++) setTick((n) => n + 1);

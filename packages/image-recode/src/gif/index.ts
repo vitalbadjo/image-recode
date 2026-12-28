@@ -1,5 +1,6 @@
 // The image-recode/gif entry: convertGif makes animated GIFs smaller, as GIF
-// or as animated WebP, with every frame kept. The work is done in a worker.
+// or as animated WebP, with every frame kept; convertVideo makes an animated
+// GIF or WebP of a part of a video. The work is done in a worker.
 
 import { ImageRecodeError } from '../errors.ts';
 import { placeFrame as place } from './place.ts';
@@ -52,14 +53,14 @@ const fail = (message: string): never => {
   throw new ImageRecodeError('invalid-options', message);
 };
 
-function check(source: unknown, options: ConvertGifOptions): void {
+function check(source: unknown, options: ConvertGifOptions, what: string, keys: RegExp): void {
   const blob = source as Partial<Blob> | null | undefined;
   if (!blob || typeof blob.arrayBuffer !== 'function' || typeof blob.size !== 'number') {
-    fail('The GIF must be a File or a Blob; for a URL use `await (await fetch(url)).blob()`.');
+    fail(`The ${what} must be a File or a Blob; for a URL use \`await (await fetch(url)).blob()\`.`);
   }
   if (!options || typeof options !== 'object' || (options.to !== 'gif' && options.to !== 'webp')) fail("`to` must be 'gif' or 'webp'.");
   for (const key in options) {
-    if (!/^(to|quality|resize|dither|signal)$/.test(key)) fail(`Unknown option \`${key}\`.`);
+    if (!keys.test(key)) fail(`Unknown option \`${key}\`.`);
   }
   const { quality, resize, dither, signal } = options;
   if (quality !== undefined && !(typeof quality === 'number' && quality >= 0 && quality <= 100)) fail('`quality` must be a number from 0 to 100.');
@@ -102,7 +103,7 @@ const aborted = (signal: AbortSignal | undefined): void => {
  * damaged one with 'decode-failed', one past the limits with 'too-large'.
  */
 export async function convertGif(source: Blob, options: ConvertGifOptions): Promise<ConvertGifResult> {
-  check(source, options);
+  check(source, options, 'GIF', /^(to|quality|resize|dither|signal)$/);
   const { to, signal, resize } = options;
   aborted(signal);
   const input = new Uint8Array(await source.arrayBuffer());
@@ -128,4 +129,92 @@ export async function convertGif(source: Blob, options: ConvertGifOptions): Prom
   if (resize && place(width, height, resize).limited) warnings.push('resize-limited');
   const name = 'name' in source && typeof source.name === 'string' && source.name ? source.name.replace(/\.[^./\\]+$/, '') : 'animation';
   return { file: new File([bytes as Uint8Array<ArrayBuffer>], `${name}.${to}`, { type: `image/${to}` }), warnings };
+}
+
+export interface ConvertVideoOptions {
+  /** 'gif', or 'webp': an animated WebP, about a third of the size for the same picture. */
+  to: 'gif' | 'webp';
+  /** Seconds from the start of the video where the animation starts. Default 0. */
+  start?: number;
+  /** Seconds from the start of the video where it ends. Default: the end of the video. */
+  end?: number;
+  /** Pictures per second, above 0, at most 30. Default 10. */
+  fps?: number;
+  /**
+   * The size, as in convertImage. Default `{ width: 480, height: 480 }`: the
+   * longer side at most 480 pixels, never enlarged. At most 1280 a side.
+   */
+  resize?: ResizeOptions;
+  /** 0..100, higher is better. Default 80; the same number gives about the same picture in GIF and WebP. */
+  quality?: number;
+  /** For GIF: true scatters dots of the palette on all shading, false on none. Left out: on smooth shading only. */
+  dither?: boolean;
+  /** Abort the conversion; it then rejects with code 'aborted'. */
+  signal?: AbortSignal;
+  /**
+   * Called as the animation is made: `done` of `total` pictures are written
+   * (`total` is `frames` of the result). First with 0 once the length is
+   * known, then as pictures are written, last with `total` when the file is
+   * ready, never twice with the same `done`. Writing runs a few pictures
+   * behind reading, as each is compared with the next ones. An error thrown
+   * inside does not stop the conversion.
+   */
+  onProgress?: (done: number, total: number) => void;
+}
+
+/** Something to know about the result. The conversion itself succeeded. */
+export type ConvertVideoWarning =
+  /** `fit: 'cover'` asked for a size larger than the video and `upscale` is off: it was cropped, not enlarged. */
+  | 'resize-limited'
+  /** HDR video whose colours this browser would not let the library read: they are the browser's own, often darker. */
+  | 'browser-colours';
+
+export interface ConvertVideoResult {
+  /** `file.type` matches `to`. */
+  file: File;
+  width: number;
+  height: number;
+  /** Pictures in the animation (repeated ones included): (end − start) × fps, rounded up. */
+  frames: number;
+  /** How the frames were read: 'webcodecs' (MP4 and QuickTime the browser decodes), or 'video' (seeking a <video>). */
+  reader: 'webcodecs' | 'video';
+  warnings: ConvertVideoWarning[];
+  /**
+   * Where the time went, in milliseconds: reading and decoding the frames,
+   * turning their colours into sRGB, scaling them, making the animation.
+   * Reading runs beside the other three, which run in the worker, so they do
+   * not add up to the whole time.
+   */
+  timings: { read: number; colour: number; resize: number; encode: number };
+}
+
+const time = (value: unknown, name: string): void => {
+  if (value !== undefined && !(typeof value === 'number' && Number.isFinite(value) && value >= 0)) fail(`\`${name}\` must be a number of seconds, 0 or more.`);
+};
+
+/**
+ * Make an animated GIF or WebP of a part of a video:
+ *
+ *     const { file } = await convertVideo(input.files[0], { to: 'webp', start: 2, end: 6 });
+ *
+ * MP4 and QuickTime (H.264, HEVC, AV1, VP9) are read by this library and
+ * decoded with WebCodecs where the browser has it; anything else the browser
+ * plays (WebM) is read by seeking a <video>. HDR video (HLG, PQ, as phones
+ * record it) gets the same colours in every browser where they can be read.
+ * At most 60 seconds, 600 pictures, 30 a second and 1280 pixels a side: past
+ * them it rejects with 'too-large' before it starts, nothing is cut short.
+ * Runs in a worker. A file the browser cannot play rejects with
+ * 'unsupported-format', a damaged one with 'decode-failed'.
+ */
+export async function convertVideo(source: Blob, options: ConvertVideoOptions): Promise<ConvertVideoResult> {
+  check(source, options, 'video', /^(to|start|end|fps|quality|resize|dither|signal|onProgress)$/);
+  const { start, end, fps = 10, resize = { width: 480, height: 480 }, signal } = options;
+  time(start, 'start');
+  time(end, 'end');
+  if (start !== undefined && end !== undefined && !(end > start)) fail('`end` must be after `start`.');
+  if (!(typeof fps === 'number' && fps > 0 && fps <= 30)) fail('`fps` must be a number above 0, at most 30.');
+  if ((resize.width ?? 0) > 1280 || (resize.height ?? 0) > 1280) fail('`resize` takes at most 1280 pixels a side for video.');
+  aborted(signal);
+  // The rest, the result included, is loaded with the video code: this entry is convertGif's too.
+  return (await import('../video/run.ts')).videoResult(source, { ...options, fps, resize, quality: options.quality ?? 80, dither: options.dither ?? 'auto' });
 }

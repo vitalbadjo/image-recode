@@ -37,7 +37,7 @@ export interface WebpAnimOptions {
   tolerance: number;
 }
 
-interface Frame {
+export interface Frame {
   x: number;
   y: number;
   width: number;
@@ -48,8 +48,8 @@ interface Frame {
 }
 
 export class WebpAnimWriter {
-  private readonly options: WebpAnimOptions;
-  private readonly frames: Frame[] = [];
+  protected readonly options: WebpAnimOptions;
+  protected readonly frames: Frame[] = [];
   private readonly screen: Canvas;
   private alpha = false;
 
@@ -175,7 +175,64 @@ export class WebpAnimWriter {
     this.frames.push({ x: x0, y: y0, width: w, height: h, duration, blend, chunks });
   }
 
-  private lossy(rgba: Uint8Array, w: number, h: number, transparent: boolean): [string, Uint8Array][] {
+  /**
+   * Add the next video picture, lossy, writing only the 8×8 blocks marked in
+   * `changed` (one byte per block, rows of ceil(width / 8)); the others stay
+   * as the frames before left them. Pictures are opaque.
+   */
+  addBlocks(picture: Canvas, duration: number, changed: Uint8Array): void {
+    const { width, height } = this.options;
+    const across = (width + 7) >> 3;
+    let bx0 = across;
+    let by0 = Infinity;
+    let bx1 = -1;
+    let by1 = -1;
+    let all = true;
+    for (let i = 0; i < changed.length; i++) {
+      if (!changed[i]) {
+        all = false;
+        continue;
+      }
+      const bx = i % across;
+      const by = (i - bx) / across;
+      if (bx < bx0) bx0 = bx;
+      if (bx > bx1) bx1 = bx;
+      if (by < by0) by0 = by;
+      if (by > by1) by1 = by;
+    }
+    const last = this.frames[this.frames.length - 1];
+    if (bx1 < 0 && last && last.duration + duration <= MAX_DURATION) {
+      last.duration += duration;
+      return;
+    }
+    if (bx1 < 0) bx0 = bx1 = by0 = by1 = 0;
+    // Blocks start at multiples of 8, so the even offsets frames need come free.
+    const x0 = bx0 * 8;
+    const y0 = by0 * 8;
+    const x1 = Math.min(width, (bx1 + 1) * 8);
+    const y1 = Math.min(height, (by1 + 1) * 8);
+    const w = x1 - x0;
+    const h = y1 - y0;
+    const rgba = new Uint8Array(w * h * 4);
+    let clear = false;
+    for (let y = 0, i = 0; y < h; y++) {
+      const row = ((y0 + y) >> 3) * across;
+      for (let x = 0, p = (y0 + y) * width + x0; x < w; x++, p++, i += 4) {
+        const v = picture[p];
+        const keep = !all && !changed[row + ((x0 + x) >> 3)];
+        rgba[i] = v & 255;
+        rgba[i + 1] = (v >>> 8) & 255;
+        rgba[i + 2] = (v >>> 16) & 255;
+        rgba[i + 3] = keep ? 0 : 255;
+        if (keep) clear = true;
+        else this.screen[p] = v;
+      }
+    }
+    if (clear) this.alpha = true;
+    this.frames.push({ x: x0, y: y0, width: w, height: h, duration, blend: clear, chunks: this.lossy(rgba, w, h, clear) });
+  }
+
+  protected lossy(rgba: Uint8Array, w: number, h: number, transparent: boolean): [string, Uint8Array][] {
     if (!transparent) return [['VP8 ', encodeVp8(rgba, w, h, this.options.quality)]];
     const alpha = new Uint8Array(w * h);
     for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
