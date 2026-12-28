@@ -13,6 +13,7 @@
 //   editing  what readMetadata / editMetadata fetch (shares code with the above)
 //   strip    what stripMetadata fetches (shares code with both)
 //   resize   the check of how the browser shrinks, and our own filter where it shrinks badly
+//   limit    the search of quality and size for `maxBytes`, fetched only with that option
 //   react    the image-recode/react entry
 //   gif      the image-recode/gif entry: convertGif, its worker and the GIF writer;
 //            gifwebp what its worker fetches more for to: 'webp' (VP8L, the
@@ -23,11 +24,13 @@ import { build, transform } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-// The core was 3072 B until it learnt to refuse unknown option names.
+// The core was 3072 B until it learnt to refuse unknown option names, and 3200 B until `maxBytes`
+// (its check, the result's size and quality, the encoding split into steps the search can repeat).
 // AVIF: 45 and 50 KB until the tools for screenshots (palettes, copies of blocks, the identity transform, 4:4:4) added 7.9 and 9.3 KB;
 // the weights of blocks, the decoder's filters and the exact choice of transforms and of the end of blocks 2.7 and 1.6 KB more.
 // 55 KB is the limit.
-const BUDGET = { core: 3200, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11 * 1024, gifwebp: 3.5 * 1024 };
+// maxBytes: 1.5 KB was the aim; the step back up after too strong a reduction and keeping the search off one side of a bent curve took it to 1.56 KB.
+const BUDGET = { core: 3320, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11 * 1024, gifwebp: 3.5 * 1024, limit: 1.6 * 1024 };
 
 const result = await build({
   entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js', 'dist/gif/index.js', 'dist/gif/worker.js'],
@@ -59,11 +62,11 @@ visit('out/index.js');
 
 // The HEIF container reader is shared with edit-metadata and built into dist/metadata, but it is part of the HEIC decoder.
 const sharedHeif = /\/metadata\/image\/heif-[a-z]+\.js$/;
-const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, avifjs: 0, heif: 0, metadata: 0, resize: 0, gif: 0 };
+const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, avifjs: 0, heif: 0, metadata: 0, resize: 0, gif: 0, limit: 0 };
 for (const [name, output] of Object.entries(outputs)) {
   const bytes = sizeOf(name.replace(/^out\//, ''));
   const inputs = Object.keys(output.inputs);
-  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/') || sharedHeif.test(file)) && !inputs.some((file) => file.includes('/metadata/') && !sharedHeif.test(file)) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : inputs.some((file) => file.includes('/gif/')) ? 'gif' : 'encoder';
+  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/limit/')) ? 'limit' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/') || sharedHeif.test(file)) && !inputs.some((file) => file.includes('/metadata/') && !sharedHeif.test(file)) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : inputs.some((file) => file.includes('/gif/')) ? 'gif' : 'encoder';
   total[part] += bytes;
   console.log(`${part.padEnd(8)} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
 }
@@ -87,6 +90,7 @@ console.log(`avif     ${kb(total.avif)} (budget ${kb(BUDGET.avif)}); ${kb(downlo
 console.log(`avifjs   ${kb(total.avifjs)} (budget ${kb(BUDGET.avifjs)}), only where WebAssembly with SIMD cannot run`);
 console.log(`heif     ${kb(total.heif)} (budget ${kb(BUDGET.heif)}); ${kb(download('dist/heif/open.js'))} of it for any file the browser cannot open`);
 console.log(`resize   ${kb(download('dist/resize/probe.js'))} for the check of the browser, on the first strong reduction; ${kb(download('dist/resize/client.js') + download('dist/resize/worker.js'))} more where the browser shrinks badly`);
+console.log(`limit    ${kb(total.limit)} (budget ${kb(BUDGET.limit)}) for maxBytes`);
 console.log(`metadata ${kb(download('dist/metadata/index.js'))} for 'keep' modes, ${kb(download('dist/metadata/edit.js'))} for editing, ${kb(download('dist/metadata/strip.js'))} for stripMetadata, ${kb(total.metadata)} all together`);
 // The GIF entry stands on its own: what it and its worker download, shared chunks included.
 const closure = (names) => {
@@ -117,7 +121,7 @@ for (const file of ['dist/react.js', 'dist/conversion.js']) {
 console.log(`react    ${kb(hook)} for both hooks, on top of the core`);
 const coreBytes = total.core;
 const encoderBytes = total.encoder;
-if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif || total.avif > BUDGET.avif || total.avifjs > BUDGET.avifjs || gifBytes > BUDGET.gif || gifWebpBytes > BUDGET.gifwebp) {
+if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif || total.avif > BUDGET.avif || total.avifjs > BUDGET.avifjs || gifBytes > BUDGET.gif || gifWebpBytes > BUDGET.gifwebp || total.limit > BUDGET.limit) {
   console.error('size budget exceeded');
   process.exit(1);
 }

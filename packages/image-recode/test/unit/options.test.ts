@@ -57,6 +57,15 @@ test('chroma is an option of JPEG and AVIF only', async () => {
   assert.equal(await codeOf({ to: 'jpeg', chroma: '4:2:0', quality: 90 }), 'decode-failed');
 });
 
+test('maxBytes is a whole number of bytes above 0, for every format, checked before any work', async () => {
+  for (const maxBytes of [0, -1, 1.5, Number.NaN, Infinity, '1000', null]) {
+    assert.equal(await codeOf({ to: 'jpeg', maxBytes }), 'invalid-options');
+  }
+  for (const to of ['webp', 'jpeg', 'avif', 'png']) assert.equal(await codeOf({ to, maxBytes: 100_000 }), 'decode-failed');
+  assert.throws(() => convertImages([blob], { to: 'webp', maxBytes: 0 }), /maxBytes/);
+  await assert.rejects(convertImage(blob, { to: 'png', maxBytes: 1 }), (error: ImageRecodeError) => error.code === 'decode-failed');
+});
+
 test('editMetadata is checked before any work: no orientation, valid fields', async () => {
   assert.equal(await codeOf({ to: 'webp', editMetadata: { orientation: 6 } }), 'invalid-options');
   assert.equal(await codeOf({ to: 'webp', editMetadata: 'author' }), 'invalid-options');

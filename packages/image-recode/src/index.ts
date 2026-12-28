@@ -1,5 +1,5 @@
 import { ImageRecodeError } from './errors.ts';
-import { drawToCanvas, encodeNative } from './native.ts';
+import { drawToCanvas, encodeNative, type Surface } from './native.ts';
 import { EXTENSION, MIME, type OutputFormat } from './formats.ts';
 import { SIGNATURE_BYTES, detectFormat } from './signature.ts';
 
@@ -40,6 +40,14 @@ interface CommonOptions {
   editMetadata?: Omit<MetadataEdit, 'orientation'>;
   /** Abort the conversion; it then rejects with code 'aborted'. */
   signal?: AbortSignal;
+  /**
+   * The largest file allowed, in bytes, metadata included. `quality` is then
+   * the highest quality tried: it goes down to 60 first, then the image is
+   * made smaller (never for `fit: 'cover'` and `'contain'`, which may go lower
+   * in quality instead). Never exceeded: rejects with code 'over-limit' when
+   * the image cannot fit. PNG only changes the size.
+   */
+  maxBytes?: number;
 }
 
 interface LossyOptions extends CommonOptions {
@@ -81,6 +89,11 @@ export interface ConvertResult {
   encoder: 'native' | 'own';
   /** Metadata that was asked for but had to be left out. Usually empty. */
   warnings: ConvertWarning[];
+  /** Size of the result in pixels. */
+  width: number;
+  height: number;
+  /** The quality the file was encoded with: the option, or lower to fit `maxBytes`. Not for PNG. */
+  quality?: number;
 }
 
 function outputName(source: Blob, format: OutputFormat): string {
@@ -143,8 +156,8 @@ function checkOptions(options: ConvertOptions): void {
   known(
     options,
     options.to < 'p'
-      ? /^(to|quality|resize|background|metadata|editMetadata|signal|chroma)$/
-      : /^(to|quality|resize|background|metadata|editMetadata|signal)$/,
+      ? /^(to|quality|resize|background|metadata|editMetadata|signal|maxBytes|chroma)$/
+      : /^(to|quality|resize|background|metadata|editMetadata|signal|maxBytes)$/,
   );
   if (resize) known(resize, /^(width|height|fit|upscale)$/);
   const { background } = options;
@@ -166,6 +179,10 @@ function checkOptions(options: ConvertOptions): void {
   const { metadata } = options;
   if (metadata !== undefined && metadata !== 'strip' && metadata !== 'keep' && metadata !== 'keep-with-gps') {
     throw new ImageRecodeError('invalid-options', "`metadata` must be 'strip', 'keep' or 'keep-with-gps'.");
+  }
+  const { maxBytes } = options;
+  if (maxBytes !== undefined && !(Number.isInteger(maxBytes) && maxBytes > 0)) {
+    throw new ImageRecodeError('invalid-options', '`maxBytes` must be a whole number above 0.');
   }
   const signal = options.signal as Partial<AbortSignal> | null | undefined;
   if (signal !== undefined && (!signal || typeof signal.addEventListener !== 'function' || typeof signal.aborted !== 'boolean')) {
@@ -201,45 +218,52 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const edit = editor && options.editMetadata ? editor.checkEdit(options.editMetadata) : undefined;
 
   const background = options.background || (to === 'jpeg' ? '#ffffff' : undefined);
-  const surface = await drawToCanvas(source, options.resize, background, to === 'jpeg', signal);
+  const draw = (resize: ResizeOptions | undefined): Promise<Surface> => drawToCanvas(source, resize, background, to === 'jpeg', signal);
+  const surface = await draw(options.resize);
   throwIfAborted(signal);
 
-  const { width, height } = surface;
   const notes: ConvertWarning[] = surface.limited ? ['resize-limited'] : [];
   // Only the first frame of an animated GIF is drawn.
   if ((await source.slice(0, 3).text()) == 'GIF') notes.push(...(await (await import('./gif/probe.ts')).lost(source)));
   const name = outputName(source, to);
+  let encoder: ConvertResult['encoder'];
   /** Wrap the encoded image in a File, with the input's metadata if asked for. */
-  const finish = async (encoded: Blob, encoder: ConvertResult['encoder']): Promise<ConvertResult> => {
+  const finish = async ({ width, height }: Surface, encoded: Blob, quality: number): Promise<ConvertResult> => {
     const mode = options.metadata;
     const { body, warnings } =
       (mode && mode !== 'strip') || edit
         ? await (await import('./metadata/attach.ts')).attach(source, encoded, mode, width, height, edit)
         : { body: encoded, warnings: [] };
     throwIfAborted(signal);
-    return { file: new File([body], name, { type: MIME[to] }), encoder, warnings: [...notes, ...warnings] };
+    const file = new File([body], name, { type: MIME[to] });
+    return { file, encoder, warnings: [...notes, ...warnings], width, height, ...(to != 'png' && { quality }) };
   };
 
   // JPEG and AVIF are written by our own encoders: smaller files, the same bytes in
   // every browser. Where the JPEG worker cannot start, the browser writes the file.
   const client = to === 'jpeg' ? import('./jpeg/client.ts') : to === 'avif' && import('./avif/client.ts');
-  const own = client && (await (await client).encodeSurface(surface, quality, (options as { chroma?: unknown }).chroma, signal));
-  if (own) return finish(own, 'own');
-  const blob = await encodeNative(surface, MIME[to], to === 'png' ? undefined : quality / 100);
-  throwIfAborted(signal);
-  if (blob) {
-    const head = new Uint8Array(await blob.slice(0, SIGNATURE_BYTES).arrayBuffer());
-    if (detectFormat(head) === to) return finish(blob, 'native');
-  }
+  const encode = async (surface: Surface, quality: number): Promise<Blob> => {
+    encoder = 'own';
+    const own = client && (await (await client).encodeSurface(surface, quality, (options as { chroma?: unknown }).chroma, signal));
+    if (own) return own;
+    const blob = await encodeNative(surface, MIME[to], to === 'png' ? undefined : quality / 100);
+    throwIfAborted(signal);
+    if (blob) {
+      const head = new Uint8Array(await blob.slice(0, SIGNATURE_BYTES).arrayBuffer());
+      if (detectFormat(head) === to) return (encoder = 'native'), blob;
+    }
 
-  if (to !== 'webp') {
-    throw new ImageRecodeError('encode-failed', `This browser could not encode ${MIME[to]}.`);
-  }
+    if (to !== 'webp') {
+      throw new ImageRecodeError('encode-failed', `This browser could not encode ${MIME[to]}.`);
+    }
 
-  // The browser cannot write WebP: use our own encoder.
-  const { encodeSurface } = await import('./webp/client.ts');
-  const bytes = await encodeSurface(surface, quality, signal);
-  return finish(new Blob([bytes as Uint8Array<ArrayBuffer>]), 'own');
+    // The browser cannot write WebP: use our own encoder.
+    const { encodeSurface } = await import('./webp/client.ts');
+    return new Blob([(await encodeSurface(surface, quality, signal)) as Uint8Array<ArrayBuffer>]);
+  };
+  // Within a size: the search of the best quality and size is loaded only then.
+  if (options.maxBytes) return (await import('./limit/index.ts')).limit(surface, options as ConvertOptions & { maxBytes: number }, quality, draw, encode, finish);
+  return finish(surface, await encode(surface, quality), quality);
 }
 
 /** The changed bytes as a file with the name and type of the one they came from. */

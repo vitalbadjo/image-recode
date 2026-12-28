@@ -11,7 +11,7 @@ import { ImageRecodeError, type convertImages, type ConvertOptions, type Convert
 import { useConvertImage, useConvertImages } from '../../src/react.ts';
 
 const blob = new Blob([new Uint8Array([1, 2, 3])]);
-const done = (name: string): ConvertResult => ({ file: new File(['x'], name), encoder: 'native', warnings: [] });
+const done = (name: string): ConvertResult => ({ file: new File(['x'], name), encoder: 'native', warnings: [], width: 1, height: 1, quality: 80 });
 
 /** A conversion that finishes when the test says so, and stops on its signal as the real one does. */
 function fake() {
@@ -42,7 +42,7 @@ test('starts idle; a conversion goes converting, then done with the result', asy
 
 test('the options reach the conversion unchanged, with a signal of its own', async () => {
   const { calls, conversion } = fake();
-  const options: ConvertOptions = { to: 'jpeg', quality: 70, resize: { width: 10, height: 10, fit: 'cover' } };
+  const options: ConvertOptions = { to: 'jpeg', quality: 70, resize: { width: 10, height: 10, fit: 'cover' }, maxBytes: 50_000 };
   const before = JSON.stringify(options);
   const promise = conversion.convert(blob, options);
   assert.deepEqual({ ...calls[0].options, signal: undefined }, { ...options, signal: undefined });
@@ -50,6 +50,19 @@ test('the options reach the conversion unchanged, with a signal of its own', asy
   assert.equal(JSON.stringify(options), before);
   calls[0].finish(done('a.jpg'));
   await promise;
+});
+
+test('maxBytes: the size and quality of the result are in the state; over-limit is an error, not a cancel', async () => {
+  const { calls, conversion } = fake();
+  const first = conversion.convert(blob, { to: 'webp', maxBytes: 100_000 });
+  calls[0].finish({ file: new File(['x'], 'a.webp'), encoder: 'own', warnings: [], width: 1200, height: 900, quality: 64 });
+  await first;
+  const { result } = conversion.state();
+  assert.deepEqual([result?.width, result?.height, result?.quality], [1200, 900, 64]);
+  const second = conversion.convert(blob, { to: 'png', maxBytes: 10 });
+  calls[1].fail(new ImageRecodeError('over-limit', 'The image does not fit into 10 bytes.'));
+  assert.equal(await second, undefined);
+  assert.deepEqual([conversion.state().status, conversion.state().error?.code], ['error', 'over-limit']);
 });
 
 test('a failure is kept in the state and the promise resolves with nothing', async () => {

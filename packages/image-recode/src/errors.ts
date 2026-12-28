@@ -15,7 +15,9 @@ export type ImageRecodeErrorCode =
   /** The metadata would not fit: a JPEG segment holds at most 64 KB. */
   | 'metadata-too-large'
   /** No encoder produced a file in the requested format. */
-  | 'encode-failed';
+  | 'encode-failed'
+  /** The image does not fit into `maxBytes`, not even at the lowest quality and size allowed. */
+  | 'over-limit';
 
 export class ImageRecodeError extends Error {
   readonly code: ImageRecodeErrorCode;
