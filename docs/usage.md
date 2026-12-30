@@ -8,7 +8,7 @@ Everything about `convertImage` and `convertImages`: options, formats, resizing,
 | --- | --- | --- |
 | `to` | all | `'webp'`, `'jpeg'`, `'avif'` or `'png'` |
 | `quality` | webp, jpeg, avif | 0..100, default 80 |
-| `resize` | all | `{ width, height, fit, upscale }`. See [Resizing](#resizing) |
+| `resize` | all | `{ width, height, fit, upscale }`. See [Resizing](#resizing); an SVG is enlarged too, see [SVG input](#svg-input) |
 | `background` | jpeg, and `fit: 'contain'` in any format | CSS colour. In JPEG it is painted under transparent areas and in the margins, default `'#ffffff'`. In WebP and PNG it fills only the margins of `'contain'` |
 | `chroma` | jpeg, avif | `'4:2:0'` or `'4:4:4'`. JPEG: `'4:2:0'` by default, see [JPEG](#jpeg). AVIF: chosen from the picture, see [AVIF output](#avif-output) |
 | `metadata` | all | `'strip'` (default), `'keep'` or `'keep-with-gps'` |
@@ -17,6 +17,8 @@ Everything about `convertImage` and `convertImages`: options, formats, resizing,
 | `signal` | all | Aborts the conversion, also while the worker is encoding |
 
 The result has `file`, `encoder`, `warnings`, the size in pixels `width` and `height`, and, except for PNG, the `quality` the file was encoded with.
+
+Input is whatever the browser opens as a picture, and HEIC and SVG, which the library opens another way: see [AVIF and HEIC input](#avif-and-heic-input) and [SVG input](#svg-input).
 
 ## JPEG
 
@@ -71,11 +73,38 @@ const { file } = await convertImage(photoFromIphone, { to: 'jpeg', metadata: 'ke
 - **HEIC** is decoded by the browser where it can (Safari 17 and later). Elsewhere the library reads the container itself ([ISO/IEC 23008-12](https://www.iso.org/standard/83650.html)): it finds the picture, sends its tiles to the browser's `VideoDecoder` (WebCodecs), joins them, and applies the container's own crop, turn and mirror, and its transparency. This needs WebCodecs and an HEVC decoder in the browser; Chrome on a Mac has both. Where one is missing, the call rejects with `decode-failed` and a message that begins *This browser cannot read HEIC*. The library has no HEVC decoder of its own.
 - **Colour.** The container's `nclx` box says how the samples become colours. A photo described only by an ICC profile, as iPhones write it, is read as Display P3 when the profile's red, green and blue are those of Display P3, whatever the profile is called; any other profile, and a file with no colour box, is read as sRGB. In Chrome the P3 colours then come out as Safari shows them, apart from colours beyond sRGB, which the two browsers bring into sRGB a little differently (up to 21 of 255 in the most saturated colours).
 - Property number 0 in the container, which Samsung phones write, means "no property" and is skipped.
-- This part is lazy: 4.77 KB in all (4.55 KB in 0.4.0: the code that names the HEVC codec is now shared with `convertVideo` and comes as a chunk of its own). A file the browser opens does not download it; any other file downloads 0.59 KB to see what it is, HEIC the decoding part, and `metadata: 'keep'` on an AVIF or HEIC file the container reader and 0.35 KB for its EXIF and XMP.
+- This part is lazy: 4.88 KB in all (4.55 KB in 0.4.0: the code that names the HEVC codec is now shared with `convertVideo` and comes as a chunk of its own, and the check of what a file is now knows SVG). A file the browser opens does not download it; any other file downloads 0.70 KB to see what it is, HEIC the decoding part, and `metadata: 'keep'` on an AVIF or HEIC file the container reader and 0.35 KB for its EXIF and XMP.
 - **Turning** is done once: by the container's turn and mirror in HEIC and AVIF, by the EXIF orientation in other formats. The EXIF carried from an AVIF or HEIC file gets orientation 1, as from any other input. AVIF files that store the turn only in EXIF (macOS writes them so) are not turned by browsers, as the AVIF specification asks, and come out as they are stored.
 - A damaged or cut HEIC file ends in `decode-failed` with *This HEIC or AVIF file is damaged or cut short.*
 - In Chrome, half-transparent pixels of a HEIC file come out slightly more opaque (a stored 128 becomes about 149): its video decoder treats the transparency picture as colour. Fully transparent and fully opaque pixels are exact. Safari, which opens HEIC itself, is exact.
 - 12 megapixels from HEIC to JPEG took 0.8 s in Chrome and 0.2 s in Safari on an M4 Mac, encoding included.
+
+## SVG input
+
+```js
+const { file, warnings } = await convertImage(icon, { to: 'png', resize: { width: 1024 } });
+```
+
+`convertImage` and `convertImages` take an SVG like any picture; nothing changes in the call. A browser's `createImageBitmap` does not take an SVG file (0.5.0 answered `decode-failed`), so the library draws it through an `<img>`, at the size of the result: the vectors are drawn at that size, never drawn small and then stretched.
+
+- **Recognised** by the type `image/svg+xml`. Without it (a `Blob` with no type, `text/plain` from a server) by what is inside: a file that starts as XML and has `<svg>` at its root. Other XML and HTML stay "not an image".
+- **Its own size** is `width` and `height` of the root element: a number alone or `px`, and `in`, `cm`, `mm`, `Q`, `pt`, `pc` at 96 pixels to the inch. Without them, the size of the `viewBox`; with one of them and a `viewBox`, the other side follows the proportions. With nothing, 300×150, as in browsers. A percentage, `em`, `ex` and other units that depend on something outside the file give no size. A size with a fraction is rounded to whole pixels. A browser showing such a file in an `<img>` counts a little differently where there is only a `viewBox`, a percentage or `em` (Chromium 156 makes a file with `viewBox="0 0 24 24"` alone 150×150); here the `viewBox` decides, as in most converters.
+- **A file without a `viewBox` gets one** before it is drawn, `0 0 width height`, so that the drawing grows with the size and does not stay in the corner.
+- **`resize` enlarges an SVG**, without `upscale`: `{ width: 1024 }` makes a 24×24 icon 1024×1024, in Chromium 156 the same pixel for pixel as the same shapes drawn on a canvas at that size. `upscale: false` keeps it at its own size where that is smaller, by the rules of a photo: `'inside'` gives its own size, `'cover'` crops to the proportions and warns `'resize-limited'`. `'cover'`, `'contain'` and `background` work as for photos. Photos are not enlarged, as before; in `convertImages` every file goes by its own rule.
+- **[`maxBytes`](#a-size-limit)** draws the SVG again at each smaller size it tries, from the vectors.
+- **Parts in other files are left out.** `image`, `feImage` and `use` that point at another file or address are removed before drawing, and `warnings` has `'svg-external-lost'`, once. Browsers do not load them for a picture, and Chrome draws a broken-picture sign in their place. A picture written into the file as `data:` stays, and so does `use` of a part by `#id`. Fonts and style sheets in other files are not loaded either, without a warning: text is drawn with the fonts of the device. Scripts do not run.
+- **Always the light colour scheme.** A drawing with rules for `prefers-color-scheme` comes out the same on a dark system and on a dark page.
+- **Animation** (SMIL or CSS) gives its first frame, without a warning.
+- **`foreignObject`** is drawn in Chrome. The file is then given to the `<img>` as a `data:` address: after an SVG with `foreignObject` from a `blob:` address Chrome lets nobody read the canvas. Where a browser refuses to hand out such a drawing at all, the call rejects with `decode-failed`.
+- **On a page only.** A worker has no `<img>`: there the call rejects with `decode-failed` and *An SVG can be converted on a page only, not in a worker*. While a file is drawn, one hidden element of no size stands at the end of the page; it is removed afterwards, also after an error.
+- **Errors.** `decode-failed`: XML that is not well-formed (the message has the parser's line and column), an `<svg>` without `xmlns="http://www.w3.org/2000/svg"` (browsers do not draw such a file), another root element, a worker, a file the browser cannot draw. `too-large`: a size beyond the browser's canvas, or too many copies through `use`.
+- **A canvas too large** does not fail in a browser: it takes every drawing and stays empty. The library paints one pixel, reads it back, and rejects with `too-large` if it is not there. In Chromium 156 a canvas of 16384×16384 worked and one of 20000×20000 did not; phones allow less.
+- **Nested `use`** multiplies: a part that uses ten copies of a part that uses ten copies, five levels deep, is 100,000 copies in a file under 2 KB, and Chromium 156 stood still for 3 s drawing it; a sixth level would hold the page for minutes. The copies are counted before anything is drawn, and above 100,000 the call rejects with `too-large`. Shapes that are written out are not counted, however many.
+- **Text encodings:** UTF-8, UTF-16 with a byte order mark, and an encoding named in the XML declaration.
+- **Metadata.** An SVG has no EXIF: `metadata: 'keep'` gives the warning `metadata-source-unsupported`. `editMetadata` writes its fields into the result as for any input.
+- **Content-Security-Policy:** `img-src` has to allow `blob:`, and `data:` for an SVG with `foreignObject`.
+- This part is lazy: 2.32 KB, loaded only for an SVG, after the 0.70 KB that any file the browser cannot open downloads to see what it is.
+- Checked with `packages/image-recode/test/browser/svg.html` in Chromium 156 on Linux, on a light and on a dark system. Not run in Safari, Firefox or on a phone.
 
 ## Resizing
 
@@ -93,7 +122,7 @@ await convertImage(logo, { to: 'png', resize: { width: 512, height: 512, fit: 'c
 | `'cover'` | Exactly `width` by `height` | Scaled until it covers the size, the overhang is cut evenly from both sides |
 | `'contain'` | Exactly `width` by `height` | The whole picture in the middle; the margins are `background`, or transparent in WebP and PNG, or white in JPEG |
 
-- **Never enlarges** unless `upscale: true`. A picture that is already small enough comes back at its own size with `'inside'`, and sits at its own size in the middle with `'contain'`.
+- **Never enlarges** unless `upscale: true`. A picture that is already small enough comes back at its own size with `'inside'`, and sits at its own size in the middle with `'contain'`. An SVG has no pixels to run out of: it is drawn at the size asked for, and only `upscale: false` keeps it at its own size. See [SVG input](#svg-input).
 - **`'cover'` on a picture that is too small** crops it to the proportions asked for without enlarging, so the result is smaller than asked, and `warnings` contains `'resize-limited'`. With `upscale: true` it is enlarged to the exact size.
 - **`'cover'` and `'contain'` need both sides**, `'inside'` at least one. Sizes are whole pixels above zero. Anything else is `invalid-options`.
 - **Sizes are counted after the picture is turned** as its EXIF orientation says: a phone photo stored sideways is resized by the size you see. With `metadata: 'keep'` the size tags in EXIF get the new size.
@@ -250,7 +279,7 @@ const { file, quality, width, height } = await convertImage(photo, { to: 'webp',
 
 1. `quality` (default 80). If it fits, that is the result.
 2. A lower quality, down to 60, or down to `quality` if that is lower. Between two tries the next quality comes from a straight line through ln(bytes) of the two nearest, aimed at 95% of the limit. A result between 90% and 100% of the limit is taken.
-3. A smaller picture, drawn again from the original, not from the last try. Its side is scaled by (0.95 × limit / bytes)^(1/1.5) for JPEG and WebP and ^(1/1.3) for AVIF, with the bytes of a full pass at the quality nearest 70. The curve of quality and bytes found at the larger size is kept: it is multiplied by the ratio of the areas to that power, and the first full pass at the new size corrects that factor, so no new probe is made. Once two full passes are known at a size, the line through them is used. If it has to be made smaller a second time, the power is the one measured between the two sizes already tried. If the picture came out so small that even the highest quality leaves more than 10% of the limit unused, one step back up is tried, aimed at quality 70, with a power of at least 1.8; if nothing fits there, the best earlier result is kept.
+3. A smaller picture, drawn again from the original, not from the last try (an SVG from its vectors). Its side is scaled by (0.95 × limit / bytes)^(1/1.5) for JPEG and WebP and ^(1/1.3) for AVIF, with the bytes of a full pass at the quality nearest 70. The curve of quality and bytes found at the larger size is kept: it is multiplied by the ratio of the areas to that power, and the first full pass at the new size corrects that factor, so no new probe is made. Once two full passes are known at a size, the line through them is used. If it has to be made smaller a second time, the power is the one measured between the two sizes already tried. If the picture came out so small that even the highest quality leaves more than 10% of the limit unused, one step back up is tried, aimed at quality 70, with a power of at least 1.8; if nothing fits there, the best earlier result is kept.
 
 **Large pictures.** Above 3 megapixels the quality is first chosen on a probe: 64 tiles of 128×128 pixels taken evenly over the picture, edges included, 1 megapixel in all. Its bytes are multiplied by the ratio of the areas. After each full encode that factor is corrected by what the whole picture really took. On 14 photos the tiles were off by −20% to +12%, the same at every quality. So when the probe says the lowest quality misses by less than 30%, the whole picture is tried at that quality before it is made smaller.
 
@@ -291,8 +320,8 @@ The tiles add about one twelfth of a full pass each, usually two to five of them
 | --- | --- |
 | `invalid-options` | An image that is not a `File` or `Blob`, unknown format, an option name the library does not know, quality that is not a number from 0 to 100, a `maxBytes` that is not a whole number above 0, a `resize` with wrong sizes or an unknown `fit`, `background` that is not a CSS colour, a `signal` that is not an `AbortSignal`, a metadata edit with an unknown field or a wrong value |
 | `aborted` | The `signal` was aborted |
-| `decode-failed` | The browser could not read the input as an image |
-| `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows. `convertVideo`: longer than 60 seconds or 600 pictures |
+| `decode-failed` | The browser could not read the input as an image. An SVG: broken XML, no `xmlns`, or a call from a worker; the message says which |
+| `too-large` | Larger than the browser's canvas or the format (WebP: 16383 px per side) allows. An SVG that copies its parts through `use` more than 100,000 times. `convertVideo`: longer than 60 seconds or 600 pictures |
 | `encode-failed` | No encoder produced the requested format. Some browsers report a canvas that is too large this way too |
 | `unsupported-format` | `editMetadata`, `readMetadata` and `stripMetadata`: the file is not JPEG, PNG or WebP. `convertGif`: the file is not a GIF. `convertVideo`: the browser cannot open the video |
 | `metadata-invalid` | `editMetadata`: the EXIF, XMP or IPTC block that has to change is damaged, or is stored in a way that cannot be edited safely. `editMetadata` and `stripMetadata`: a WebP file that is cut short or has no image data |

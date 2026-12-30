@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+**SVG input.** `convertImage` and `convertImages` take SVG files; the call is the same. 0.5.0 answered `decode-failed`: a browser's `createImageBitmap` does not take an SVG file. The library now draws it through an `<img>` at the size of the result, in a lazy part of 2.32 KB that only an SVG downloads.
+
+- **`resize` enlarges an SVG**, without `upscale`: a 24×24 icon at `{ width: 1024 }` is 1024×1024 and sharp (in Chromium 156 the same, pixel for pixel, as the same shapes drawn on a canvas at 1024; 24 pixels enlarged differ in 28% of the pixels). `upscale: false` keeps its own size. Photos are not enlarged, as before. `'cover'`, `'contain'`, `background` and `maxBytes` work as for photos; `maxBytes` draws the SVG again at each smaller size.
+- **Recognised** by the type `image/svg+xml`, and without it by what is inside: XML with `<svg>` at its root.
+- **Size:** `width` and `height` in px, in, cm, mm, Q, pt or pc; else the `viewBox`, one side given keeping the proportions; else 300×150. A file without a `viewBox` gets one, and the size of the result is written into the root element before it is drawn, so `'cover'` cuts the part it should.
+- **`'svg-external-lost'`**, a new warning: `image`, `feImage` and `use` that point at other files are removed before drawing (Chrome draws a broken-picture sign there). What is written into the file as `data:` or used by `#id` stays.
+- **Always the light colour scheme:** the `<img>` stands in the page inside a block with `color-scheme: only light`, and its styles are worked out before it is drawn, without waiting for a frame, which a tab in the background never gets.
+- **`foreignObject`** goes through a `data:` address: from `blob:` Chrome lets nobody read the canvas afterwards.
+- **`too-large`** for a canvas the browser cannot make (it stays empty without an error, so one pixel is painted and read back) and for more than 100,000 copies through nested `use`, counted before drawing: that many held Chromium 156 for 3 s, from a file under 2 KB.
+- **`decode-failed`** with a message that says what is wrong: XML that is not well-formed, no `xmlns`, a call from a worker (an SVG needs a page).
+- An animation gives its first frame. Fonts and style sheets in other files are not loaded. UTF-16 and an encoding named in the XML declaration are read.
+- Under a Content-Security-Policy, `img-src` has to allow `blob:`, and `data:` for an SVG with `foreignObject`.
+- The core grows from 3,317 to 3,340 bytes (budget 3,344, was 3,320): a file typed as SVG goes past `createImageBitmap`, and the size asked for and the warnings pass between the core and the code that opens what the browser refused. Reading HEIC is 4.88 KB (was 4.77), of it 0.70 KB (was 0.59) for any file the browser cannot open: that check now knows SVG.
+- `test/browser/svg.html`: 92 checks with PASS or FAIL, and your own SVG. `test/unit/svg.test.ts`: the sizes, in Node.
+- Checked in Chromium 156 on Linux, on a light and on a dark system. Not checked: Safari, Firefox, phones, a tab in the background.
+
 ## 0.5.0 (2026-12-28)
 
 **Video to GIF or WebP.** `convertVideo(file, { to: 'gif' | 'webp', start, end, fps, resize, quality, dither, signal, onProgress })` in `image-recode/gif`. Written from ISO/IEC 14496-12 and 14496-15, the AV1 and VP9 codec ISOBMFF bindings, the GIF89a specification, RFC 9649 and ITU-R BT.2100 and BT.2408. 20.57 KB gzipped past the entry, its worker included (of it 4.19 KB the GIF writer shared with `convertGif`, 6 KB the MP4 reader and the two ways of reading frames, 2 KB HDR colour). A short MP4 is much lighter than either result (on a 6-second clip at 480×270: 60 KB, against 253 KB of WebP and 544 KB of GIF, at better SSIM); the README says so.

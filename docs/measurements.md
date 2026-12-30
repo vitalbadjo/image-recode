@@ -14,6 +14,7 @@ Everything here was measured on this code, on an Apple M4 with Node 24.
 | AVIF encoder, its WebAssembly module and worker | Only for `to: 'avif'` | 53.35 KB |
 | AVIF encoder as JavaScript | Only for `to: 'avif'` where WebAssembly with SIMD cannot run | 54.93 KB |
 | Reading HEIC and the metadata of AVIF and HEIC | Only for a file the browser cannot open (0.59 KB), the rest only for HEIC and for metadata from AVIF and HEIC | 4.27 KB |
+| SVG input | Only for an SVG, after the check of a file the browser cannot open (0.70 KB with it) | 2.32 KB |
 | Check of how the browser shrinks | On the first reduction to less than half the size | 0.48 KB |
 | Own filter for shrinking, and its worker | Only where that check finds skipped pixels | 1.83 KB |
 | React hooks | Only if you import `image-recode/react` | 1.00 KB |

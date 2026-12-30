@@ -26,12 +26,12 @@ Metadata never costs you the image. If a block cannot be carried over, the conve
 | `exif-invalid` | The EXIF block could not be read. Single unreadable entries are skipped silently |
 | `xmp-invalid` | The XMP packet is not UTF-8 XMP |
 | `exif-too-large`, `xmp-too-large` | The block does not fit into a JPEG segment (64 KB, JPEG output only), or the XMP packet is larger than 256 KB (any output) |
-| `metadata-source-unsupported` | The input is not JPEG, PNG, WebP, AVIF or HEIC |
+| `metadata-source-unsupported` | The input is not JPEG, PNG, WebP, AVIF or HEIC (an SVG, for one) |
 | `metadata-failed` | The result could not take metadata; it has none |
 
 The one exception is the `editMetadata` option together with `'keep'` or `'keep-with-gps'`: the edit is made on the carried blocks, and if it cannot be made safely the conversion rejects with `metadata-invalid` or `metadata-too-large`, as `editMetadata` would.
 
-One warning is about the size, not about metadata: `resize-limited` (see [Resizing](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#resizing)).
+Two warnings are not about metadata: `resize-limited` is about the size (see [Resizing](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#resizing)), and `svg-external-lost` about parts of an SVG kept in other files (see [SVG input](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#svg-input)).
 
 ## Editing metadata
 

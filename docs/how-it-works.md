@@ -13,6 +13,7 @@ What the package does, how the encoders are built, module formats, bundlers and 
 - A baseline JPEG encoder written in TypeScript from [ITU-T T.81](https://www.itu.int/rec/T-REC-T.81), used in every browser. No WebAssembly either.
 - An AVIF encoder for photos and screenshots, written in C from the AV1 specification and built to WebAssembly, in up to four workers, with the same encoder as JavaScript where WebAssembly cannot run. See [AVIF output](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#avif-output).
 - AVIF and HEIC on input. AVIF is opened by the browser. HEIC is opened by the browser where it can (Safari); elsewhere the library reads the HEIC container itself and hands the coded picture to the browser's video decoder (WebCodecs), as in Chrome on a Mac. See [AVIF and HEIC input](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#avif-and-heic-input).
+- SVG on input, drawn by the browser through an `<img>` at the size of the result, so an icon can be made any size; on a page only. See [SVG input](https://github.com/vitalbadjo/image-recode/blob/main/docs/usage.md#svg-input).
 - EXIF and XMP carried from JPEG, PNG, WebP, AVIF and HEIC inputs to any of the four outputs, with or without the place the photo was taken.
 - `readMetadata(file)` and `editMetadata(file, edit)` for author, description, copyright, date, place and orientation in JPEG, PNG and WebP. The compressed image is copied byte for byte.
 - `stripMetadata(file)` removes all metadata from JPEG, PNG and WebP without re-encoding.
@@ -67,3 +68,5 @@ The package depends on nothing. The code that reads, edits and removes metadata 
 The worker is loaded with `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next (Turbopack) all recognise this and emit the worker as a separate file; `packages/image-recode/test/consumers` builds an app with each and runs it in a browser. The Next app also uses both React hooks.
 
 The worker file comes from your own origin, so `worker-src 'self'` is enough. A worker built from a `blob:` URL would need `worker-src blob:`, which strict policies do not allow. If the worker cannot start at all, the WebP encoder runs on the main thread instead, and JPEG is written by the browser's canvas.
+
+SVG input is the one part that needs more than `'self'`: the file, with its size written in, is given to an `<img>` as a `blob:` address, so `img-src` has to allow `blob:`; an SVG with `foreignObject` goes as a `data:` address and needs `data:` there. Without them the call rejects with `decode-failed`, and the message names the policy. Under `default-src 'self'; img-src 'self' blob:` an SVG without `foreignObject` was converted in Chromium 156.
