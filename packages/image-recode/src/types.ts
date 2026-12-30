@@ -28,7 +28,12 @@ export type ConvertWarning =
    */
   | 'resize-limited'
   /** The input is an animated GIF and only its first frame was converted; convertGif from 'image-recode/gif' keeps them all. */
-  | 'animation-lost';
+  | 'animation-lost'
+  /**
+   * The SVG pointed at pictures or parts in other files (`image`, `feImage`, `use`); they are not loaded and
+   * were left out. Pictures written into the file as `data:` stay.
+   */
+  | 'svg-external-lost';
 
 /** How the image is fitted to the size given in `resize`. */
 export type ResizeFit =
@@ -46,7 +51,10 @@ export interface ResizeOptions {
   height?: number;
   /** Default 'inside'. */
   fit?: ResizeFit;
-  /** Allow enlarging a smaller image. Default false. */
+  /**
+   * Allow enlarging a smaller image. Default false. An SVG has no pixels to
+   * run out of and is drawn at the size asked for; only `false` keeps it at its own size.
+   */
   upscale?: boolean;
 }
 

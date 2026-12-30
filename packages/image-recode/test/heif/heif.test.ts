@@ -207,7 +207,7 @@ test('without WebCodecs, HEIC ends in an error that says this browser cannot rea
     return true;
   });
   // Through the way the core takes for a file the browser could not open.
-  await assert.rejects(openOtherwise(new Blob([buildHeif(sample) as Uint8Array<ArrayBuffer>]), new Error('refused')), /cannot read HEIC/);
+  await assert.rejects(openOtherwise(new Blob([buildHeif(sample) as Uint8Array<ArrayBuffer>]), new Error('refused'), undefined, []), /cannot read HEIC/);
 });
 
 test('a browser without an HEVC decoder: the same error, and the decoder is not used', async () => {
@@ -247,8 +247,8 @@ test('a browser without an HEVC decoder: the same error, and the decoder is not 
 
 test('AVIF and other files the browser could not open say what they are', async () => {
   const avif = buildHeif({ ...sample, brands: ['avif', 'mif1', 'miaf'] });
-  await assert.rejects(openOtherwise(new Blob([avif as Uint8Array<ArrayBuffer>]), null), /This browser cannot read AVIF/);
-  await assert.rejects(openOtherwise(new Blob([ascii('not a picture')]), null), /could not read this file as an image/);
+  await assert.rejects(openOtherwise(new Blob([avif as Uint8Array<ArrayBuffer>]), null, undefined, []), /This browser cannot read AVIF/);
+  await assert.rejects(openOtherwise(new Blob([ascii('not a picture')]), null, undefined, []), /could not read this file as an image/);
   // A HEIC file whose picture is AV1.
   const inside = buildHeif({ ...sample, primary: 1, items: [{ id: 1, type: 'av01', data: bytes(1), properties: [ispe(1, 1)] }], references: [] });
   await assert.rejects(decodeHeic(inside), /This browser cannot read AVIF/);

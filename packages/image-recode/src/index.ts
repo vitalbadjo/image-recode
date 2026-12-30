@@ -21,8 +21,8 @@ export type {
 interface CommonOptions {
   /**
    * Change the size. `{ width: 1600 }` limits the width and keeps the
-   * proportions; see `ResizeOptions` for exact sizes. Never enlarges unless
-   * `upscale` is set.
+   * proportions; see `ResizeOptions` for exact sizes. Never enlarges a photo
+   * unless `upscale` is set; an SVG is drawn at the size asked for.
    */
   resize?: ResizeOptions;
   /**
@@ -199,7 +199,8 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 /**
  * Convert an image to WebP, JPEG, AVIF or PNG in the browser.
  *
- * The browser decodes the input, and encodes PNG and, where it can, WebP.
+ * The browser decodes the input (an SVG is drawn at the size of the result,
+ * on a page only), and encodes PNG and, where it can, WebP.
  * When it cannot write WebP (Safari returns PNG when asked for it), a small
  * encoder is loaded on demand and does it instead. JPEG is always written by
  * the library's own encoder, loaded on demand too: smaller files, the same in
@@ -218,11 +219,12 @@ export async function convertImage(source: Blob, options: ConvertOptions): Promi
   const edit = editor && options.editMetadata ? editor.checkEdit(options.editMetadata) : undefined;
 
   const background = options.background || (to === 'jpeg' ? '#ffffff' : undefined);
-  const draw = (resize: ResizeOptions | undefined): Promise<Surface> => drawToCanvas(source, resize, background, to === 'jpeg', signal);
+  const notes: ConvertWarning[] = [];
+  const draw = (resize: ResizeOptions | undefined): Promise<Surface> => drawToCanvas(source, resize, background, to === 'jpeg', signal, notes);
   const surface = await draw(options.resize);
   throwIfAborted(signal);
 
-  const notes: ConvertWarning[] = surface.limited ? ['resize-limited'] : [];
+  if (surface.limited) notes.push('resize-limited');
   // Only the first frame of an animated GIF is drawn.
   if ((await source.slice(0, 3).text()) == 'GIF') notes.push(...(await (await import('./gif/probe.ts')).lost(source)));
   const name = outputName(source, to);

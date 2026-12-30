@@ -2,7 +2,7 @@
 // resizing and its own encoders.
 
 import { ImageRecodeError } from './errors.ts';
-import type { ResizeOptions } from './types.ts';
+import type { ConvertWarning, ResizeOptions } from './types.ts';
 
 export interface Surface {
   canvas: OffscreenCanvas | HTMLCanvasElement;
@@ -68,20 +68,23 @@ const newCanvas = (width: number, height: number): Surface['canvas'] =>
  * Decode the input (rotated as its EXIF says) and draw it at the target size.
  * @param background CSS colour; none keeps transparency
  * @param under paint the background under the image too (JPEG), not only around it
+ * @param notes warnings of the conversion; opening the input may add to them
  */
 export async function drawToCanvas(
   source: Blob,
   resize: ResizeOptions | undefined,
   background: string | undefined,
   under: boolean,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  notes: ConvertWarning[],
 ): Promise<Surface> {
   let bitmap: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
+    // An SVG never goes to the browser as a bitmap: where one is taken, it comes at its own size, too small to enlarge.
+    bitmap = await (/svg/.test(source.type) ? Promise.reject() : createImageBitmap(source, { imageOrientation: 'from-image' }));
   } catch (cause) {
-    // HEIC where the browser decodes HEVC video only, or an error that names the format.
-    bitmap = await (await import('./heif/open.ts')).openOtherwise(source, cause);
+    // An SVG, drawn at the size of the result; HEIC where the browser decodes HEVC video only; or an error that names the format.
+    bitmap = await (await import('./heif/open.ts')).openOtherwise(source, cause, resize, notes);
   }
   try {
     const spot = place(bitmap.width, bitmap.height, resize);

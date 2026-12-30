@@ -36,7 +36,10 @@ import { gzipSync } from 'node:zlib';
 // 20.5 KB until `onProgress`, counted in the worker, and the result made in the video code instead of the entry, which is convertGif's too (0.25 KB; the entry is 0.08 KB smaller).
 // maxBytes: 1.5 KB was the aim; the step back up after too strong a reduction and keeping the search off one side of a bent curve took it to 1.56 KB.
 // 1.6 KB until the curve was kept across a change of size, the power per format and measured between sizes, and the step back up aimed at the middle quality (0.3 KB).
-const BUDGET = { core: 3320, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11.5 * 1024, gifwebp: 3.75 * 1024, video: 20.75 * 1024, limit: 1.9 * 1024 };
+// 3320 B until SVG input: the core sends a file typed as SVG past createImageBitmap (a browser that took it there would give
+// its own size, too small to enlarge), hands the size asked for to the code that opens what the browser refused, and
+// gets warnings back from it (23 B). SVG itself is 2.3 KB, loaded for an SVG only; the check that sends a file there is 0.1 KB.
+const BUDGET = { core: 3344, encoder: 15 * 1024, jpeg: 4 * 1024, heif: 5 * 1024, avif: 54 * 1024, avifjs: 55 * 1024, gif: 11.5 * 1024, gifwebp: 3.75 * 1024, video: 20.75 * 1024, limit: 1.9 * 1024, svg: 2.5 * 1024 };
 
 const result = await build({
   entryPoints: ['dist/index.js', 'dist/webp/worker.js', 'dist/jpeg/worker.js', 'dist/resize/worker.js', 'dist/avif/client.js', 'dist/avif/worker.js', 'dist/gif/index.js', 'dist/gif/worker.js', 'dist/video/worker.js'],
@@ -68,12 +71,12 @@ visit('out/index.js');
 
 // The HEIF container reader is shared with edit-metadata and built into dist/metadata, but it is part of the HEIC decoder.
 const sharedHeif = /\/metadata\/image\/heif-[a-z]+\.js$/;
-const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, avifjs: 0, heif: 0, metadata: 0, resize: 0, gif: 0, video: 0, limit: 0 };
+const total = { core: 0, encoder: 0, jpeg: 0, avif: 0, avifjs: 0, heif: 0, svg: 0, metadata: 0, resize: 0, gif: 0, video: 0, limit: 0 };
 for (const [name, output] of Object.entries(outputs)) {
   const bytes = sizeOf(name.replace(/^out\//, ''));
   // A chunk that only re-exports a lazily imported file of the video code has no inputs of its own: it goes with that file.
   const inputs = [...Object.keys(output.inputs), ...(output.entryPoint?.includes('/video/') ? [output.entryPoint] : [])];
-  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/limit/')) ? 'limit' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/') || sharedHeif.test(file)) && !inputs.some((file) => file.includes('/metadata/') && !sharedHeif.test(file)) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : inputs.some((file) => file.includes('/gif/')) ? 'gif' : inputs.some((file) => file.includes('/video/')) ? 'video' : 'encoder';
+  const part = core.has(name) ? 'core' : inputs.some((file) => file.includes('/svg/')) ? 'svg' : inputs.some((file) => file.includes('/limit/')) ? 'limit' : inputs.some((file) => file.includes('/jpeg/')) ? 'jpeg' : inputs.some((file) => file.endsWith('/avif/plain.js')) ? 'avifjs' : inputs.some((file) => file.includes('/avif/')) ? 'avif' : inputs.some((file) => file.includes('/heif/') || sharedHeif.test(file)) && !inputs.some((file) => file.includes('/metadata/') && !sharedHeif.test(file)) ? 'heif' : inputs.some((file) => file.includes('/metadata/')) ? 'metadata' : inputs.some((file) => file.includes('/resize/')) || name.includes('lanczos') ? 'resize' : inputs.some((file) => file.includes('/gif/')) ? 'gif' : inputs.some((file) => file.includes('/video/')) ? 'video' : 'encoder';
   total[part] += bytes;
   console.log(`${part.padEnd(8)} ${name.replace(/^out\//, '').padEnd(28)} ${String(bytes).padStart(6)} B gzip`);
 }
@@ -96,6 +99,7 @@ console.log(`jpeg     ${kb(total.jpeg)} (budget ${kb(BUDGET.jpeg)})`);
 console.log(`avif     ${kb(total.avif)} (budget ${kb(BUDGET.avif)}); ${kb(download('dist/avif/client.js') + download('dist/avif/worker.js'))} downloaded for one picture, the worker included`);
 console.log(`avifjs   ${kb(total.avifjs)} (budget ${kb(BUDGET.avifjs)}), only where WebAssembly with SIMD cannot run`);
 console.log(`heif     ${kb(total.heif)} (budget ${kb(BUDGET.heif)}); ${kb(download('dist/heif/open.js'))} of it for any file the browser cannot open`);
+console.log(`svg      ${kb(total.svg)} (budget ${kb(BUDGET.svg)}) for an SVG input, on top of the check of a file the browser cannot open`);
 console.log(`resize   ${kb(download('dist/resize/probe.js'))} for the check of the browser, on the first strong reduction; ${kb(download('dist/resize/client.js') + download('dist/resize/worker.js'))} more where the browser shrinks badly`);
 console.log(`limit    ${kb(total.limit)} (budget ${kb(BUDGET.limit)}) for maxBytes`);
 console.log(`metadata ${kb(download('dist/metadata/index.js'))} for 'keep' modes, ${kb(download('dist/metadata/edit.js'))} for editing, ${kb(download('dist/metadata/strip.js'))} for stripMetadata, ${kb(total.metadata)} all together`);
@@ -136,7 +140,7 @@ for (const file of ['dist/react.js', 'dist/conversion.js']) {
 console.log(`react    ${kb(hook)} for both hooks, on top of the core`);
 const coreBytes = total.core;
 const encoderBytes = total.encoder;
-if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif || total.avif > BUDGET.avif || total.avifjs > BUDGET.avifjs || gifBytes > BUDGET.gif || gifWebpBytes > BUDGET.gifwebp || videoBytes > BUDGET.video || total.limit > BUDGET.limit) {
+if (coreBytes > BUDGET.core || encoderBytes > BUDGET.encoder || total.jpeg > BUDGET.jpeg || total.heif > BUDGET.heif || total.avif > BUDGET.avif || total.avifjs > BUDGET.avifjs || gifBytes > BUDGET.gif || gifWebpBytes > BUDGET.gifwebp || videoBytes > BUDGET.video || total.limit > BUDGET.limit || total.svg > BUDGET.svg) {
   console.error('size budget exceeded');
   process.exit(1);
 }
