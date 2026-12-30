@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>image-recode: SVG input check</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0 auto; max-width: 980px; padding: 16px; color: #1a1d21; background: #fff; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { border-bottom: 1px solid #dde1e6; padding: 3px 6px; text-align: left; vertical-align: top; }
+  td:nth-child(3), th:nth-child(3) { text-align: right; white-space: nowrap; }
+  .ok { color: #13723a; font-weight: 600; } .bad { color: #b3261e; font-weight: 600; } .skip { color: #8a6100; font-weight: 600; } .note { color: #5b6470; }
+  fieldset { border: 1px solid #dde1e6; margin: 12px 0; } label { margin-right: 10px; white-space: nowrap; }
+  textarea { width: 100%; height: 160px; font: 12px ui-monospace, monospace; }
+  .scroll { overflow-x: auto; }
+  .shots img { max-width: 240px; max-height: 240px; margin: 4px 8px 4px 0; vertical-align: top; border: 1px solid #dde1e6;
+    background: repeating-conic-gradient(#e9ecef 0% 25%, #fff 0% 50%) 0 0 / 16px 16px; }
+  #total { font-size: 18px; }
+</style>
+</head>
+<body>
+<h1>image-recode: SVG input</h1>
+<p id="env" class="note"></p>
+<p><button id="copy">Copy summary</button> <span id="copied" class="note"></span></p>
+
+<fieldset>
+  <legend>1. Built-in checks</legend>
+  <p class="note">Every SVG here is written by the page. PASS or FAIL for: how an SVG is recognised, its size, the four formats,
+  resizing with 'cover' and 'contain', a 24×24 icon at 1024 against the same shapes drawn on a canvas, maxBytes, a batch of photos and SVG,
+  foreignObject, parts in other files, the colour scheme, a canvas too large, nested use, broken files, a worker, animation.
+  SKIP means that this browser cannot show the difference the check looks for.</p>
+  <button id="checks">Run checks</button> <span id="state" class="note"></span>
+  <p id="total"></p>
+  <div class="scroll"><table><thead><tr><th>check</th><th>result</th><th>ms</th><th>what was seen</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div id="shots" class="shots"></div>
+</fieldset>
+
+<fieldset>
+  <legend>2. Your SVG</legend>
+  <p><input id="files" type="file" accept=".svg,image/svg+xml,image/*" multiple></p>
+  <p>
+    <label>to <select id="to"><option>png</option><option>webp</option><option>jpeg</option><option>avif</option></select></label>
+    <label>fit <select id="fit"><option value="">none</option><option>inside</option><option>cover</option><option>contain</option></select></label>
+    <label>width <input id="rw" type="number" min="1" style="width:80px"></label>
+    <label>height <input id="rh" type="number" min="1" style="width:80px"></label>
+    <label>upscale <select id="upscale"><option value="">not given</option><option>false</option><option>true</option></select></label>
+  </p>
+  <p>
+    <label>quality <input id="quality" type="number" min="0" max="100" value="80" style="width:60px"></label>
+    <label>maxBytes, KB <input id="limit" type="number" min="1" style="width:80px"></label>
+    <label>background <input id="background" size="8" placeholder="#ffffff"></label>
+  </p>
+  <button id="run">Convert</button> <span id="runState" class="note"></span>
+  <div class="scroll"><table><thead><tr><th>file</th><th>result</th><th>ms</th><th>what came out</th></tr></thead><tbody id="ownRows"></tbody></table></div>
+  <div id="ownShots" class="shots"></div>
+</fieldset>
+
+<fieldset>
+  <legend>Summary</legend>
+  <textarea id="summary" readonly></textarea>
+</fieldset>
+
+<script type="module">
+import { convertImage, convertImages, ImageRecodeError, readMetadata } from '/dist/index.js';
+
+const $ = (id) => document.getElementById(id);
+const log = [];
+const env = [
+  navigator.userAgent,
+  `isSecureContext ${window.isSecureContext}`,
+  `OffscreenCanvas ${typeof OffscreenCanvas === 'function'}`,
+  `dark scheme ${matchMedia('(prefers-color-scheme: dark)').matches}`,
+  `${location.protocol}//${location.host}`,
+  `page ${document.visibilityState}`,
+].join(' · ');
+$('env').textContent = env;
+const summary = () => {
+  $('summary').value = [`image-recode SVG check, ${new Date().toISOString()}`, env, ...log].join('\n');
+};
+summary();
+$('copy').onclick = async () => {
+  summary();
+  try {
+    await navigator.clipboard.writeText($('summary').value);
+    $('copied').textContent = 'copied';
+  } catch {
+    $('summary').select();
+    $('copied').textContent = 'select and copy the text below';
+  }
+};
+
+const counts = { PASS: 0, FAIL: 0, SKIP: 0 };
+/** What the checks found, for a script that drives the page. */
+window.svgCheck = { done: false, counts, rows: [] };
+function addRow(table, name, result, ms, seen) {
+  const tr = document.createElement('tr');
+  for (const [i, cell] of [name, result, ms, seen].entries()) {
+    const td = document.createElement('td');
+    td.textContent = cell;
+    if (i === 1) td.className = result === 'PASS' || result === 'ok' ? 'ok' : result === 'SKIP' ? 'skip' : 'bad';
+    tr.append(td);
+  }
+  $(table).append(tr);
+  log.push([name, result, `${ms} ms`, seen].join(' | '));
+  summary();
+}
+
+/** Run with a time limit, so that nothing on this page waits for ever. */
+function within(ms, promise, what) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${what}: no answer in ${ms / 1000} s`)), ms)))]).finally(() => clearTimeout(timer));
+}
+
+class Skip extends Error {}
+const skip = (why) => {
+  throw new Skip(why);
+};
+const need = (condition, message) => {
+  if (!condition) throw new Error(message);
+};
+
+/** One check: `run` returns what it saw, throws what is wrong. */
+async function check(name, run, timeout = 60_000) {
+  $('state').textContent = `${name}…`;
+  const t0 = performance.now();
+  let result = 'PASS';
+  let seen;
+  try {
+    seen = await within(timeout, Promise.resolve().then(run), name);
+  } catch (error) {
+    result = error instanceof Skip ? 'SKIP' : 'FAIL';
+    seen = error instanceof ImageRecodeError ? `${error.code}: ${error.message}` : String(error?.message ?? error);
+  }
+  counts[result]++;
+  const ms = Math.round(performance.now() - t0);
+  window.svgCheck.rows.push({ name, result, ms, seen: String(seen ?? '') });
+  addRow('rows', name, result, ms, String(seen ?? ''));
+}
+
+// ---------- pictures ----------
+
+const NS = 'xmlns="http://www.w3.org/2000/svg"';
+const svg = (attrs, body) => `<svg ${NS} ${attrs}>${body}</svg>`;
+const typed = (text, name = 'picture.svg') => new File([text], name, { type: 'image/svg+xml' });
+const RED = [224, 0, 0, 255];
+const BLUE = [0, 0, 224, 255];
+const GREEN = [0, 192, 0, 255];
+const WHITE = [255, 255, 255, 255];
+const CLEAR = [0, 0, 0, 0];
+/** Left half red, right half blue, on `w` by `h` user units. */
+const halves = (w, h, x = 0, y = 0) => `<rect x="${x}" y="${y}" width="${w / 2}" height="${h}" fill="#e00000"/><rect x="${x + w / 2}" y="${y}" width="${w / 2}" height="${h}" fill="#0000e0"/>`;
+const twoColours = svg('width="200" height="100"', halves(200, 100));
+
+/** The decoded pixels of a result. */
+async function open(file) {
+  const bitmap = await createImageBitmap(file);
+  const canvas = Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height });
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const { width, height } = canvas;
+  return { width, height, at: (x, y) => [...context.getImageData(x, y, 1, 1).data], data: () => context.getImageData(0, 0, width, height).data };
+}
+const like = (a, b, tolerance = 40) => (b[3] === 0 ? a[3] <= tolerance : a.every((value, i) => Math.abs(value - b[i]) <= tolerance));
+/** Checks pixels of a result: [x, y, colour, name]. */
+function colours(picture, points, tolerance) {
+  for (const [x, y, colour, name] of points) {
+    const found = picture.at(x, y);
+    need(like(found, colour, tolerance), `${name ?? 'pixel'} at ${x},${y} is ${found.join(',')}, expected about ${colour.join(',')}`);
+  }
+}
+const sized = (result, width, height) => need(result.width === width && result.height === height, `size ${result.width}x${result.height}, expected ${width}x${height}`);
+const kb = (n) => (n / 1000).toFixed(1) + ' KB';
+const describe = (r) => `${r.width}x${r.height}, ${kb(r.file.size)}${r.quality === undefined ? '' : `, q${r.quality}`}, ${r.encoder}${r.warnings.length ? `, warnings: ${r.warnings.join(' ')}` : ''}`;
+
+/** The error a conversion ends in. */
+async function failure(source, options = { to: 'png' }) {
+  try {
+    const result = await convertImage(source, options);
+    throw new Error(`converted (${describe(result)}), expected an error`);
+  } catch (error) {
+    if (error instanceof ImageRecodeError) return error;
+    throw error;
+  }
+}
+async function fails(source, code, message, options) {
+  const error = await failure(source, options);
+  need(error.code === code, `code ${error.code} (${error.message}), expected ${code}`);
+  if (message) need(message.test(error.message), `message "${error.message}" does not match ${message}`);
+  return `${error.code}: ${error.message}`;
+}
+
+function show(where, file, title) {
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  img.title = title;
+  $(where).append(img);
+}
+
+const canvasBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+/** A small photo-like picture as a PNG or JPEG file. */
+async function photo(width, height, type = 'image/png') {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const context = canvas.getContext('2d');
+  const sky = context.createLinearGradient(0, 0, width, height);
+  sky.addColorStop(0, '#6fa3d8');
+  sky.addColorStop(1, '#4b5a32');
+  context.fillStyle = sky;
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = '#d9c9a3';
+  context.beginPath();
+  context.arc(width / 2, height / 2, Math.min(width, height) / 3, 0, 7);
+  context.fill();
+  return new File([await canvasBlob(canvas, type, 0.9)], `photo.${type === 'image/png' ? 'png' : 'jpg'}`, { type });
+}
+/** A drawing with fine grain all over, so that its files are large: turbulence, and a mark that tells the size it was drawn at. */
+const grain = (side, mark = '') =>
+  svg(`width="${side}" height="${side}" viewBox="0 0 100 100"`, `<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.7" numOctaves="3" seed="4"/></filter><rect width="100" height="100" filter="url(#n)"/>${mark}`);
+/** Parts copied by `use`, each level `fan` times the one before: fan ** levels copies of the first part at the end. */
+function nested(fan, levels) {
+  let defs = '<g id="a0"><rect width="3" height="3" fill="#e00000"/></g>';
+  for (let level = 1; level <= levels; level++) {
+    let uses = '';
+    for (let k = 0; k < fan; k++) uses += `<use href="#a${level - 1}" x="${level === 1 ? k * 4 : k}" y="${k % 3}"/>`;
+    defs += `<g id="a${level}">${uses}</g>`;
+  }
+  return svg('width="64" height="64"', `<defs>${defs}</defs><use href="#a${levels}"/>`);
+}
+/** How a plain <img> draws an SVG text in this browser, inside a block of the given style. */
+async function plainly(text, style = '', width, height) {
+  const block = document.createElement('div');
+  block.style.cssText = `position:fixed;width:0;height:0;overflow:hidden;${style}`;
+  const img = new Image();
+  block.append(img);
+  document.body.append(block);
+  const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+  try {
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error('the browser did not load it'));
+      img.src = url;
+    });
+    void img.offsetWidth;
+    const w = width ?? img.naturalWidth;
+    const h = height ?? img.naturalHeight;
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(img, 0, 0, w, h);
+    return { width: w, height: h, natural: [img.naturalWidth, img.naturalHeight], at: (x, y) => [...context.getImageData(x, y, 1, 1).data] };
+  } finally {
+    block.remove();
+    URL.revokeObjectURL(url);
+  }
+}
+
+// ---------- checks ----------
+
+async function recognised() {
+  const plain = svg('width="40" height="20"', halves(40, 20));
+  const good = async (source) => {
+    const r = await convertImage(source, { to: 'png' });
+    sized(r, 40, 20);
+    need(r.file.type === 'image/png' && r.file.name.endsWith('.png'), `file ${r.file.name} of type ${r.file.type}`);
+    colours(await open(r.file), [[5, 10, RED], [35, 10, BLUE]]);
+    return describe(r);
+  };
+  await check('recognised: type image/svg+xml', () => good(typed(plain)));
+  await check('recognised: type "image/svg+xml;charset=utf-8", as a server may send it', () => good(new Blob([plain], { type: 'image/svg+xml;charset=utf-8' })));
+  await check('recognised: no type, the file starts with <svg', () => good(new Blob([plain])));
+  await check('recognised: no type, a file named .svg', () => good(new File([plain], 'icon.svg')));
+  await check('recognised: no type, XML declaration, doctype and a comment first', () =>
+    good(new Blob([`<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n<!-- Generator: by hand -->\n${plain}`])));
+  await check('recognised: no type, a byte order mark and empty lines first', () => good(new Blob([`﻿\n\n  ${plain}`])));
+  await check('recognised: type text/plain, by what is inside', () => good(new Blob([plain], { type: 'text/plain' })));
+  await check('recognised: type application/octet-stream, by what is inside', () => good(new Blob([plain], { type: 'application/octet-stream' })));
+  await check('the name of the result follows the source', async () => {
+    const r = await convertImage(typed(plain, 'logo.final.svg'), { to: 'webp' });
+    need(r.file.name === 'logo.final.webp', `name ${r.file.name}`);
+    return r.file.name;
+  });
+}
+
+async function sizes() {
+  const cases = [
+    ['width="40" height="20"', 40, 20],
+    ['width="40px" height="20px"', 40, 20],
+    ['width="1in" height="0.5in"', 96, 48],
+    ['width="2.54cm" height="25.4mm"', 96, 96],
+    ['width="101.6Q" height="72pt"', 96, 96],
+    ['width="6pc" height="12"', 96, 12],
+    ['width="40" height="20" viewBox="0 0 4 2"', 40, 20],
+    ['viewBox="0 0 24 12"', 24, 12],
+    ['viewBox="0,0,24,12"', 24, 12],
+    ['width="48" viewBox="0 0 24 12"', 48, 24],
+    ['height="48" viewBox="0 0 24 12"', 96, 48],
+    ['width="100%" height="100%" viewBox="0 0 30 20"', 30, 20],
+    ['', 300, 150],
+    ['width="2em" height="1em"', 300, 150],
+    ['width="80"', 80, 150],
+    ['width="10.5" height="10.4"', 11, 10],
+  ];
+  for (const [attrs, width, height] of cases) {
+    await check(`size: <svg ${attrs || '(no size)'}> is ${width}x${height}`, async () => {
+      const r = await convertImage(typed(svg(attrs, '<rect width="100%" height="100%" fill="#e00000"/>')), { to: 'png' });
+      sized(r, width, height);
+      const picture = await open(r.file);
+      need(picture.width === width && picture.height === height, `the file holds ${picture.width}x${picture.height}`);
+      colours(picture, [[width >> 1, height >> 1, RED, 'the middle']]);
+      return describe(r);
+    });
+  }
+  await check('no viewBox: one is written, so the drawing grows with the size and does not stay in a corner', async () => {
+    const r = await convertImage(typed(svg('width="20" height="10"', halves(20, 10))), { to: 'png', resize: { width: 200 } });
+    sized(r, 200, 100);
+    colours(await open(r.file), [[50, 50, RED], [150, 50, BLUE], [195, 95, BLUE, 'the far corner'], [5, 95, RED, 'the lower left']]);
+    return describe(r);
+  });
+  await check('a viewBox that starts elsewhere and has other units than the size', async () => {
+    const r = await convertImage(typed(svg('width="1in" height="0.5in" viewBox="1000 500 20 10"', halves(20, 10, 1000, 500))), { to: 'png', resize: { width: 300 } });
+    sized(r, 300, 150);
+    colours(await open(r.file), [[10, 10, RED], [140, 140, RED], [160, 10, BLUE], [290, 140, BLUE]]);
+    return describe(r);
+  });
+  await check('a size in the units of a printer: A4 in mm, drawn 600 wide', async () => {
+    const r = await convertImage(typed(svg('width="210mm" height="297mm"', '<rect width="100%" height="100%" fill="#0000e0"/>')), { to: 'png', resize: { width: 600 } });
+    sized(r, 600, 849);
+    colours(await open(r.file), [[590, 840, BLUE, 'the far corner']]);
+    return describe(r);
+  });
+}
+
+async function formats() {
+  // A circle on nothing: the corners are transparent.
+  const disc = svg('width="100" height="100"', '<circle cx="50" cy="50" r="50" fill="#0000e0"/><rect x="35" y="35" width="30" height="30" fill="#e00000"/>');
+  for (const to of ['png', 'webp', 'jpeg', 'avif']) {
+    await check(`format: to ${to}, 100x100 drawn 256 wide`, async () => {
+      const r = await convertImage(typed(disc), { to, resize: { width: 256 } });
+      sized(r, 256, 256);
+      need(r.file.type === `image/${to}`, `type ${r.file.type}`);
+      const head = new Uint8Array(await r.file.slice(0, 12).arrayBuffer());
+      const text = String.fromCharCode(...head);
+      const real = to === 'png' ? text.startsWith('\x89PNG') : to === 'webp' ? text.startsWith('RIFF') && text.endsWith('WEBP') : to === 'jpeg' ? head[0] === 0xff && head[1] === 0xd8 : text.slice(4, 12) === 'ftypavif';
+      need(real, `the bytes are not ${to}`);
+      need(to === 'png' ? r.quality === undefined : r.quality === 80, `quality ${r.quality}`);
+      need(r.warnings.length === 0, `warnings ${r.warnings.join(' ')}`);
+      const picture = await open(r.file);
+      need(picture.width === 256 && picture.height === 256, `the file holds ${picture.width}x${picture.height}`);
+      colours(picture, [[128, 128, RED, 'the square'], [128, 30, BLUE, 'the circle'], [2, 2, to === 'jpeg' ? WHITE : CLEAR, 'the corner']], 48);
+      show('shots', r.file, `to ${to}`);
+      return describe(r);
+    });
+  }
+  await check('format: JPEG with background, the colour is under the drawing', async () => {
+    const r = await convertImage(typed(disc), { to: 'jpeg', background: '#00c000', quality: 95 });
+    colours(await open(r.file), [[2, 2, GREEN, 'the corner'], [50, 15, BLUE]], 48);
+    return describe(r);
+  });
+}
+
+async function resizing() {
+  const icon = svg('width="24" height="24"', '<circle cx="12" cy="12" r="12" fill="#e00000"/>');
+  await check('resize: a 24x24 SVG at width 1024 is 1024, without upscale', async () => {
+    const r = await convertImage(typed(icon), { to: 'png', resize: { width: 1024 } });
+    sized(r, 1024, 1024);
+    need(!r.warnings.length, `warnings ${r.warnings}`);
+    return describe(r);
+  });
+  await check('resize: upscale: false keeps the 24x24 of the file', async () => {
+    const r = await convertImage(typed(icon), { to: 'png', resize: { width: 1024, upscale: false } });
+    sized(r, 24, 24);
+    return describe(r);
+  });
+  await check('resize: upscale: true is the same as nothing', async () => {
+    const r = await convertImage(typed(icon), { to: 'png', resize: { width: 1024, upscale: true } });
+    sized(r, 1024, 1024);
+    return describe(r);
+  });
+  await check('resize: smaller, by width, by height and by both', async () => {
+    const a = await convertImage(typed(twoColours), { to: 'png', resize: { width: 50 } });
+    sized(a, 50, 25);
+    const b = await convertImage(typed(twoColours), { to: 'png', resize: { height: 300 } });
+    sized(b, 600, 300);
+    const c = await convertImage(typed(twoColours), { to: 'png', resize: { width: 500, height: 500 } });
+    sized(c, 500, 250);
+    colours(await open(c.file), [[240, 125, RED], [260, 125, BLUE]]);
+    return [a, b, c].map((r) => `${r.width}x${r.height}`).join(', ');
+  });
+  await check("resize: 'cover' 300x300 of 200x100: filled, the middle of the drawing in the middle", async () => {
+    const r = await convertImage(typed(twoColours), { to: 'png', resize: { width: 300, height: 300, fit: 'cover' } });
+    sized(r, 300, 300);
+    need(!r.warnings.includes('resize-limited'), 'resize-limited');
+    colours(await open(r.file), [[5, 5, RED, 'top left'], [140, 150, RED, 'left of the middle'], [160, 150, BLUE, 'right of the middle'], [295, 295, BLUE, 'bottom right']]);
+    show('shots', r.file, 'cover 300x300');
+    return describe(r);
+  });
+  await check("resize: 'cover' 100x300, tall: the middle strip", async () => {
+    const r = await convertImage(typed(twoColours), { to: 'png', resize: { width: 100, height: 300, fit: 'cover' } });
+    sized(r, 100, 300);
+    colours(await open(r.file), [[40, 5, RED], [60, 295, BLUE], [40, 150, RED], [60, 150, BLUE]]);
+    return describe(r);
+  });
+  await check("resize: 'cover' smaller than the drawing, 80x80", async () => {
+    const r = await convertImage(typed(twoColours), { to: 'webp', resize: { width: 80, height: 80, fit: 'cover' } });
+    sized(r, 80, 80);
+    colours(await open(r.file), [[30, 40, RED], [50, 40, BLUE]], 48);
+    return describe(r);
+  });
+  await check("resize: 'cover' with upscale: false is cropped at the file's own size, with resize-limited", async () => {
+    const r = await convertImage(typed(twoColours), { to: 'png', resize: { width: 300, height: 300, fit: 'cover', upscale: false } });
+    sized(r, 100, 100);
+    need(r.warnings.includes('resize-limited'), 'no resize-limited');
+    colours(await open(r.file), [[40, 50, RED], [60, 50, BLUE]]);
+    return describe(r);
+  });
+  await check("resize: 'contain' 300x300 of 200x100: whole, in the middle, clear around", async () => {
+    const r = await convertImage(typed(twoColours), { to: 'png', resize: { width: 300, height: 300, fit: 'contain' } });
+    sized(r, 300, 300);
+    colours(await open(r.file), [[150, 30, CLEAR, 'above'], [150, 280, CLEAR, 'below'], [5, 150, RED, 'the left edge'], [140, 150, RED], [160, 150, BLUE], [295, 150, BLUE, 'the right edge'], [75, 80, RED, 'the top of the drawing'], [75, 70, CLEAR, 'just above it']]);
+    show('shots', r.file, 'contain 300x300');
+    return describe(r);
+  });
+  await check("resize: 'contain' with background, and to JPEG on white", async () => {
+    const a = await convertImage(typed(twoColours), { to: 'png', background: '#00c000', resize: { width: 300, height: 300, fit: 'contain' } });
+    colours(await open(a.file), [[150, 30, GREEN, 'above'], [140, 150, RED]]);
+    const b = await convertImage(typed(twoColours), { to: 'jpeg', resize: { width: 120, height: 300, fit: 'contain' } });
+    sized(b, 120, 300);
+    colours(await open(b.file), [[60, 30, WHITE, 'above'], [30, 150, RED], [90, 150, BLUE]], 48);
+    return `${describe(a)}; ${describe(b)}`;
+  });
+  await check('resize: a photo is as before: not enlarged without upscale', async () => {
+    const small = await photo(24, 24);
+    const a = await convertImage(small, { to: 'png', resize: { width: 1024 } });
+    sized(a, 24, 24);
+    const b = await convertImage(small, { to: 'png', resize: { width: 1024, upscale: true } });
+    sized(b, 1024, 1024);
+    const c = await convertImage(small, { to: 'png', resize: { width: 300, height: 100, fit: 'cover' } });
+    need(c.warnings.includes('resize-limited') && c.width === 24 && c.height === 8, `cover: ${describe(c)}`);
+    return `24x24 photo: ${a.width}, with upscale ${b.width}, cover ${c.width}x${c.height} ${c.warnings}`;
+  });
+}
+
+async function reference() {
+  // The same shapes as an SVG of 24x24 and as canvas drawing at 1024: two ways through the browser that share no SVG code.
+  const star = 'M12 2 L15 9 L22 9 L16.5 13.5 L18.5 21 L12 16.5 L5.5 21 L7.5 13.5 L2 9 L9 9 Z';
+  const icon = svg('width="24" height="24"', `<rect width="24" height="24" fill="#ffffff"/><path d="${star}" fill="#d02020"/><circle cx="12" cy="12" r="11" fill="none" stroke="#102040" stroke-width="1"/><rect x="3" y="3" width="2" height="2" fill="#0000e0"/>`);
+  const drawn = (side) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.scale(side / 24, side / 24);
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, 24, 24);
+    context.fillStyle = '#d02020';
+    context.fill(new Path2D(star));
+    context.strokeStyle = '#102040';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.arc(12, 12, 11, 0, 2 * Math.PI);
+    context.stroke();
+    context.fillStyle = '#0000e0';
+    context.fillRect(3, 3, 2, 2);
+    return canvas;
+  };
+  /** The share of pixels that differ by more than 48 in a channel. */
+  const apart = (a, b) => {
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 48 || Math.abs(a[i + 1] - b[i + 1]) > 48 || Math.abs(a[i + 2] - b[i + 2]) > 48) count++;
+    return count / (a.length / 4);
+  };
+  await check('24x24 at 1024 against the same shapes drawn on a canvas at 1024', async () => {
+    const r = await convertImage(typed(icon), { to: 'png', resize: { width: 1024 } });
+    sized(r, 1024, 1024);
+    const ours = (await open(r.file)).data();
+    const wanted = drawn(1024).getContext('2d').getImageData(0, 0, 1024, 1024).data;
+    const sharp = apart(ours, wanted);
+    // What enlarging 24 pixels would give: the measure of a wrong way.
+    const small = await convertImage(typed(icon), { to: 'png', resize: { width: 1024, upscale: false } });
+    const bitmap = await createImageBitmap(small.file);
+    const blown = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 });
+    const context = blown.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, 1024, 1024);
+    bitmap.close();
+    const blurred = apart(context.getImageData(0, 0, 1024, 1024).data, wanted);
+    show('shots', r.file, '24x24 at 1024');
+    const seen = `${(sharp * 100).toFixed(3)}% of pixels differ from the canvas drawing; 24 pixels enlarged would differ in ${(blurred * 100).toFixed(2)}%`;
+    need(sharp < 0.004, seen);
+    need(blurred > sharp * 5, `${seen}: the check cannot tell the two apart`);
+    return seen;
+  });
+}
+
+async function limits() {
+  for (const to of ['jpeg', 'webp', 'avif']) {
+    await check(`maxBytes: grain 900x900 to ${to} within 40 KB`, async () => {
+      const free = await convertImage(typed(grain(900)), { to });
+      const r = await convertImage(typed(grain(900)), { to, maxBytes: 40_000 });
+      need(r.file.size <= 40_000, `${r.file.size} B, over the limit`);
+      need(free.file.size > 40_000, `without the limit it is only ${kb(free.file.size)}: the check proves nothing`);
+      need(r.quality <= 80 && (r.quality < 80 || r.width < 900), 'neither quality nor size went down');
+      const picture = await open(r.file);
+      need(picture.width === r.width && picture.height === r.height, 'the file has another size than the result says');
+      return `${describe(r)}; without the limit ${kb(free.file.size)}`;
+    }, 180_000);
+  }
+  await check('maxBytes: the smaller size is drawn again from the vectors, not shrunk from pixels', async () => {
+    // Green when drawn 400 pixels wide or less, red above: only a new drawing can change the colour.
+    const mark = '<style>@media (max-width: 400px){#m{fill:#00c000}}</style><rect id="m" x="20" y="20" width="60" height="60" fill="#e00000"/>';
+    const big = await plainly(grain(1000, mark));
+    const small = await plainly(grain(300, mark));
+    const tells = like(big.at(500, 500), RED) && like(small.at(150, 150), GREEN);
+    const first = await convertImage(typed(grain(1000, mark)), { to: 'png' });
+    colours(await open(first.file), [[500, 500, RED, 'the mark at full size']]);
+    const r = await convertImage(typed(grain(1000, mark)), { to: 'png', maxBytes: 150_000 });
+    need(r.file.size <= 150_000, `${r.file.size} B, over the limit`);
+    need(r.width < 1000 && r.width === r.height, `size ${r.width}x${r.height}`);
+    const seen = `${describe(r)}; without the limit ${kb(first.file.size)}`;
+    if (r.width > 400) skip(`${seen}: it fitted above 400 pixels, the mark cannot tell`);
+    if (!tells) skip(`${seen}: this browser does not apply a media query to the size of an SVG picture`);
+    const picture = await open(r.file);
+    colours(picture, [[r.width >> 1, r.height >> 1, GREEN, 'the mark']]);
+    return `${seen}; the mark is green: drawn again`;
+  }, 180_000);
+  await check("maxBytes with 'cover': the size stays, the quality goes down", async () => {
+    const r = await convertImage(typed(grain(500)), { to: 'jpeg', maxBytes: 30_000, resize: { width: 600, height: 400, fit: 'cover' } });
+    sized(r, 600, 400);
+    need(r.file.size <= 30_000, `${r.file.size} B, over the limit`);
+    return describe(r);
+  }, 180_000);
+  await check('maxBytes: an SVG smaller than asked is drawn larger first, then fitted', async () => {
+    const r = await convertImage(typed(svg('width="24" height="24" viewBox="0 0 100 100"', '<filter id="n"><feTurbulence baseFrequency="1.7" numOctaves="3"/></filter><rect width="100" height="100" filter="url(#n)"/>')), { to: 'webp', maxBytes: 20_000, resize: { width: 800 } });
+    need(r.file.size <= 20_000, `${r.file.size} B, over the limit`);
+    need(r.width > 24 && r.width <= 800, `width ${r.width}`);
+    return describe(r);
+  }, 180_000);
+  await check('maxBytes too small for anything: over-limit', () => fails(typed(twoColours), 'over-limit', undefined, { to: 'png', maxBytes: 40 }));
+}
+
+async function batch() {
+  await check('batch: photos and SVG together, in order, each by its own rules', async () => {
+    const png = await photo(64, 48);
+    const jpeg = await photo(640, 480, 'image/jpeg');
+    const icon = typed(svg('viewBox="0 0 24 24"', '<circle cx="12" cy="12" r="12" fill="#0000e0"/>'), 'icon.svg');
+    const broken = typed('<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>', 'broken.svg');
+    const untyped = new File([twoColours], 'untyped.svg');
+    const sources = [png, icon, jpeg, broken, untyped];
+    const items = [];
+    for await (const item of convertImages(sources, { to: 'webp', resize: { width: 256 } })) items.push(item);
+    need(items.length === 5, `${items.length} items`);
+    need(items.every((item, i) => item.source === sources[i]), 'the order changed');
+    const size = (i) => `${items[i].width}x${items[i].height}`;
+    need(!items[0].error && size(0) === '64x48', `photo.png: ${items[0].error?.code ?? size(0)}, expected 64x48 (not enlarged)`);
+    need(!items[1].error && size(1) === '256x256', `icon.svg: ${items[1].error?.code ?? size(1)}, expected 256x256`);
+    need(!items[2].error && size(2) === '256x192', `photo.jpg: ${items[2].error?.code ?? size(2)}, expected 256x192`);
+    need(items[3].error?.code === 'decode-failed' && /XML/.test(items[3].error.message), `broken.svg: ${items[3].error?.code ?? 'converted'}`);
+    need(!items[4].error && size(4) === '256x128', `untyped.svg: ${items[4].error?.code ?? size(4)}, expected 256x128`);
+    need(items.every((item) => item.error || item.file.type === 'image/webp'), 'a result is not WebP');
+    return items.map((item) => `${item.source.name}: ${item.error ? item.error.code : size(items.indexOf(item))}`).join('; ');
+  });
+  await check('batch with maxBytes: each within the limit', async () => {
+    const items = [];
+    for await (const item of convertImages([await photo(640, 480, 'image/jpeg'), typed(grain(700), 'grain.svg')], { to: 'jpeg', maxBytes: 25_000 })) items.push(item);
+    need(items.length === 2 && items.every((item) => !item.error && item.file.size <= 25_000), items.map((item) => item.error?.code ?? item.file.size).join(', '));
+    return items.map((item) => `${item.source.name}: ${describe(item)}`).join('; ');
+  }, 180_000);
+}
+
+async function foreign() {
+  const page = svg('width="120" height="60"', '<foreignObject width="120" height="60"><div xmlns="http://www.w3.org/1999/xhtml" style="width:120px;height:60px;background:#0000e0;color:#fff;font:14px sans-serif">HTML inside</div></foreignObject><rect width="20" height="20" fill="#e00000"/>');
+  await check('foreignObject: converted, and the canvas can be read', async () => {
+    const r = await convertImage(typed(page), { to: 'png', resize: { width: 240 } });
+    sized(r, 240, 120);
+    colours(await open(r.file), [[10, 10, RED], [230, 110, BLUE, 'the HTML block']]);
+    show('shots', r.file, 'foreignObject');
+    return describe(r);
+  });
+  await check('foreignObject: to JPEG and with maxBytes', async () => {
+    const r = await convertImage(new Blob([page]), { to: 'jpeg', maxBytes: 20_000, resize: { width: 600 } });
+    need(r.file.size <= 20_000 && r.width === 600, describe(r));
+    return describe(r);
+  });
+}
+
+async function external() {
+  const dot = Object.assign(document.createElement('canvas'), { width: 2, height: 2 });
+  const pen = dot.getContext('2d');
+  pen.fillStyle = '#00c000';
+  pen.fillRect(0, 0, 2, 2);
+  const data = dot.toDataURL('image/png');
+  const XL = 'xmlns:xlink="http://www.w3.org/1999/xlink"';
+  /** Nothing but the red corner may be painted. */
+  const onlyCorner = async (r) => {
+    const picture = await open(r.file);
+    const pixels = picture.data();
+    let painted = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 8) painted++;
+    need(painted === 100, `${painted} pixels are painted, expected the 100 of the red corner: something was drawn in place of the missing part`);
+    colours(picture, [[5, 5, RED]]);
+  };
+  const cases = [
+    ['image with href to another site', '<image href="https://example.invalid/photo.png" x="20" y="0" width="60" height="50"/>'],
+    ['image with xlink:href to a file next to it', '<image xlink:href="photo.png" x="20" y="0" width="60" height="50"/>'],
+    ['use of a part in another file', '<use href="sprites.svg#logo" x="20"/>'],
+    ['use with xlink:href to another file', '<use xlink:href="https://example.invalid/sprites.svg#logo" x="20"/>'],
+  ];
+  for (const [name, part] of cases) {
+    await check(`other files: ${name} is left out, with a warning`, async () => {
+      const r = await convertImage(typed(svg(`width="100" height="50" ${XL}`, `<rect width="10" height="10" fill="#e00000"/>${part}`)), { to: 'png' });
+      need(r.warnings.join() === 'svg-external-lost', `warnings: ${r.warnings.join(' ') || 'none'}`);
+      await onlyCorner(r);
+      return describe(r);
+    });
+  }
+  await check('other files: feImage of another file is left out, with a warning', async () => {
+    const r = await convertImage(typed(svg('width="100" height="50"', '<filter id="f"><feImage href="https://example.invalid/texture.png"/></filter><rect width="10" height="10" fill="#e00000"/>')), { to: 'png' });
+    need(r.warnings.join() === 'svg-external-lost', `warnings: ${r.warnings.join(' ') || 'none'}`);
+    await onlyCorner(r);
+    return describe(r);
+  });
+  await check('other files: several of them give one warning, also when maxBytes draws again', async () => {
+    const parts = '<image href="a.png" width="9" height="9"/><image href="b.png" width="9" height="9"/><use href="c.svg#c"/>';
+    const r = await convertImage(typed(grain(600, parts)), { to: 'png', maxBytes: 60_000 });
+    need(r.warnings.join() === 'svg-external-lost', `warnings: ${r.warnings.join(' ') || 'none'}`);
+    need(r.width < 600, 'it was not drawn again');
+    return describe(r);
+  }, 120_000);
+  await check('what is in the file stays: a picture as data:, use of a part by #, no warning', async () => {
+    const r = await convertImage(typed(svg(`width="100" height="50" ${XL}`, `<defs><rect id="part" width="10" height="10" fill="#0000e0"/></defs><image href="${data}" x="20" y="0" width="20" height="20"/><image xlink:href="${data}" x="20" y="30" width="20" height="20"/><use href="#part" x="60"/><use xlink:href="#part" x="80"/><a href="https://example.invalid/"><rect width="10" height="10" fill="#e00000"/></a>`)), { to: 'png' });
+    need(r.warnings.length === 0, `warnings: ${r.warnings.join(' ')}`);
+    colours(await open(r.file), [[30, 10, GREEN, 'the picture written into the file'], [30, 40, GREEN, 'the same by xlink:href'], [65, 5, BLUE, 'the part used'], [85, 5, BLUE, 'the part used by xlink:href'], [5, 5, RED, 'the linked square']]);
+    return describe(r);
+  });
+  await check('a use of a part that is not there draws nothing and warns of nothing', async () => {
+    const r = await convertImage(typed(svg('width="100" height="50"', '<rect width="10" height="10" fill="#e00000"/><use href="#nowhere"/>')), { to: 'png' });
+    need(r.warnings.length === 0, `warnings: ${r.warnings.join(' ')}`);
+    await onlyCorner(r);
+    return describe(r);
+  });
+}
+
+async function scheme() {
+  const themed = svg('width="40" height="20"', '<style>rect{fill:#ffffff}@media (prefers-color-scheme: dark){rect{fill:#000000}}</style><rect width="40" height="20"/>');
+  const BLACK = [0, 0, 0, 255];
+  await check('colour scheme: a drawing that follows prefers-color-scheme comes out light on a dark page', async () => {
+    const root = document.documentElement;
+    const before = root.style.colorScheme;
+    // The page says it is dark, as a dark site on a dark system would.
+    root.style.colorScheme = 'dark';
+    let control;
+    try {
+      control = await plainly(themed, 'color-scheme:only dark');
+      const r = await convertImage(typed(themed), { to: 'png' });
+      const again = await convertImage(typed(themed), { to: 'png', resize: { width: 200 } });
+      colours(await open(r.file), [[20, 10, WHITE, 'the drawing']]);
+      colours(await open(again.file), [[100, 50, WHITE, 'the drawing, drawn larger']]);
+    } finally {
+      root.style.colorScheme = before;
+    }
+    const sensitive = like(control.at(20, 10), BLACK);
+    if (!sensitive) skip('light, but this browser draws a plain <img> in a dark block light too: the check cannot tell');
+    return 'light; a plain <img> in a dark block is dark here';
+  });
+  await check('colour scheme: nothing of the library stays in the page', async () => {
+    const before = document.documentElement.children.length;
+    await convertImage(typed(themed), { to: 'png' });
+    await failure(typed('<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>'));
+    await failure(typed(twoColours), { to: 'png', resize: { width: 60000 } });
+    const after = document.documentElement.children.length;
+    need(before === after, `${after - before} elements were left in the page`);
+    return `${after} elements under <html>, as before`;
+  });
+}
+
+async function tooLarge() {
+  await check('too large: a 24x24 SVG at width 60000 ends in too-large, not in an empty picture', () => fails(typed(svg('width="24" height="24"', '<rect width="24" height="24"/>')), 'too-large', /canvas/, { to: 'png', resize: { width: 60000 } }), 120_000);
+  await check("too large: 'cover' 40000x30000", () => fails(typed(twoColours), 'too-large', /canvas/, { to: 'webp', resize: { width: 40000, height: 30000, fit: 'cover' } }), 120_000);
+  await check('too large: the size written in the file, 100000x100000', () => fails(typed(svg('width="100000" height="100000"', '<rect width="10" height="10"/>')), 'too-large', /canvas/), 120_000);
+  await check('large but possible: 2048x2048 is drawn', async () => {
+    const r = await convertImage(typed(twoColours), { to: 'png', resize: { width: 2048, height: 2048, fit: 'cover' } });
+    sized(r, 2048, 2048);
+    colours(await open(r.file), [[1000, 1000, RED], [1050, 1000, BLUE]]);
+    return describe(r);
+  }, 120_000);
+}
+
+async function copies() {
+  await check('nested use: 1 000 000 copies in 2 KB end in too-large at once, the page does not stand still', async () => {
+    const text = nested(10, 6);
+    const t0 = performance.now();
+    const seen = await fails(typed(text), 'too-large', /<use>/);
+    const ms = performance.now() - t0;
+    need(ms < 1000, `it took ${Math.round(ms)} ms`);
+    return `${text.length} bytes: ${seen}`;
+  });
+  await check('nested use: 2 ** 20 copies, twenty levels of two', () => fails(typed(nested(2, 20)), 'too-large', /<use>/));
+  await check('nested use: just above the limit, 100 010 copies', async () => {
+    // 100 000 by five levels of ten, and ten more.
+    let extra = '';
+    for (let k = 0; k < 10; k++) extra += `<use href="#a0" y="${10 + k}"/>`;
+    return fails(typed(nested(10, 5).replace('</svg>', `${extra}</svg>`)), 'too-large', /<use>/);
+  });
+  await check('nested use: 10 000 copies are drawn', async () => {
+    const r = await convertImage(typed(nested(10, 4)), { to: 'png' });
+    sized(r, 64, 64);
+    colours(await open(r.file), [[1, 1, RED]]);
+    return describe(r);
+  });
+  await check('nested use: a part that uses itself ends, with a picture or an error, and other parts are drawn', async () => {
+    const r = await convertImage(typed(svg('width="40" height="20"', '<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g><use href="#a"/><rect width="10" height="10" fill="#e00000"/>')), { to: 'png' });
+    colours(await open(r.file), [[5, 5, RED]]);
+    return describe(r);
+  });
+  await check('many shapes without use are not counted: 100 001 squares are drawn', async () => {
+    let body = '';
+    for (let i = 0; i <= 100_000; i++) body += `<rect x="${i % 400}" y="${(i / 400) | 0}" width="1" height="1" fill="#e00000"/>`;
+    const r = await convertImage(typed(svg('width="400" height="251"', body)), { to: 'png' });
+    sized(r, 400, 251);
+    colours(await open(r.file), [[200, 100, RED], [0, 250, RED, 'the last square'], [10, 250, CLEAR, 'after the last']]);
+    return describe(r);
+  }, 120_000);
+}
+
+async function broken() {
+  await check('broken XML: decode-failed that says so', () => fails(typed('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect></svg>'), 'decode-failed', /not well-formed XML/));
+  await check('broken XML without a type: the same', () => fails(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10">']), 'decode-failed', /not well-formed XML/));
+  await check('no xmlns: decode-failed that names it', () => fails(typed('<svg width="10" height="10"><rect width="10" height="10"/></svg>'), 'decode-failed', /xmlns/));
+  await check('no xmlns, no type: the same', () => fails(new Blob(['<svg width="10" height="10"><rect width="10" height="10"/></svg>']), 'decode-failed', /xmlns/));
+  await check('typed as SVG, but another XML', () => fails(typed('<?xml version="1.0"?><note>text</note>'), 'decode-failed', /no <svg> element/));
+  await check('typed as SVG, empty', () => fails(typed(''), 'decode-failed', /XML|svg/));
+  await check('typed as SVG, a PNG inside', async () => fails(new File([await photo(8, 8)], 'really.svg', { type: 'image/svg+xml' }), 'decode-failed'));
+  await check('other XML and HTML without a type are "not an image", as before', async () => {
+    const a = await fails(new Blob(['<?xml version="1.0"?><note>text</note>']), 'decode-failed', /could not read this file as an image/);
+    await fails(new Blob(['<!DOCTYPE html><html><body><p>text</p></body></html>']), 'decode-failed', /could not read this file as an image/);
+    await fails(new Blob(['just text']), 'decode-failed', /could not read this file as an image/);
+    return a;
+  });
+  await check('an aborted signal: aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    return fails(typed(twoColours), 'aborted', undefined, { to: 'png', signal: controller.signal });
+  });
+}
+
+async function worker() {
+  await check('in a worker: decode-failed that says an SVG needs a page', async () => {
+    const code = `
+      import { convertImage } from '${location.origin}/dist/index.js';
+      onmessage = async (event) => {
+        try {
+          const r = await convertImage(event.data, { to: 'png' });
+          postMessage({ converted: r.width + 'x' + r.height });
+        } catch (error) {
+          postMessage({ code: error.code, message: error.message, name: error.name });
+        }
+      };
+      postMessage('ready');`;
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    let thread;
+    try {
+      thread = new Worker(url, { type: 'module' });
+    } catch (error) {
+      skip(`no module worker here: ${error.message}`);
+    }
+    try {
+      // A worker that cannot load the library (a policy, a browser without module workers) says nothing about SVG.
+      await new Promise((resolve, reject) => {
+        thread.onmessage = resolve;
+        thread.onerror = (event) => reject(new Skip(`the worker did not start: ${event.message ?? 'no reason given'}`));
+      });
+      const answer = (source) =>
+        new Promise((resolve, reject) => {
+          thread.onmessage = (event) => resolve(event.data);
+          thread.onerror = (event) => reject(new Error(`the worker stopped: ${event.message ?? ''}`));
+          thread.postMessage(source);
+        });
+      const seen = [];
+      for (const source of [typed(twoColours), new Blob([twoColours])]) {
+        const said = await answer(source);
+        need(said.name === 'ImageRecodeError' && said.code === 'decode-failed' && /worker/.test(said.message), JSON.stringify(said));
+        seen.push(`${said.code}: ${said.message}`);
+      }
+      return seen[0];
+    } finally {
+      thread.terminate();
+      URL.revokeObjectURL(url);
+    }
+  });
+}
+
+async function other() {
+  await check('animation (SMIL and CSS): the first frame, no warning', async () => {
+    const smil = svg('width="40" height="20"', '<rect width="40" height="20" fill="#e00000"><animate attributeName="fill" from="#e00000" to="#0000e0" dur="0.2s" fill="freeze"/><animate attributeName="x" from="0" to="40" dur="0.2s" fill="freeze"/></rect>');
+    const css = svg('width="40" height="20"', '<style>@keyframes k{from{fill:#e00000}to{fill:#0000e0}}rect{animation:k .2s forwards}</style><rect width="40" height="20"/>');
+    const seen = [];
+    for (const [name, text] of [['SMIL', smil], ['CSS', css]]) {
+      const r = await convertImage(typed(text), { to: 'png' });
+      need(r.warnings.length === 0, `${name}: warnings ${r.warnings}`);
+      const pixel = (await open(r.file)).at(20, 10);
+      need(like(pixel, RED, 60), `${name}: the middle is ${pixel.join(',')}, not the red of the first frame`);
+      seen.push(`${name} ${pixel.slice(0, 3).join(',')}`);
+    }
+    return seen.join('; ');
+  });
+  await check('text encodings: UTF-16 with a byte order mark, ISO-8859-1 named in the declaration', async () => {
+    const text = `<?xml version="1.0" encoding="UTF-16"?>${svg('width="40" height="20"', `<title>Grüße, привет</title>${halves(40, 20)}`)}`;
+    const utf16 = new Uint8Array(2 + text.length * 2);
+    utf16.set([0xff, 0xfe]);
+    for (let i = 0; i < text.length; i++) {
+      utf16[2 + i * 2] = text.charCodeAt(i) & 255;
+      utf16[3 + i * 2] = text.charCodeAt(i) >> 8;
+    }
+    const a = await convertImage(new Blob([utf16], { type: 'image/svg+xml' }), { to: 'png' });
+    sized(a, 40, 20);
+    const latin = `<?xml version="1.0" encoding="ISO-8859-1"?>${svg('width="40" height="20"', `<g id="grüß"><title>Grüße</title>${halves(40, 20)}</g>`)}`;
+    const b = await convertImage(new Blob([Uint8Array.from(latin, (c) => c.charCodeAt(0))], { type: 'image/svg+xml' }), { to: 'png' });
+    sized(b, 40, 20);
+    colours(await open(b.file), [[5, 10, RED], [35, 10, BLUE]]);
+    return 'both drawn';
+  });
+  await check('a file as an old editor wrote it: entities for the namespaces, xlink, a doctype', async () => {
+    const text = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n<!ENTITY ns_xlink "http://www.w3.org/1999/xlink">\n]>\n<svg version="1.1" xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;" x="0px" y="0px" width="40px" height="20px" viewBox="0 0 40 20" enable-background="new 0 0 40 20" xml:space="preserve"><defs><rect id="h" width="20" height="20"/></defs><use xlink:href="#h" fill="#e00000"/><use xlink:href="#h" x="20" fill="#0000e0"/></svg>`;
+    const r = await convertImage(new Blob([text]), { to: 'png', resize: { width: 400 } });
+    sized(r, 400, 200);
+    colours(await open(r.file), [[100, 100, RED], [300, 100, BLUE]]);
+    return describe(r);
+  });
+  await check("metadata: 'keep' has nothing to keep and says so; editMetadata writes into the result", async () => {
+    const kept = await convertImage(typed(twoColours), { to: 'jpeg', metadata: 'keep' });
+    need(kept.warnings.join() === 'metadata-source-unsupported', `warnings: ${kept.warnings.join(' ') || 'none'}`);
+    const edited = await convertImage(typed(twoColours), { to: 'webp', editMetadata: { description: 'Two colours', author: 'A' } });
+    const fields = await readMetadata(edited.file);
+    need(fields.description === 'Two colours' && fields.author === 'A', JSON.stringify(fields));
+    return `keep: ${kept.warnings.join()}; description "${fields.description}"`;
+  });
+  await check('preserveAspectRatio="none" on the root is respected at a size with other proportions', async () => {
+    const r = await convertImage(typed(svg('width="200" height="100" viewBox="0 0 200 100" preserveAspectRatio="none"', halves(200, 100))), { to: 'png', resize: { width: 300, height: 300, fit: 'cover' } });
+    sized(r, 300, 300);
+    colours(await open(r.file), [[140, 150, RED], [160, 150, BLUE]]);
+    return describe(r);
+  });
+  await check('the page stays usable: twenty conversions one after another', async () => {
+    const t0 = performance.now();
+    for (let i = 0; i < 20; i++) sized(await convertImage(typed(twoColours), { to: 'png', resize: { width: 100 + 2 * i } }), 100 + 2 * i, 50 + i);
+    return `${Math.round((performance.now() - t0) / 20)} ms each`;
+  });
+}
+
+$('checks').onclick = async () => {
+  $('checks').disabled = true;
+  $('rows').textContent = '';
+  $('shots').textContent = '';
+  Object.assign(counts, { PASS: 0, FAIL: 0, SKIP: 0 });
+  window.svgCheck.rows.length = 0;
+  window.svgCheck.done = false;
+  const started = performance.now();
+  for (const group of [recognised, sizes, formats, resizing, reference, limits, batch, foreign, external, scheme, tooLarge, copies, broken, worker, other]) {
+    try {
+      await group();
+    } catch (error) {
+      counts.FAIL++;
+      addRow('rows', group.name, 'FAIL', 0, `the checks stopped: ${error?.message ?? error}`);
+    }
+  }
+  const total = `${counts.FAIL ? 'FAIL' : 'PASS'}: ${counts.PASS} passed, ${counts.FAIL} failed, ${counts.SKIP} skipped, ${Math.round((performance.now() - started) / 1000)} s`;
+  $('total').textContent = total;
+  $('total').className = counts.FAIL ? 'bad' : 'ok';
+  log.push(total);
+  $('state').textContent = 'done';
+  $('checks').disabled = false;
+  window.svgCheck.done = true;
+  window.svgCheck.total = total;
+  summary();
+};
+
+$('run').onclick = async () => {
+  const files = [...$('files').files];
+  if (!files.length) {
+    $('runState').textContent = 'choose a file first';
+    return;
+  }
+  $('run').disabled = true;
+  const number = (id) => ($(id).value ? Number($(id).value) : undefined);
+  const options = { to: $('to').value };
+  if ($('to').value !== 'png') options.quality = number('quality') ?? 80;
+  const width = number('rw');
+  const height = number('rh');
+  if (width || height || $('fit').value) {
+    options.resize = { ...(width && { width }), ...(height && { height }), ...($('fit').value && { fit: $('fit').value }), ...($('upscale').value && { upscale: $('upscale').value === 'true' }) };
+  }
+  if (number('limit')) options.maxBytes = Math.round(number('limit') * 1000);
+  if ($('background').value.trim()) options.background = $('background').value.trim();
+  log.push(`own files with ${JSON.stringify(options)}`);
+  for (const file of files) {
+    $('runState').textContent = `${file.name}…`;
+    const t0 = performance.now();
+    const about = `${file.name} (${file.type || 'no type'}, ${kb(file.size)})`;
+    try {
+      const r = await within(300_000, convertImage(file, options), file.name);
+      const ms = Math.round(performance.now() - t0);
+      addRow('ownRows', about, 'ok', ms, describe(r));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(r.file);
+      link.download = r.file.name;
+      const img = new Image();
+      img.src = link.href;
+      img.title = `${r.file.name}: ${describe(r)}`;
+      link.append(img);
+      $('ownShots').append(link);
+    } catch (error) {
+      addRow('ownRows', about, error instanceof ImageRecodeError ? error.code : 'error', Math.round(performance.now() - t0), String(error?.message ?? error));
+    }
+  }
+  $('runState').textContent = 'done; a picture below is a link to download it';
+  $('run').disabled = false;
+};
+
+if (new URLSearchParams(location.search).has('run')) $('checks').click();
+</script>
+</body>
+</html>
