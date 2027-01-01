@@ -96,7 +96,7 @@ export function encodeOffThread(
     const here = (): void => {
       stop();
       import('./encode.ts')
-        .then(({ encodeAvif }) => encodeAvif({ data: pixels, width, height }, { quality }))
+        .then(({ encodeAvif }) => encodeAvif({ data: pixels, width, height }, { quality, chroma }))
         .then(
           (bytes) => (signal?.aborted ? reject(aborted(signal)) : resolve(bytes)),
           (cause: unknown) => reject(signal?.aborted ? aborted(signal) : failed(cause instanceof Error ? cause.message : String(cause))),

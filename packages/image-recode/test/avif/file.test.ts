@@ -305,6 +305,43 @@ test('an abort stops every worker; a crash fails; no worker at all means this th
   assert.deepEqual(await encodeOffThread(new Uint8ClampedArray(small.data), 90, 60, 60), await encodeAvif(small, { quality: 60 }));
 });
 
+test('without any worker, on this thread, `chroma` is kept: 4:4:4 is AV1 profile 1, 4:2:0 profile 0', async () => {
+  /** [profile, subsampling bits] from the av1C box of the picture. */
+  const colour = (bytes: Uint8Array): number[] => {
+    const file = parseHeif(bytes);
+    const av1C = file.properties(file.primary).find((p) => p.type === 'av1C')!.data;
+    return [av1C[1]! >> 5, av1C[2]! & 0b1100];
+  };
+  // A photo gets 4:2:0 and a screenshot 4:4:4 when nothing is asked: each is asked for the other here.
+  const photo = makeImage('scene', 90, 60);
+  const screen = makeImage('screen', 640, 400);
+  const cases = [
+    [photo, 90, 60, '4:4:4', [1, 0]],
+    [photo, 90, 60, '4:2:0', [0, 0b1100]],
+    [screen, 640, 400, '4:2:0', [0, 0b1100]],
+    [screen, 640, 400, '4:4:4', [1, 0]],
+  ] as const;
+  // No worker can be made; none loads its script; there is no Worker at all (as in Node).
+  const ways: [string, () => void][] = [
+    ['the constructor throws', () => (FakeWorker.failing = 10)],
+    ['no script loads', () => (FakeWorker.unloadable = 10)],
+    ['no Worker', () => (scope.Worker = undefined)],
+  ];
+  for (const [way, arrange] of ways) {
+    for (const [image, width, height, chroma, expected] of cases) {
+      install(8);
+      arrange();
+      const bytes = await encodeOffThread(new Uint8ClampedArray(image.data), width, height, 60, undefined, MOST_WORKERS, chroma);
+      assert.deepEqual(colour(bytes), expected, `${way}: ${width}x${height} asked for ${chroma}`);
+      assert.deepEqual(bytes, await encodeAvif(image, { quality: 60, chroma }), `${way}: the bytes of the encoder called with ${chroma}`);
+      assert.ok(FakeWorker.instances.every((worker) => worker.jobs === 0), `${way}: no worker coded anything`);
+    }
+  }
+  // With workers the same files: the fallback is not a different encoder.
+  install(8);
+  assert.deepEqual(colour(await encodeOffThread(new Uint8ClampedArray(photo.data), 90, 60, 60, undefined, MOST_WORKERS, '4:4:4')), [1, 0]);
+});
+
 test('Node runs the WebAssembly version, with SIMD', () => {
   assert.equal(supported(), true);
 });
