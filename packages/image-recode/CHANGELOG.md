@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2027-01-01)
 
 **SVG input.** `convertImage` and `convertImages` take SVG files; the call is the same. 0.5.0 answered `decode-failed`: a browser's `createImageBitmap` does not take an SVG file. The library now draws it through an `<img>` at the size of the result, in a lazy part of 2.32 KB that only an SVG downloads.
 
@@ -16,7 +16,9 @@
 - Under a Content-Security-Policy, `img-src` has to allow `blob:`, and `data:` for an SVG with `foreignObject`.
 - The core grows from 3,317 to 3,340 bytes (budget 3,344, was 3,320): a file typed as SVG goes past `createImageBitmap`, and the size asked for and the warnings pass between the core and the code that opens what the browser refused. Reading HEIC is 4.88 KB (was 4.77), of it 0.70 KB (was 0.59) for any file the browser cannot open: that check now knows SVG.
 - `test/browser/svg.html`: 92 checks with PASS or FAIL, and your own SVG. `test/unit/svg.test.ts`: the sizes, in Node.
-- Checked in Chromium 156 on Linux, on a light and on a dark system. Not checked: Safari, Firefox, phones, a tab in the background.
+- Checked: SVG input in Chromium 156 on Linux, on a light and on a dark system, 92 of 92 checks of the page. On an iPhone the page was run and passed, without figures taken from it. Not checked: Safari on a Mac, Firefox, Android, a tab in the background.
+
+**Fixed: `chroma` for AVIF where no worker can start.** Under a Content-Security-Policy without `worker-src`, with a bundler that does not emit the worker, or with no `Worker` at all, the picture is coded on the page's thread, and that call passed only the quality: `chroma: '4:4:4'` on a photo came out at half colour resolution (AV1 profile 0), and `'4:2:0'` on a screenshot at full (profile 1). With workers the option was kept. JPEG in the same place is written by the browser's canvas, which takes no `chroma`: that is as before, and now said in docs/usage.md.
 
 ## 0.5.0 (2026-12-28)
 

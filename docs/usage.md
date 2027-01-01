@@ -35,7 +35,7 @@ await convertImage(screenshot, { to: 'jpeg', chroma: '4:4:4' });
 - **Transparent areas** take the `background` colour, white by default, as before.
 - **Metadata** works as before: `metadata` and `editMetadata` are applied to the encoded file.
 - **The file is baseline JPEG in JFIF**, not progressive, with Huffman tables made for the picture. It has no colour profile and no EXIF of its own; Safari's canvas used to add a small EXIF block, which is gone.
-- **If the worker cannot start** (a Content-Security-Policy without `worker-src`, a bundler that does not emit it), the browser's canvas writes the JPEG as in 0.1 and `encoder` is `'native'`. The own encoder is not run on the page's thread: with a large photo it would hold the page.
+- **If the worker cannot start** (a Content-Security-Policy without `worker-src`, a bundler that does not emit it), the browser's canvas writes the JPEG as in 0.1 and `encoder` is `'native'`. The canvas takes no `chroma`: the option is then not applied, without a warning, and `encoder` is how to tell. The own encoder is not run on the page's thread: with a large photo it would hold the page.
 
 ## AVIF output
 
@@ -104,7 +104,7 @@ const { file, warnings } = await convertImage(icon, { to: 'png', resize: { width
 - **Metadata.** An SVG has no EXIF: `metadata: 'keep'` gives the warning `metadata-source-unsupported`. `editMetadata` writes its fields into the result as for any input.
 - **Content-Security-Policy:** `img-src` has to allow `blob:`, and `data:` for an SVG with `foreignObject`.
 - This part is lazy: 2.32 KB, loaded only for an SVG, after the 0.70 KB that any file the browser cannot open downloads to see what it is.
-- Checked with `packages/image-recode/test/browser/svg.html` in Chromium 156 on Linux, on a light and on a dark system. Not run in Safari, Firefox or on a phone.
+- Checked with `packages/image-recode/test/browser/svg.html` in Chromium 156 on Linux, on a light and on a dark system. On an iPhone the page was run and passed, without figures taken from it. Not run in Safari on a Mac, in Firefox or on Android.
 
 ## Resizing
 

@@ -246,7 +246,7 @@ Every table, photo by photo, with the methods: [docs/measurements.md](https://gi
 | Firefox | A current version was not checked. Version 101 cannot run `convertImage` |
 | Chrome on Android, Safari on iPad | Not checked |
 
-`maxBytes` and `convertVideo` were measured in Chrome 158 and Safari 27.2 on a Mac. On an iPhone the `maxBytes` page was run, without figures taken from it; `convertVideo` was run in Safari 27.2 over https, before the fix for dots left behind moving things, which was checked in Chrome on a Mac only. Firefox and Android were not checked. SVG input was run in Chromium 156 on Linux only, light and dark, with `test/browser/svg.html`; not in Safari, not in Firefox, not on a phone.
+`maxBytes` and `convertVideo` were measured in Chrome 158 and Safari 27.2 on a Mac. On an iPhone the `maxBytes` page was run, without figures taken from it; `convertVideo` was run in Safari 27.2 over https, before the fix for dots left behind moving things, which was checked in Chrome on a Mac only. Firefox and Android were not checked. SVG input was run with `test/browser/svg.html` in Chromium 156 on Linux, light and dark; on an iPhone the page was run and passed, without figures taken from it. Safari on a Mac, Firefox and Android were not checked.
 
 It needs `createImageBitmap` (with `imageOrientation: 'from-image'`), module workers and `OffscreenCanvas` or `<canvas>`. A strict Content-Security-Policy works with `worker-src 'self'`; for AVIF at full speed add `'wasm-unsafe-eval'` to `script-src`, otherwise a slower JavaScript version of the same encoder runs. SVG input needs `blob:` in `img-src`, and `data:` too for an SVG with `foreignObject`. What exactly was run where: [docs/testing.md](https://github.com/vitalbadjo/image-recode/blob/main/docs/testing.md#browsers). Bundlers and policies: [docs/how-it-works.md](https://github.com/vitalbadjo/image-recode/blob/main/docs/how-it-works.md#bundlers-and-content-security-policy).
 
@@ -257,7 +257,7 @@ It needs `createImageBitmap` (with `imageOrientation: 'from-image'`), module wor
 - **AVIF files wider than 2048 pixels made by version 0.3.0 may be broken.** Make them again with 0.3.1 or later. It concerns screenshots above all, and some dark or JPEG-saved photos.
 - **Screenshots saved as JPEG** before they become AVIF may be taken for photos and come out up to 30% larger than they could be.
 - **8 bits per channel, sRGB.** Wide colour and HDR are lost, in AVIF too. No HEIC output. Animation only through `image-recode/gif`, from GIF or video. HDR video becomes 8-bit sRGB too.
-- **SVG on input** is drawn by the browser, on a page only, not in a worker. Pictures, fonts and style sheets in other files are not loaded; an animation gives its first frame. Checked in Chromium only.
+- **SVG on input** is drawn by the browser, on a page only, not in a worker. Pictures, fonts and style sheets in other files are not loaded; an animation gives its first frame. Checked in Chromium and on an iPhone; not in Safari on a Mac, Firefox or on Android.
 - **HEIC on input** needs a browser that opens it (Safari) or has a video decoder for it (Chrome on a Mac). Elsewhere the call ends in `decode-failed`.
 - **JPEG is baseline**, not progressive. The library's WebP is lossy only, with an exact alpha channel.
 - **Editing and removing metadata** covers JPEG, PNG and WebP, not AVIF and HEIC.

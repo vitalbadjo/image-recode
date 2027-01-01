@@ -4,9 +4,9 @@ export type ImageRecodeErrorCode =
   | 'invalid-options'
   /** The `signal` was aborted. */
   | 'aborted'
-  /** The browser could not read the input as an image. */
+  /** The browser could not read the input as an image. An SVG: broken XML, no xmlns, or a call from a worker; the message says which. */
   | 'decode-failed'
-  /** The image is larger than the browser or the target format allows. */
+  /** The image is larger than the browser or the target format allows, or an SVG copies its parts through `use` more than 100 000 times. */
   | 'too-large'
   /** `editMetadata` and `readMetadata` work on JPEG, PNG and WebP files only. */
   | 'unsupported-format'
